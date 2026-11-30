@@ -355,7 +355,7 @@ body{
 .cmp-col .nm.dim{color:#7d8491;font-weight:400}
 .cmp-stats{display:flex;flex-direction:column;gap:1px;border-radius:7px;background:rgba(255,255,255,.05);padding:4px 7px}
 .cmp-stats span{display:flex;justify-content:space-between;gap:6px;font-size:10px;color:#9aa0a9}
-.cmp-stats .k{color:#9aa0a9}
+.cmp-stats .k{color:#9aa0a9;font-style:normal}
 .cmp-stats b{color:#ece7d9;font-variant-numeric:tabular-nums;font-weight:600}
 .cmp-power{
   display:flex;align-items:center;justify-content:center;gap:7px;margin-top:9px;padding:7px;
@@ -1186,25 +1186,29 @@ input[type=range]{width:104px;accent-color:#a3833f}
   const equipGrid = document.getElementById('equipGrid');
   const equipCount = document.getElementById('equipCount');
   const equipScore = document.getElementById('equipScore');
+  const cmpSheet = document.getElementById('cmpSheet');
   const EQUIP = {head:null, chest:null, legs:null, feet:null, off:null};
   const GEAR_BAG = GEAR.slice();   // 测试用：仓库内装备
+  let cmpGear = null;
+
+  function powerTotal(){ return SLOTS.reduce((s,sl)=> s + (EQUIP[sl.id] ? EQUIP[sl.id].v : 0), 0); }
+  function slotName(id){ return (SLOTS.find(s=>s.id===id)||{}).n || ''; }
 
   function renderEquip(){
     document.querySelectorAll('.slot[data-slot]').forEach(btn=>{
       const id = btn.dataset.slot;
       const g = EQUIP[id];
-      const sn = (SLOTS.find(s=>s.id===id)||{}).n || '';
       if(g){
         btn.classList.add('filled');
         btn.innerHTML = '<span class="ic" style="color:'+g.c+'">'+g.g+'</span><span class="tag">'+g.n+'</span>';
       } else {
         btn.classList.remove('filled');
+        const sn = slotName(id);
         btn.innerHTML = '<span class="ph">'+sn.charAt(0)+'</span><span class="tag">'+sn+'</span>';
       }
     });
 
-    const total = SLOTS.reduce((s,sl)=> s + (EQUIP[sl.id] ? EQUIP[sl.id].v : 0), 0);
-    equipScore.textContent = '战力 ' + total;
+    equipScore.textContent = '战力 ' + powerTotal();
 
     equipGrid.innerHTML = '';
     if(!GEAR_BAG.length){
@@ -1213,7 +1217,8 @@ input[type=range]{width:104px;accent-color:#a3833f}
       tip.textContent = '仓库暂无未装备的装备。';
       equipGrid.appendChild(tip);
     } else {
-      GEAR_BAG.forEach(g=>{
+      // 按战力（价值）从高到低排序
+      GEAR_BAG.slice().sort((a,b)=> b.v - a.v || a.id.localeCompare(b.id)).forEach(g=>{
         const r = RARITY[g.rar] || RARITY.common;
         const d = document.createElement('div');
         d.className = 'cell' + (g.rar!=='common' ? ' rar-'+g.rar : '');
@@ -1235,6 +1240,58 @@ input[type=range]{width:104px;accent-color:#a3833f}
     }
     equipCount.textContent = GEAR_BAG.length + ' 件';
   }
+
+  function statsHTML(g){
+    const rows = [['攻击', g ? g.atk : null], ['防御', g ? g.def : null], ['价值', g ? g.v : null]];
+    return rows.map(([k,val])=>
+      '<span><i class="k">'+k+'</i><b>'+(val===null ? '—' : (k==='价值' ? val : '+'+val))+'</b></span>'
+    ).join('');
+  }
+
+  function openCompare(g){
+    cmpGear = g;
+    const cur = EQUIP[g.slot];
+    const before = powerTotal();
+    const after = before - (cur ? cur.v : 0) + g.v;
+    const r = RARITY[g.rar] || RARITY.common;
+
+    document.getElementById('cmpSlot').textContent = slotName(g.slot);
+
+    // 左：当前装备（可能为空）
+    const artA = document.getElementById('cmpArtA');
+    artA.className = 'cmp-art' + (cur ? '' : ' empty');
+    artA.innerHTML = cur
+      ? '<span class="glyph" style="color:'+cur.c+'">'+cur.g+'</span><span class="rar" style="color:'+(RARITY[cur.rar]||RARITY.common).fg+'">'+(RARITY[cur.rar]||RARITY.common).n+'</span>'
+      : '<span class="ph">空</span>';
+    const nmA = document.getElementById('cmpNameA');
+    nmA.textContent = cur ? cur.n : '空';
+    nmA.classList.toggle('dim', !cur);
+    document.getElementById('cmpStatsA').innerHTML = statsHTML(cur);
+
+    // 右：待穿戴装备
+    const artB = document.getElementById('cmpArtB');
+    artB.className = 'cmp-art';
+    artB.style.borderColor = 'rgba(255,255,255,.09)';
+    artB.innerHTML = '<span class="glyph" style="color:'+g.c+'">'+g.g+'</span><span class="rar" style="color:'+r.fg+'">'+r.n+'</span>';
+    document.getElementById('cmpNameB').textContent = g.n;
+    document.getElementById('cmpStatsB').innerHTML = statsHTML(g);
+
+    const pA = document.getElementById('cmpPowerA');
+    const pB = document.getElementById('cmpPowerB');
+    pA.textContent = before;
+    pB.textContent = after;
+    pB.classList.toggle('up', after > before);
+    pB.classList.toggle('down', after < before);
+    const delta = after - before;
+    const dEl = document.getElementById('cmpDelta');
+    dEl.textContent = delta === 0 ? '' : (delta > 0 ? '+'+delta : ''+delta);
+    dEl.className = 'delta' + (delta > 0 ? ' up' : delta < 0 ? ' down' : '');
+
+    document.getElementById('cmpWear').textContent = cur ? '替 换 穿 戴' : '穿 戴';
+    cmpSheet.classList.add('on');
+  }
+
+  function closeCompare(){ cmpSheet.classList.remove('on'); cmpGear = null; }
 
   function equipItem(g){
     if(EQUIP[g.slot]) GEAR_BAG.push(EQUIP[g.slot]);
@@ -1262,8 +1319,16 @@ input[type=range]{width:104px;accent-color:#a3833f}
     const cell = e.target.closest('.cell[data-gear]');
     if(!cell) return;
     const g = GEAR_BAG.find(x=>x.id===cell.dataset.gear);
-    if(g) equipItem(g);
+    if(g) openCompare(g);
   });
+
+  document.getElementById('cmpWear').addEventListener('click', ()=>{
+    if(!cmpGear) return;
+    equipItem(cmpGear);
+    closeCompare();
+  });
+  document.getElementById('cmpCancel').addEventListener('click', closeCompare);
+  cmpSheet.addEventListener('click', e=>{ if(e.target === cmpSheet) closeCompare(); });
   // ---- 属性 / 设施 ----
   const attrGrid = document.getElementById('attrGrid');
   const facGrid = document.getElementById('facGrid');
