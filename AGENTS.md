@@ -49,6 +49,144 @@ git -c http.proxy=http://127.0.0.1:7897 -c https.proxy=http://127.0.0.1:7897 pus
 - 架构文档在 `docs/architecture/`，每个目录有 `INDEX.md` 路由器。
 - **不要直接改 `INDEX.md` 或模块文档**，把简短 delta 追加到 `docs/architecture/UNARCHIVED.md` 末尾，由 archivist 归档。
 
+## 架构文档维护格式约定
+
+本节是**强制规范**。写架构文档前先读这一节；不符合格式的提交要打回。
+
+### 1. 目录结构
+
+```
+docs/architecture/
+├── INDEX.md                 # 根路由
+├── UNARCHIVED.md            # delta 暂存区（唯一允许随手写的文件）
+├── <area>/INDEX.md          # 领域路由
+├── <area>/<module>.md       # 叶子文档（真实内容在这里）
+└── <area>/<sub>/INDEX.md    # 需要时再分层
+```
+
+- **每个目录必须有 `INDEX.md`**，包括根目录和所有子目录。
+- `INDEX.md` 只做路由，**不写内容**：不放实现细节、不放代码、不放结论。
+- 内容只写在叶子文档里。叶子文档可以有多层，但每层都要有 INDEX 指下去。
+- 新增一个模块 = 新增一个叶子文档 + 在上级 `INDEX.md` 里加一行。
+
+### 2. `INDEX.md` 格式
+
+固定模板，照抄结构，不要自创表头：
+
+```markdown
+# <区域名>
+
+> Router only. <一句话说明这一层覆盖什么，以及依赖边界>
+
+| Module | Covers | Doc |
+|--------|--------|-----|
+| <模块名> | <一句话职责> | <文件名>.md |
+```
+
+硬性要求：
+
+- 第一行必须是 `# <标题>`。
+- 第二段必须是 `> Router only.` 开头的引用块。
+- 表格列固定为 `Module` / `Covers` / `Doc`，列顺序不可改。
+- `Covers` 一个模块一行、一个短句，不复述内容、不展开细节。
+- `Doc` 必须是相对本目录的文件名，不带路径前缀。
+
+### 3. 叶子文档（模块文档）必填字段
+
+固定小节顺序，**一个都不能少**；没内容就写「无」，不要删小节：
+
+| 小节 | 必填内容 |
+|------|----------|
+| `# 标题` | 模块名 |
+| `> last-verified:` | 校验的 commit + 日期，例如 `be64573 @ 2026-12-01` |
+| `## 职责范围` | 这个模块负责什么、**不负责什么**（边界比功能更重要） |
+| `## 关键路径` | 相关文件，带 `261128GJ/` 前缀 |
+| `## 核心符号` | 关键类型/方法，**必须带 `file:line`** 锚点 |
+| `## 依赖关系` | 上游（In）和下游（Out），写模块路径而不是类名列表 |
+| `## 数据与配置` | 读写的配置文件、存档格式、常量来源 |
+| `## 已知约束 / 坑` | 反直觉行为、硬编码、改动的连带影响 |
+| `## Links` | `Parent: INDEX.md` |
+
+填写要求：
+
+- `## 核心符号` 里的每个符号都要能跳转，写成 `ExpeditionGame.cs:26` 这种形式。
+- `## 已知约束 / 坑` 是最有价值的一节，写「改了会炸什么」而不是「代码做了什么」。
+- 不要重复 `INDEX.md` 已经说过的一句话职责。
+- 代码改动后，**同步更新该文档的 `last-verified`**，否则读者无法判断文档是否过期。
+
+示例（只示范格式，不要求照抄内容）：
+
+```markdown
+# ProfileStore
+
+> last-verified: be64573 @ 2026-12-01
+
+## 职责范围
+拥有本地存档文件的读写与备份生命周期；不做规则计算。
+
+## 关键路径
+- `261128GJ/Assets/Game/Scripts/Expedition/ProfileStore.cs`
+
+## 核心符号
+- `ProfileStore.Load` (`ProfileStore.cs:20`) — 缺失文件返回新档，损坏文件隔离为 `.corrupt`
+- `ProfileStore.Save` (`ProfileStore.cs:46`) — 临时文件 + `File.Replace` 原子写
+
+## 依赖关系
+- 上游: expedition/State, expedition/Rules
+- 下游: ui/Session, tests/EditMode
+
+## 数据与配置
+- `expedition-v1.json`（正式）、`.bak`（上次有效）、`.corrupt`（隔离）
+
+## 已知约束 / 坑
+- `Load` 不会静默恢复，调用方必须捕获 `InvalidDataException`。
+
+## Links
+- Parent: INDEX.md
+```
+
+### 4. Delta 暂存规则
+
+- 可写文档的 agent **只能**往 `docs/architecture/UNARCHIVED.md` 末尾追加 delta。
+- **绝不直接改 `INDEX.md` 或叶子文档**（archivist 除外）。
+- 只读 agent 不写文件，把 delta 内容放进报告里，由调用方转交。
+- 一个 delta 对应一次改动，写完就结束，不要顺手改别的条目。
+
+Delta 条目模板（字段名固定，顺序固定）：
+
+```markdown
+## Delta: <一句话标题>
+- Task/source: <任务来源，例如交接稿章节 / issue / 分支 commit>
+- Affected paths: <仓库相对路径，逗号分隔>
+- Change: <实际改了什么，2–4 句，写结论不写过程>
+- Verification: <如何验证的 + 结果，例如「32 项 EditMode 通过」>
+```
+
+硬性要求：
+
+- delta 必须**短、事实性**，不写长篇总结、不贴大段代码。
+- `Affected paths` 用仓库相对 POSIX 路径，带 `261128GJ/` 前缀。
+- 没有验证就不要写 `Verification`，写「未验证 + 原因」，不要编造。
+
+### 5. 归档责任
+
+- **只有 archivist 可以**把 delta 并入 `INDEX.md` / 叶子文档，并从 `UNARCHIVED.md` 删除已归档条目。
+- 归档后必须校验结构完整：每个目录仍有 `INDEX.md`，`INDEX.md` 仍然只做路由。
+- 归档时如果发现 delta 与现状冲突，以源码为准，并在 delta 里标注「已与源码核对」。
+- `UNARCHIVED.md` 只保留未归档内容，不要堆积成变更历史。
+
+### 6. 编码
+
+- 所有架构文档必须是 **UTF-8 无 BOM**；中文直接写字面 UTF-8 字符，不要用 `\uXXXX` 转义。
+- 历史遗留的 `UNARCHIVED.md` 曾因编码问题出现大量乱码（连续问号、替换字符），**这是反例**。
+- 触碰任何架构文档时，如果看到连续问号或 Unicode 替换字符，**顺手修好**再提交。
+
+### 7. 路径写法
+
+- 架构文档里一律用**仓库相对 POSIX 路径**：`261128GJ/Assets/Game/Scripts/...`。
+- 不要写绝对路径（`E:\...`）、不要写 Unity 工程相对路径（漏掉 `261128GJ/` 前缀会指向错误的目录）。
+- 引用代码符号用 `文件名:行号`，例如 `ExpeditionSession.cs:141`，不要只写类名。
+
 ## Unity 相关注意
 
 - Unity 自动生成的 `.meta` 文件要提交（保持 GUID 稳定），不要加进 `.gitignore`。
