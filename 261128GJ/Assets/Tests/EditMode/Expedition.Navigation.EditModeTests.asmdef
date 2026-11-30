@@ -1,0 +1,6 @@
+{
+    "name": "Expedition.Navigation.EditModeTests",
+    "references": ["Expedition.Navigation", "Expedition.Core", "Unity.ugui"],
+    "includePlatforms": ["Editor"],
+    "optionalUnityReferences": ["TestAssemblies"]
+}
