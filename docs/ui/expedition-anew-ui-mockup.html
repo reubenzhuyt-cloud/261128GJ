@@ -344,7 +344,7 @@ body{
 .cmp-head .slot-nm{font-family:"Noto Serif SC",serif;font-size:13px;color:#e8c766;letter-spacing:.08em}
 .cmp-head .cmp-title{margin-left:auto;font-size:10.5px;color:#9aa0a9;letter-spacing:.1em}
 .cmp-body{display:grid;grid-template-columns:1fr 16px 1fr;gap:6px;align-items:start;padding:11px 0 2px}
-.cmp-arrow{align-self:center;text-align:center;font-size:13px;color:#7d8491}
+.cmp-arrow{align-self:center;display:grid;place-items:center;width:16px;height:16px;border-radius:50%;font-size:10px;color:#c8d0da;background:rgba(255,255,255,.09)}
 .cmp-col{display:flex;flex-direction:column;gap:6px;min-width:0}
 .cmp-art{position:relative;aspect-ratio:1;border-radius:11px;display:grid;place-items:center;background:#20242b;border:1px solid rgba(255,255,255,.09)}
 .cmp-art.empty{border-style:dashed;border-color:rgba(255,255,255,.18);background:rgba(255,255,255,.03)}
@@ -369,6 +369,7 @@ body{
 .cmp-actions{display:flex;gap:8px;margin-top:9px}
 .cmp-actions .btn{flex:1;padding:10px 6px;border-radius:10px;font-size:12.5px;letter-spacing:.1em}
 .cmp-actions .btn.ghost{background:transparent;color:#9aa0a9;border-color:rgba(255,255,255,.16);box-shadow:none}
+.cmp-actions .btn.plain{background:rgba(255,255,255,.07);color:#dcd7c9;border-color:rgba(255,255,255,.2);box-shadow:none}
 
 /* ---------- P3 ---------- */
 .p3-wrap{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:14px 12px 68px;display:flex;flex-direction:column;gap:10px}
@@ -1287,7 +1288,19 @@ input[type=range]{width:104px;accent-color:#a3833f}
     dEl.textContent = delta === 0 ? '' : (delta > 0 ? '+'+delta : ''+delta);
     dEl.className = 'delta' + (delta > 0 ? ' up' : delta < 0 ? ' down' : '');
 
-    document.getElementById('cmpWear').textContent = cur ? '替 换 穿 戴' : '穿 戴';
+    const wearBtn = document.getElementById('cmpWear');
+    const cancelBtn = document.getElementById('cmpCancel');
+    // 只有战力提升时黄色才是「穿戴」确认；战力下降时黄色给左侧「放弃」，避免误点降战力
+    const better = delta > 0, worse = delta < 0;
+    wearBtn.textContent = cur ? '替 换 穿 戴' : '穿 戴';
+    wearBtn.classList.toggle('gold', better);
+    wearBtn.classList.toggle('plain', worse);
+    wearBtn.classList.remove('ghost');
+    cancelBtn.textContent = worse ? '不 换 了' : '放 弃';
+    cancelBtn.classList.toggle('gold', worse);
+    cancelBtn.classList.toggle('plain', !worse);
+    cancelBtn.classList.remove('ghost');
+
     cmpSheet.classList.add('on');
   }
 
