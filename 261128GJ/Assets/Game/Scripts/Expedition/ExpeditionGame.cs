@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace ExpeditionAnew
 {
@@ -15,6 +16,11 @@ namespace ExpeditionAnew
             profile.Validate(rules);
             Profile = profile;
             Rules = rules;
+            if (!profile.outfitted)
+            {
+                foreach (var item in rules.catalog.Where(p => p.Value.slot != null)) Add(profile.inventory, item.Key, 1);
+                profile.outfitted = true;
+            }
         }
 
         public bool Enter()
@@ -25,6 +31,7 @@ namespace ExpeditionAnew
                 id = guid.ToString("N"), health = Profile.maxHealth, untilPlayer = 1 / Profile.attackSpeed,
                 random = BitConverter.ToUInt32(guid.ToByteArray(), 0) | 1u
             };
+            Profile.run.bag["potion"] = 3;
             Spawn();
             Feedback = "进入裂隙";
             return true;
@@ -32,7 +39,7 @@ namespace ExpeditionAnew
 
         private void Spawn()
         {
-            Profile.run.enemyHealth = Enemy.health;
+            Profile.run.enemyHealth = checked(Enemy.health * Profile.run.depth);
             Profile.run.untilEnemy = 1;
         }
 
@@ -41,7 +48,7 @@ namespace ExpeditionAnew
         {
             if (!(seconds > 0) || double.IsInfinity(seconds)) return false;
             bool changed = false;
-            while (seconds > 0 && Profile.run != null)
+            while (seconds > 0 && Profile.run != null && !Profile.run.atGate)
             {
                 var run = Profile.run;
                 double step = Math.Min(seconds, Math.Min(run.untilPlayer, run.untilEnemy));
@@ -53,7 +60,7 @@ namespace ExpeditionAnew
                     changed = true;
                     run.untilPlayer = 1 / Profile.attackSpeed;
                     bool critical = Roll(run) < Profile.critPercent;
-                    int hit = Damage(Profile.attack, Enemy.defense, critical ? Profile.critDamagePercent : 100);
+                    int hit = Damage(Attack, Enemy.defense, critical ? Profile.critDamagePercent : 100);
                     run.enemyHealth = Math.Max(0, run.enemyHealth - hit);
                     Feedback = critical ? $"暴击  −{hit}" : $"命中  −{hit}";
                     if (run.enemyHealth == 0)
@@ -66,7 +73,7 @@ namespace ExpeditionAnew
                 {
                     changed = true;
                     run.untilEnemy = 1;
-                    int hit = Damage(Enemy.attack, Profile.defense, 100);
+                    int hit = Damage(checked(Enemy.attack * run.depth), Defense, 100);
                     run.health = Math.Max(0, run.health - hit);
                     Feedback = step > 0 && run.untilPlayer == 1 / Profile.attackSpeed
                         ? $"{Feedback}   ·   受击  −{hit}" : $"受击  −{hit}";
@@ -92,18 +99,64 @@ namespace ExpeditionAnew
 
         private void DefeatEnemy(RunState run)
         {
-            Add(run.bag, Enemy.drop, Enemy.quantity);
-            Feedback = $"获得 {Rules.ItemName(Enemy.drop)} ×{Enemy.quantity}";
+            int coins = 1 + (int)(Roll(run) % 5) + run.depth;
+            Add(run.bag, "coin", coins);
+            bool material = run.room == 4 || Roll(run) < Math.Min(100, 55 + run.depth * 10);
+            if (material) Add(run.bag, Enemy.drop, Enemy.quantity);
+            Feedback = $"+王国币 ×{coins}" + (material ? $"   +{Rules.ItemName(Enemy.drop)} ×{Enemy.quantity}" : "");
             if (++run.enemyIndex == Enemy.count)
             {
                 run.enemyIndex = 0;
-                if (++run.room == Rules.rooms.Length)
+                if (run.room == Rules.rooms.Length - 1)
                 {
-                    Settle("boss");
+                    run.atGate = true;
+                    Feedback = "首领已击败，请选择下一步";
                     return;
                 }
+                run.room++;
+                HealBeforeRoom();
             }
             Spawn();
+        }
+
+        private void HealBeforeRoom()
+        {
+            var run = Profile.run;
+            while (run.health < Profile.maxHealth && run.bag.GetValueOrDefault("potion") > 0)
+            {
+                run.bag["potion"]--;
+                run.health = Math.Min(Profile.maxHealth, run.health + 300);
+                Feedback += "   ·   自动使用回复药水";
+            }
+        }
+        public bool Descend()
+        {
+            var run = Profile.run;
+            if (run?.atGate != true || run.depth >= 100000) return false;
+            run.depth++;
+            run.room = run.enemyIndex = 0;
+            run.atGate = false;
+            HealBeforeRoom();
+            Spawn();
+            return true;
+        }
+        public int Power => Profile.equipped.Values.Sum(id => Rules.catalog[id].value);
+        public int Attack => Profile.attack + Profile.equipped.Values.Sum(id => Rules.catalog[id].atk);
+        public int Defense => Profile.defense + Profile.equipped.Values.Sum(id => Rules.catalog[id].def);
+        public bool Equip(string id)
+        {
+            if (Profile.run != null || Profile.result != null || !Rules.catalog.TryGetValue(id, out var item) ||
+                item.slot == null || Profile.inventory.GetValueOrDefault(id) <= 0) return false;
+            Unequip(item.slot);
+            Profile.equipped[item.slot] = id;
+            Profile.inventory[id]--;
+            return true;
+        }
+        public bool Unequip(string slot)
+        {
+            if (Profile.run != null || Profile.result != null || !Profile.equipped.TryGetValue(slot, out var id)) return false;
+            Add(Profile.inventory,id,1);
+            return Profile.equipped.Remove(slot);
         }
 
         private static void Add(Dictionary<string, int> inventory, string id, int count)
@@ -114,7 +167,7 @@ namespace ExpeditionAnew
 
         public bool Extract()
         {
-            if (Profile.run == null) return false;
+            if (Profile.run?.atGate != true) return false;
             Settle("extracted");
             return true;
         }

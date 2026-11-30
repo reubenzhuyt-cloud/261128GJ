@@ -24,6 +24,9 @@ namespace ExpeditionAnew
         public LootGrid loot;
         private readonly string[] targets = { "health", "attack", "defense" };
         private ExpeditionGame game;
+        private ExpeditionChoices choices;
+        public void Redraw() => Refresh();
+        public void Apply(Func<bool> action) => Change(action);
         private ProfileStore store;
         private bool waitingToContinue, paused, unfocused, blocked;
         private bool writePending;
@@ -54,6 +57,8 @@ namespace ExpeditionAnew
                     string target = targets[i];
                     upgradeButtons[i].onClick.AddListener(() => Change(() => game.Upgrade(target)));
                 }
+                choices=gameObject.AddComponent<ExpeditionChoices>();
+                choices.Setup(this,game);
                 BindFacilities();
                 if (music && music.clip)
                 {
@@ -85,6 +90,7 @@ namespace ExpeditionAnew
         public void EnterOrContinue()
         {
             if (blocked) return;
+            choices.OpenBag();
             if (waitingToContinue)
             {
                 waitingToContinue = false;
@@ -110,6 +116,7 @@ namespace ExpeditionAnew
                 }
                 return;
             }
+            choices.Home();
             Change(game.Acknowledge);
         }
         public void ToggleSound()
@@ -186,11 +193,11 @@ namespace ExpeditionAnew
                 if (run.enemyHealth < previousEnemyHealth) enemyPortrait.Flash();
                 previousHealth = run.health;
                 previousEnemyHealth = run.enemyHealth;
-                roomLabel.text = $"房间 1-{run.room + 1}    {(run.room == 4 ? "首领" : $"敌人 {run.enemyIndex + 1}/{enemy.count}")}";
+                roomLabel.text = $"房间 {run.depth}-{run.room + 1}    {(run.room == 4 ? "首领" : $"敌人 {run.enemyIndex + 1}/{enemy.count}")}";
                 heroLabel.text = $"破雾者    {run.health}/{profile.maxHealth}";
-                enemyLabel.text = $"{enemy.name}    {run.enemyHealth}/{enemy.health}";
+                enemyLabel.text = $"{enemy.name}    {run.enemyHealth}/{enemy.health*run.depth}";
                 Meter(heroMeter, run.health, profile.maxHealth);
-                Meter(enemyMeter, run.enemyHealth, enemy.health);
+                Meter(enemyMeter, run.enemyHealth, enemy.health*run.depth);
                 feedback.text = game.Feedback;
             }
             if (result != null)
@@ -199,11 +206,11 @@ namespace ExpeditionAnew
                 string title = result.kind == "defeat" ? "远征失败" : result.kind == "boss" ? "首领已击败" : "成功撤离";
                 outcome.text = title + (result.kind == "defeat" ? "\n本趟战利品已失去" : "\n本趟战利品已存入长期库存");
                 acknowledge.interactable = true;
-                acknowledge.GetComponentInChildren<Text>().text = "确认并返回";
+                acknowledge.GetComponentInChildren<Text>().text = "回家";
             }
             lootTitle.text = result == null ? "远征背包" : result.kind == "defeat" ? "失去的物品" : "保留的物品";
-            loot.Show(run?.bag ?? result?.items ?? Empty, game.Rules, "本趟暂无战利品");
-            string[] values = { profile.maxHealth.ToString(), profile.attack.ToString(), profile.defense.ToString(),
+
+            string[] values = { profile.maxHealth.ToString(), game.Attack.ToString(), game.Defense.ToString(),
                 profile.critPercent + "%", profile.critDamagePercent + "%", profile.attackSpeed.ToString("0.##") + "/秒" };
             for (int i = 0; i < values.Length; i++) statValues[i].text = values[i];
             for (int i = 0; i < targets.Length; i++)
@@ -222,6 +229,7 @@ namespace ExpeditionAnew
             }
             sound.interactable = music && music.clip;
             soundLabel.text = (music && music.clip) ? (profile.muted ? "背景音乐 · 关" : "背景音乐 · 开") : "暂无背景音乐";
+            choices.Draw();
         }
         private static readonly System.Collections.Generic.Dictionary<string,int> Empty = new();
         private static void Meter(RectTransform rect, int value, int max)

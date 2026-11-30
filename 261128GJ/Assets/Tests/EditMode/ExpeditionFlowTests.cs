@@ -85,6 +85,7 @@ public class ExpeditionFlowTests
     {
         game.Enter();
         Assert.That(game.Enter(), Is.False);
+        game.Advance(300);
         game.Profile.run.bag["mushroom"] = 3;
         Assert.That(game.Extract(), Is.True);
         Assert.That(game.Extract(), Is.False);
@@ -109,14 +110,11 @@ public class ExpeditionFlowTests
     }
 
     [TestCase(0)] [TestCase(1)] [TestCase(2)] [TestCase(3)] [TestCase(4)]
-    public void CanExtractFromEveryRoom(int room)
+    public void ExtractionRequiresBossGate(int room)
     {
         game.Enter();
         while (game.Profile.run != null && game.Profile.run.room < room) game.Advance(1);
-        var bag = new System.Collections.Generic.Dictionary<string,int>(game.Profile.run.bag);
-        Assert.That(game.Extract());
-        Assert.That(game.Profile.inventory, Is.EqualTo(bag));
-        Assert.That(game.Advance(100), Is.False);
+        Assert.That(game.Extract(), Is.False);
     }
 
     [Test] public void GrowthChecksCostsAndPersistsOnlyOnePurchase()
@@ -125,8 +123,10 @@ public class ExpeditionFlowTests
         game.Profile.inventory["mushroom"] = 1;
         game.Enter();
         Assert.That(game.Upgrade("attack"), Is.False);
+        game.Advance(300);
         game.Extract();
         game.Acknowledge();
+        game.Profile.inventory["mushroom"] = 1;
         Assert.That(game.Upgrade("attack"));
         Assert.That(game.Upgrade("attack"), Is.False);
         store.Save(game.Profile);
@@ -172,7 +172,19 @@ public class ExpeditionFlowTests
     {
         game.Enter();
         for (int i = 0; i < 600 && game.Profile.run != null; i++) game.Advance(1);
-        Assert.That(game.Profile.result.kind, Is.EqualTo("boss"));
-        Assert.That(game.Profile.inventory, Is.EqualTo(game.Profile.result.items));
+        Assert.That(game.Profile.run.atGate);
+        store.Save(game.Profile);
+        var resumed=new ExpeditionGame(store.Load(),rules);
+        Assert.That(resumed.Descend());
+        Assert.That(resumed.Profile.run.depth,Is.EqualTo(2));
+        Assert.That(resumed.Profile.run.room,Is.Zero);
+        Assert.That(game.Extract());
+        game.Acknowledge();
+        Assert.That(game.Equip("g1"));
+        Assert.That(game.Power,Is.EqualTo(120));
+        Assert.That(game.Equip("g2"));
+        Assert.That(game.Profile.inventory["g1"],Is.EqualTo(1));
+        Assert.That(game.Unequip("head"));
+        Assert.That(game.Power,Is.Zero);
     }
 }

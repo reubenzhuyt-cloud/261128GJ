@@ -9,7 +9,8 @@ namespace ExpeditionAnew
         [SerializeField] public GridLayoutGroup grid;
         [SerializeField] public Text tile;
         [SerializeField] public Text empty;
-        private readonly List<Text> cells = new();
+        public System.Action<string,int> OnItem;
+
         public void BindTab(Text label)
         {
             var scroll = grid.GetComponentInParent<PageScrollRect>(true);
@@ -22,27 +23,77 @@ namespace ExpeditionAnew
                 scroll.verticalNormalizedPosition = 1f;
             });
         }
-        public void Show(Dictionary<string,int> items, ExpeditionRules rules, string emptyMessage)
+        private sealed class Slot
         {
-            int used = 0;
-            foreach (var pair in items)
-            {
-                if (pair.Value == 0) continue;
-                if (used == cells.Count) cells.Add(Instantiate(tile, grid.transform));
-                var cell = cells[used++];
-                cell.gameObject.SetActive(true);
-                cell.text = $"◆  {rules.ItemName(pair.Key)}   ×{pair.Value}";
-            }
-            for (int i = used; i < cells.Count; i++) cells[i].gameObject.SetActive(false);
-            empty.gameObject.SetActive(used == 0);
-            empty.text = emptyMessage;
+            public Button button;
+            public Text glyph, price, quantity;
+            public string id;
+            public int count;
+        }
+        private readonly List<Slot> slots = new();
+        private int used;
+        public int OccupiedCount => used;
+        private static readonly Color Vacant = new(.13f,.15f,.17f);
+
+        private Text CellLabel(Transform parent, TextAnchor align, int size)
+        {
+            var label=Instantiate(tile,parent);
+            label.gameObject.SetActive(true);
+            label.alignment=align; label.fontSize=size; label.raycastTarget=false;
+            var rect=label.rectTransform;rect.anchorMin=Vector2.zero;rect.anchorMax=Vector2.one;
+            rect.offsetMin=new Vector2(4,3);rect.offsetMax=new Vector2(-4,-3);
+            return label;
         }
 
-        private void LateUpdate()
+        private Slot GetSlot(int index)
         {
-            var rect = (RectTransform)grid.transform;
-            float width = Mathf.Max(1, (rect.rect.width - grid.spacing.x) / 2f);
-            if (Mathf.Abs(grid.cellSize.x - width) > 0.1f) grid.cellSize = new Vector2(width, 52);
+            if(index<slots.Count) return slots[index];
+            var node=new GameObject("物品格",typeof(RectTransform),typeof(Image),typeof(Button));
+            node.transform.SetParent(grid.transform,false);
+            var slot=new Slot {button=node.GetComponent<Button>(),glyph=CellLabel(node.transform,TextAnchor.MiddleCenter,24),
+                price=CellLabel(node.transform,TextAnchor.UpperLeft,13),quantity=CellLabel(node.transform,TextAnchor.LowerRight,15)};
+            slot.button.targetGraphic=node.GetComponent<Image>();
+            slot.button.onClick.AddListener(()=>{if(slot.count>0) OnItem?.Invoke(slot.id,slot.count);});
+            slots.Add(slot);
+            return slot;
+        }
+        private static Color Tint(string rarity)=>rarity switch {
+            "uncommon"=>new Color(.17f,.27f,.22f), "rare"=>new Color(.15f,.24f,.34f),
+            "epic"=>new Color(.23f,.16f,.32f), "legend"=>new Color(.31f,.21f,.09f), _=>new Color(.17f,.19f,.22f)
+        };
+        public void Show(Dictionary<string,int> items, ExpeditionRules rules, string emptyMessage)
+        {
+            used=0;
+            foreach(var pair in items)
+            {
+                if(pair.Value<=0) continue;
+                var slot=GetSlot(used++); slot.button.gameObject.SetActive(true);
+                rules.catalog.TryGetValue(pair.Key,out var def);
+                slot.id=pair.Key;slot.count=pair.Value;slot.glyph.text=def?.glyph??pair.Key;
+                slot.price.text=def?.value.ToString()??"";slot.quantity.text=pair.Value>1?pair.Value.ToString():"";
+                slot.button.image.color=Tint(def?.rarity);
+            }
+            empty.gameObject.SetActive(used==0); empty.text=emptyMessage;
+            Arrange();
+        }
+
+        private void LateUpdate()=>Arrange();
+        private void Arrange()
+        {
+            var rect=(RectTransform)grid.transform;
+            grid.constraintCount=6;grid.spacing=new Vector2(3,3);
+            float width=(rect.rect.width-15)/6;
+            if(width<8)return;
+            grid.cellSize=new Vector2(width,width);
+            float height=((RectTransform)rect.parent).rect.height;
+            int visible=Mathf.Max(used,6*Mathf.FloorToInt(Mathf.Max(0,height-12)/(width+3)));
+            for(int i=used;i<visible;i++)
+            {
+                var slot=GetSlot(i);slot.button.gameObject.SetActive(true);
+                slot.count=0;slot.id=null;slot.glyph.text=slot.price.text=slot.quantity.text="";
+                slot.button.image.color=Vacant;
+            }
+            for(int i=visible;i<slots.Count;i++)slots[i].button.gameObject.SetActive(false);
         }
     }
 }

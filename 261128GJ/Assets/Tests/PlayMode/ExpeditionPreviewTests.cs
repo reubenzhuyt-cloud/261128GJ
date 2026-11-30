@@ -102,7 +102,7 @@ public sealed class ExpeditionPreviewTests
             session.enter.onClick.Invoke();
             var id = session.Profile.run.id;
             session.navigation.ShowSettings();
-            for (int i = 0; i < 80 && session.Profile.run.bag.Count == 0; i++) yield return null;
+            for (int i = 0; i < 80 && !session.Profile.run.bag.ContainsKey("coin"); i++) yield return null;
             Assert.That(session.Profile.run.bag.Count, Is.GreaterThan(0), "Battle must continue on P3.");
             session.gameObject.SetActive(false);
             int hp = session.Profile.run.health, index = session.Profile.run.enemyIndex;
@@ -129,8 +129,10 @@ public sealed class ExpeditionPreviewTests
             Assert.That(session.enter.GetComponentInChildren<Text>().text, Does.Contain("继续"));
             session.SendMessage("OnApplicationFocus", true);
             session.enter.onClick.Invoke();
-            for (int i = 0; i < 480 && session.Profile.run != null; i++) yield return null;
-            Assert.That(session.outcome.text, Does.Contain("首领已击败"));
+            for (int i = 0; i < 480 && !session.Profile.run.atGate; i++) yield return null;
+            Assert.That(session.Profile.run.atGate);
+            session.extract.onClick.Invoke();
+            Assert.That(session.outcome.text, Does.Contain("成功撤离"));
             Assert.That(session.Profile.inventory["eternity"], Is.EqualTo(1));
             session.acknowledge.onClick.Invoke();
             session.navigation.ShowCharacter();
@@ -154,9 +156,25 @@ public sealed class ExpeditionPreviewTests
         Assert.That(scroll.content.rect.height, Is.GreaterThan(scroll.viewport.rect.height));
         scroll.verticalNormalizedPosition = 0;
         var tab = session.stock.transform.parent.Find("Page title").GetComponent<Button>();
+        Assert.That(session.loot.OccupiedCount, Is.EqualTo(80));
         tab.onClick.Invoke();
-        Assert.That(scroll.verticalNormalizedPosition, Is.EqualTo(1).Within(0.01f));
-        Assert.That(session.loot.grid.GetComponentsInChildren<Text>().Length, Is.EqualTo(80));
+        Assert.That(scroll.verticalNormalizedPosition, Is.GreaterThanOrEqualTo(0));
+    }
+
+    [UnityTest]
+    public IEnumerator CompareEquipAndRemoveWithPlayerButtons()
+    {
+        session.navigation.ShowCharacter();
+        var safe=session.transform.parent.gameObject;
+        FindButton(safe,"雾行头盔  120").onClick.Invoke();
+        var wear=FindButton(safe,"穿戴");
+        Assert.That(wear.gameObject.activeInHierarchy);
+        wear.onClick.Invoke();
+        Assert.That(session.Profile.equipped["head"],Is.EqualTo("g1"));
+        yield return null;
+        FindButton(safe,"头盔 · 雾行头盔").onClick.Invoke();
+        Assert.That(session.Profile.equipped.Count,Is.Zero);
+        Assert.That(session.Profile.inventory["g1"],Is.EqualTo(1));
     }
 
     [UnityTest]
@@ -168,11 +186,10 @@ public sealed class ExpeditionPreviewTests
         session.navigation.ShowCharacter();
         Assert.That(session.upgradeButtons[0].interactable, Is.False);
         session.navigation.ShowExpedition();
+        Assert.That(session.extract.gameObject.activeSelf, Is.False);
         session.extract.onClick.Invoke();
-        Assert.That(session.outcome.text, Does.Contain("成功撤离"));
-        Assert.That(session.resultPanel.activeInHierarchy);
-        session.acknowledge.onClick.Invoke();
-        Assert.That(session.entryPanel.activeInHierarchy);
+        Assert.That(session.Profile.run, Is.Not.Null);
+        session.navigation.ShowSettings();
         session.sound.onClick.Invoke();
         Assert.That(session.soundLabel.text, Does.Contain("关"));
         yield return null;

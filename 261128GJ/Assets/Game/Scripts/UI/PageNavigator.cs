@@ -9,8 +9,8 @@ namespace ExpeditionAnew
         private const int PageCount = 3;
         private const float DirectionRatio = 1.35f;
         private const float MinimumSwipe = 64f;
-        private static readonly Color Selected = new(0.20f, 0.32f, 0.37f);
-        private static readonly Color Unselected = new(0.10f, 0.16f, 0.21f);
+        private static readonly Color Selected = new(.85f,.72f,.40f);
+        private static readonly Color Unselected = new(.88f,.85f,.77f);
 
         [SerializeField] private GameObject[] pages = new GameObject[PageCount];
         [SerializeField] private Button[] tabs = new Button[PageCount];

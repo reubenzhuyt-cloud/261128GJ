@@ -9,6 +9,8 @@ namespace ExpeditionAnew
     [JsonObject(ItemRequired = Required.Always)]
     public sealed class RunState
     {
+        [JsonProperty(Required = Required.Default)] public int depth = 1;
+        [JsonProperty(Required = Required.Default)] public bool atGate;
         public string id;
         public int room, enemyIndex, enemyHealth, health;
         public double untilPlayer, untilEnemy;
@@ -26,6 +28,8 @@ namespace ExpeditionAnew
     [JsonObject(ItemRequired = Required.Always)]
     public sealed class PlayerProfile
     {
+        [JsonProperty(Required = Required.Default)] public Dictionary<string,string> equipped = new();
+        [JsonProperty(Required = Required.Default)] public bool outfitted;
         public int version = 1;
         public int maxHealth = 1000, attack = 10, defense = 10;
         public int critPercent = 5, critDamagePercent = 120;
@@ -40,6 +44,8 @@ namespace ExpeditionAnew
             if (version != 1 || maxHealth <= 0 || attack <= 0 || defense < 0 || critPercent < 0 || critPercent > 100 ||
                 critDamagePercent < 100 || !(attackSpeed > 0 && attackSpeed <= 100) || (run != null && result != null))
                 throw new InvalidDataException("角色属性、版本或远征状态无效");
+            if (equipped == null || equipped.Any(p => !rules.catalog.TryGetValue(p.Value, out var item) || item.slot != p.Key))
+                throw new InvalidDataException("装备记录无效");
             ValidateCounts(inventory);
             ValidateCounts(facilities);
             if (result != null)
@@ -53,8 +59,8 @@ namespace ExpeditionAnew
                 throw new InvalidDataException("进行中的远征编号无效");
             var room = rules.rooms[run.room];
             if (run.enemyIndex < 0 || run.enemyIndex >= room.count || run.health <= 0 || run.health > maxHealth ||
-                run.enemyHealth <= 0 || run.enemyHealth > room.health || run.random == 0 ||
-                !(run.untilPlayer > 0 && run.untilPlayer <= 1 / attackSpeed) || !(run.untilEnemy > 0 && run.untilEnemy <= 1))
+                run.depth < 1 || (run.atGate ? run.room != 4 || run.enemyHealth != 0 : run.enemyHealth <= 0) || run.enemyHealth > (long)room.health * run.depth || run.random == 0 ||
+                !(run.untilPlayer > 0 && run.untilPlayer <= 1 / attackSpeed) || !(run.untilEnemy >= (run.atGate ? 0 : double.Epsilon) && run.untilEnemy <= 1))
                 throw new InvalidDataException("远征血量或计时无效");
             ValidateCounts(run.bag);
         }

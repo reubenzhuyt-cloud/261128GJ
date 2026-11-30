@@ -22,6 +22,12 @@ namespace ExpeditionAnew
     [JsonObject(ItemRequired = Required.Always)]
     public sealed class ExpeditionRules
     {
+        public sealed class Item
+        {
+            public string name, glyph, rarity, type, description, slot;
+            public int value, atk, def;
+        }
+        public Dictionary<string,Item> catalog;
         public Encounter[] rooms;
         public Dictionary<string, string> items;
         public Purchase[] upgrades;
@@ -59,6 +65,6 @@ namespace ExpeditionAnew
                 string.IsNullOrWhiteSpace(purchase.target)) throw new InvalidDataException("升级配置无效");
         }
 
-        public string ItemName(string id) => items.TryGetValue(id, out string name) ? name : id;
+        public string ItemName(string id) => items.TryGetValue(id, out string name) ? name : catalog.TryGetValue(id, out var item) ? item.name : id;
     }
 }
