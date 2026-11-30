@@ -35,6 +35,10 @@ namespace ExpeditionAnew
         public int critPercent = 5, critDamagePercent = 120;
         public double attackSpeed = 1;
         public bool muted;
+        [JsonProperty(Required = Required.Default)] public float musicVolume = 1;
+        [JsonProperty(Required = Required.Default)] public bool soundEffects = true;
+        [JsonProperty(Required = Required.Default)] public bool vibration = true;
+        [JsonProperty(Required = Required.Default)] public string lastOutcome;
         public Dictionary<string, int> inventory = new(), facilities = new();
         [JsonProperty(Required = Required.AllowNull)] public RunState run;
         [JsonProperty(Required = Required.AllowNull)] public RunResult result;

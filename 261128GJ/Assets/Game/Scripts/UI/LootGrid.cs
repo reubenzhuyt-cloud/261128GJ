@@ -57,7 +57,7 @@ namespace ExpeditionAnew
             slots.Add(slot);
             return slot;
         }
-        private static Color Tint(string rarity)=>rarity switch {
+        internal static Color Tint(string rarity)=>rarity switch {
             "uncommon"=>new Color(.17f,.27f,.22f), "rare"=>new Color(.15f,.24f,.34f),
             "epic"=>new Color(.23f,.16f,.32f), "legend"=>new Color(.31f,.21f,.09f), _=>new Color(.17f,.19f,.22f)
         };

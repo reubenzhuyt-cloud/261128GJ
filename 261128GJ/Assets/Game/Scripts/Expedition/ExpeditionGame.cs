@@ -180,6 +180,7 @@ namespace ExpeditionAnew
                 foreach (var pair in run.bag) Add(inventory, pair.Key, pair.Value);
             Profile.inventory = inventory;
             Profile.result = new RunResult { id = run.id, kind = kind, items = run.bag };
+            Profile.lastOutcome = $"{run.depth}-{run.room + 1} · " + (kind == "defeat" ? "远征失败" : "成功撤离");
             Profile.run = null;
         }
 

@@ -39,12 +39,21 @@ namespace ExpeditionAnew
             int[] counts = { 2, 2, 3, 3, 1 };
             if (rules == null || rules.rooms.Length != counts.Length)
                 throw new InvalidDataException("远征房间配置不完整");
+            foreach (var pair in rules.catalog)
+            {
+                var item = pair.Value;
+                if (item == null || string.IsNullOrWhiteSpace(item.name) || item.value < 0 ||
+                    item.atk < 0 || item.def < 0 || string.IsNullOrWhiteSpace(pair.Key))
+                    throw new InvalidDataException($"物品配置无效：{pair.Key}");
+            }
+            foreach (string id in new[] { "coin", "potion" })
+                if (!rules.catalog.ContainsKey(id)) throw new InvalidDataException($"缺少物品配置：{id}");
             for (int i = 0; i < counts.Length; i++)
             {
                 var room = rules.rooms[i];
                 if (room == null || room.count != counts[i] || room.health <= 0 || room.attack < 0 ||
                     room.defense < 0 || room.quantity <= 0 || string.IsNullOrWhiteSpace(room.name) ||
-                    !rules.items.ContainsKey(room.drop))
+                    !rules.items.ContainsKey(room.drop) || !rules.catalog.ContainsKey(room.drop))
                     throw new InvalidDataException($"房间 1-{i + 1} 的怪物或掉落配置无效");
             }
             var targets = new HashSet<string>();

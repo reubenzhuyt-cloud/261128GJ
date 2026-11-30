@@ -82,6 +82,23 @@ public sealed class ExpeditionPreviewTests
         Assert.That(navigator.CurrentPage, Is.Zero);
     }
 
+    [UnityTest]
+    public IEnumerator SettingsStoreVolumeAndBothPreferences()
+    {
+        session.navigation.ShowSettings();
+        var page = session.sound.transform.parent;
+        var slider = page.GetComponentInChildren<Slider>();
+        slider.value = .35f;
+        page.Find("音效").GetComponent<Button>().onClick.Invoke();
+        page.Find("震动").GetComponent<Button>().onClick.Invoke();
+        var rules = ExpeditionRules.Parse(session.configuration.text);
+        var saved = new ProfileStore(saveDirectory, rules).Load();
+        Assert.That(saved.musicVolume, Is.EqualTo(.35f).Within(.001f));
+        Assert.That(saved.soundEffects, Is.False);
+        Assert.That(saved.vibration, Is.False);
+        yield return null;
+    }
+
     [UnityTearDown]
     public IEnumerator UnloadPreview()
     {

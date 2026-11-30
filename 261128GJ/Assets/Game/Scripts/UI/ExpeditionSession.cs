@@ -30,6 +30,16 @@ namespace ExpeditionAnew
         private ProfileStore store;
         private bool waitingToContinue, paused, unfocused, blocked;
         private bool writePending;
+        private bool volumeChanged;
+        private float volumeSaveTime;
+        public void SetVolume(float volume)
+        {
+            if (blocked) return;
+            Profile.musicVolume = Mathf.Clamp01(volume);
+            if (music) music.volume = Profile.musicVolume;
+            volumeChanged = true;
+            volumeSaveTime = Time.unscaledTime + .35f;
+        }
         private CombatPortrait heroPortrait, enemyPortrait;
         private int previousHealth, previousEnemyHealth;
         public PlayerProfile Profile => game?.Profile;
@@ -63,6 +73,7 @@ namespace ExpeditionAnew
                 if (music && music.clip)
                 {
                     music.mute = Profile.muted;
+                    music.volume = Mathf.Clamp01(Profile.musicVolume);
                     music.Play();
                 }
                 Refresh();
@@ -134,6 +145,7 @@ namespace ExpeditionAnew
         }
         private void Update()
         {
+            if (!blocked && volumeChanged && Time.unscaledTime >= volumeSaveTime) Save();
             if (blocked || paused || unfocused || waitingToContinue || game?.Profile.run == null) return;
             if (game.Advance(Time.deltaTime) && Save()) Refresh();
         }
@@ -151,12 +163,12 @@ namespace ExpeditionAnew
         private void OnDisable() => Checkpoint();
         private void Checkpoint()
         {
-            if (!blocked && game?.Profile.run != null) Save();
+            if (!blocked && (volumeChanged || game?.Profile.run != null)) Save();
         }
         private bool Save()
         {
             writePending = true;
-            try { store.Save(Profile); writePending = false; return true; }
+            try { store.Save(Profile); writePending = false; volumeChanged = false; return true; }
             catch (Exception ex) { ShowError(ex); return false; }
         }
         private void ShowError(Exception ex)
@@ -193,9 +205,12 @@ namespace ExpeditionAnew
                 if (run.enemyHealth < previousEnemyHealth) enemyPortrait.Flash();
                 previousHealth = run.health;
                 previousEnemyHealth = run.enemyHealth;
-                roomLabel.text = $"房间 {run.depth}-{run.room + 1}    {(run.room == 4 ? "首领" : $"敌人 {run.enemyIndex + 1}/{enemy.count}")}";
+                var stages = Enumerable.Range(0, game.Rules.rooms.Length).Select(i =>
+                    (i < run.room || run.atGate ? "✓" : i == run.room ? "●" : "○") + $"{run.depth}-{i+1}");
+                roomLabel.text = string.Join("   ", stages);
                 heroLabel.text = $"破雾者    {run.health}/{profile.maxHealth}";
-                enemyLabel.text = $"{enemy.name}    {run.enemyHealth}/{enemy.health*run.depth}";
+                string sequence = run.room == 4 ? "首领" : $"{run.enemyIndex + 1}/{enemy.count}";
+                enemyLabel.text = $"{sequence}  {enemy.name}    {run.enemyHealth}/{enemy.health*run.depth}";
                 Meter(heroMeter, run.health, profile.maxHealth);
                 Meter(enemyMeter, run.enemyHealth, enemy.health*run.depth);
                 feedback.text = game.Feedback;

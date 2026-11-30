@@ -93,6 +93,9 @@ public class ExpeditionFlowTests
         var restored = new ExpeditionGame(store.Load(), rules);
         Assert.That(restored.Profile.inventory["mushroom"], Is.EqualTo(3));
         Assert.That(restored.Profile.result.kind, Is.EqualTo("extracted"));
+        restored.Acknowledge();
+        store.Save(restored.Profile);
+        Assert.That(store.Load().lastOutcome, Is.EqualTo("1-5 · 成功撤离"));
         Assert.That(restored.Extract(), Is.False);
     }
 

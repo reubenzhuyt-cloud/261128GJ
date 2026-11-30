@@ -35,7 +35,12 @@ namespace ExpeditionAnew
             view.heroMeter.GetComponent<Image>().color=new Color(.35f,.60f,.42f);
             view.enemyMeter.GetComponent<Image>().color=new Color(.72f,.30f,.24f);
             var header=safe.Find("Header");
-            date=Label(header,"时间",.52f,1,0,80,19);
+            var title=header.Find("Game title");
+            if(title) title.gameObject.SetActive(false);
+            date=Label(header,"时间",0,.46f,0,75,21);
+            date.alignment=TextAnchor.MiddleLeft;
+            resources=Label(header,"资源",.46f,1,0,75,18);
+            SetupSettings();
             entryTitle=view.entryPanel.transform.Find("Entry title").GetComponent<Text>();
             warehouse=view.stock.transform.parent.GetComponentsInChildren<Button>(true).First(b=>b.name.StartsWith("远征仓库"));
             warehouse.interactable=true;
@@ -66,8 +71,9 @@ namespace ExpeditionAnew
             view.extract.gameObject.SetActive(run?.atGate==true);
             if(run!=null) deeper.GetComponentInChildren<Text>().text=$"进入 {run.depth+1}-1";
             restart.gameObject.SetActive(profile.result!=null);
-            date.text=DateTime.Now.ToString("HH:mm    M月d日 ddd");
+            UpdateClock();
             entryTitle.text=$"破雾者   HP {profile.maxHealth}   攻 {game.Attack}   防 {game.Defense}";
+            if(!string.IsNullOrEmpty(profile.lastOutcome)) entryTitle.text+="\n上趟远征  "+profile.lastOutcome;
             entryTitle.fontSize=20;
             warehouse.GetComponentInChildren<Text>().text=inWarehouse?"● 远征仓库":"远征仓库";
             var bag=inWarehouse?profile.inventory:run?.bag??profile.result?.items??new Dictionary<string,int>();
@@ -75,9 +81,52 @@ namespace ExpeditionAnew
             view.lootTitle.text=$"{(inWarehouse?"远征仓库":"远征背包")}    {bag.Values.Sum()} 件 · 价值 {value}";
             view.loot.Show(bag,game.Rules,inWarehouse?"仓库暂无物品":"本趟暂无战利品");
             view.stock.text=run==null?$"王国币  {profile.inventory.GetValueOrDefault("coin")}    黑晶矿  {profile.inventory.GetValueOrDefault("ore")}":
-                $"本次收益  +{run.bag.Where(p=>p.Key!="potion").Sum(p=>(long)p.Value*game.Rules.catalog[p.Key].value)}";
+                $"本次收益  +{run.bag.Where(p=>p.Key!="potion").Sum(p=>(long)p.Value*(game.Rules.catalog.TryGetValue(p.Key,out var item)?item.value:0))}";
+            resources.text=view.stock.text;
             var signature=string.Join(",",profile.equipped.Values)+"|"+string.Join(",",profile.inventory.Where(p=>game.Rules.catalog.TryGetValue(p.Key,out var i)&&i.slot!=null).Select(p=>p.Key+":"+p.Value));
             if(signature!=gearSignature){gearSignature=signature;BuildGear();}
+        }
+        private Text resources;
+        private void SetupSettings()
+        {
+            var page=view.sound.transform.parent;
+            SetRect(view.sound.transform,.06f,.94f,90,54);
+            var parent=Panel(page,"音乐音量",Card,.06f,.94f,154,60);
+            Label(parent,"音乐音量",0,.30f,0,60,18);
+            var track=Panel(parent,"音量轨道",Night,.31f,.95f,22,16);
+            var slider=track.gameObject.AddComponent<Slider>();
+            var handle=Panel(track,"滑块",Gold,0,0,-8,32) as RectTransform;
+            handle.sizeDelta=new Vector2(20,32);
+            slider.handleRect=handle;
+            slider.targetGraphic=handle.GetComponent<Image>();
+            slider.SetValueWithoutNotify(Mathf.Clamp01(game.Profile.musicVolume));
+            slider.onValueChanged.AddListener(view.SetVolume);
+            void Preference(string name,int y,Func<bool> read,Action<bool> write)
+            {
+                Text caption=null;
+                var button=ButtonAt(page,name,.06f,.94f,y,48,()=>view.Apply(()=>{
+                    write(!read());
+                    caption.text=name+(read()?" · 开":" · 关");
+                    return true;
+                }));
+                caption=button.GetComponentInChildren<Text>();
+                caption.text=name+(read()?" · 开":" · 关");
+            }
+            Preference("音效",224,()=>game.Profile.soundEffects,on=>game.Profile.soundEffects=on);
+            Preference("震动",282,()=>game.Profile.vibration,on=>game.Profile.vibration=on);
+            Label(page,"存档位置 · 本机     |     自动保存",.06f,.94f,342,42,17);
+            SetRect(page.GetComponentsInChildren<Button>(true).First(b=>b.name=="返回远征").transform,.06f,.94f,400,54);
+            Label(page,"v"+Application.version+" · 示意稿",.06f,.94f,466,36,15);
+        }
+        private long displayedMinute=-1;
+        private void Update() => UpdateClock();
+        private void UpdateClock()
+        {
+            var now=DateTime.Now;
+            long minute=now.Ticks/TimeSpan.TicksPerMinute;
+            if(!date || minute==displayedMinute) return;
+            displayedMinute=minute;
+            date.text=$"{now:HH:mm}\n{now.Month}月{now.Day}日 周{"日一二三四五六"[(int)now.DayOfWeek]}";
         }
         private void BuildGear()
         {
@@ -113,8 +162,23 @@ namespace ExpeditionAnew
         {
             if(!game.Rules.catalog.TryGetValue(id,out var i)) return;
             var p=Sheet(i.name);
-            Label(p,i.glyph,0,1,57,82,48);
-            Label(p,$"价值 {i.value}      堆叠 {quantity}\n{Rarity(i.rarity)}     类型 {i.type}     总价值 {(long)i.value*quantity}\n{i.description}",0,1,140,128,18);
+            p.GetComponent<Image>().color=Night;
+            p.GetComponentInChildren<Text>().color=Paper;
+            var icon=Panel(p,"物品图标",LootGrid.Tint(i.rarity),.31f,.69f,54,88);
+            Label(icon,string.IsNullOrEmpty(i.glyph)?i.name:i.glyph,0,1,0,88,48).color=Paper;
+            Label(p,Rarity(i.rarity),.69f,.97f,54,32,16).color=Gold;
+            void Field(string key,string value,int row,int col)
+            {
+                var cell=Panel(p,key,new Color(.17f,.19f,.22f),col*.48f+.02f,col*.48f+.50f,148+row*30,29);
+                var label=Label(cell,key,0,.35f,0,29,15);
+                label.alignment=TextAnchor.MiddleLeft;label.color=Paper;
+                var content=Label(cell,value,.35f,1,0,29,16);
+                content.alignment=TextAnchor.MiddleRight;content.color=Gold;
+            }
+            Field("名称",i.name,0,0); Field("价值",i.value.ToString(),0,1);
+            Field("堆叠",quantity.ToString(),1,0); Field("稀有度",Rarity(i.rarity),1,1);
+            Field("类型",i.type,2,0); Field("总价值",((long)i.value*quantity).ToString(),2,1);
+            Label(p,i.description,.04f,.96f,241,38,16).color=Paper;
             ButtonAt(p,"关闭",.18f,.82f,282,49,Close);
         }
         private static string Rarity(string id)=>id switch {"rare"=>"稀有","uncommon"=>"精良","epic"=>"史诗","legend"=>"传说",_=>"普通"};
