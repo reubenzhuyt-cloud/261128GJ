@@ -1,0 +1,17 @@
+{
+  "description": "单次远征原型固定配置，数值可替换。怪物攻击间隔 1 秒。",
+  "items": { "mushroom": "衰败菇", "crystal": "黯淡晶石", "eternity": "永恒" },
+  "rooms": [
+    { "name": "雾中游影", "count": 2, "health": 18, "attack": 14, "defense": 0, "drop": "mushroom", "quantity": 1 },
+    { "name": "裂隙潜行者", "count": 2, "health": 24, "attack": 16, "defense": 1, "drop": "crystal", "quantity": 1 },
+    { "name": "黑雾守卫", "count": 3, "health": 28, "attack": 18, "defense": 2, "drop": "mushroom", "quantity": 1 },
+    { "name": "裂隙卫士", "count": 3, "health": 32, "attack": 20, "defense": 2, "drop": "crystal", "quantity": 1 },
+    { "name": "黑雾领主", "count": 1, "health": 80, "attack": 32, "defense": 3, "drop": "eternity", "quantity": 1 }
+  ],
+  "upgrades": [
+    { "target": "attack", "material": "mushroom", "cost": 1, "amount": 1 },
+    { "target": "defense", "material": "crystal", "cost": 1, "amount": 1 },
+    { "target": "health", "material": "eternity", "cost": 1, "amount": 10 }
+  ],
+  "facilities": {}
+}

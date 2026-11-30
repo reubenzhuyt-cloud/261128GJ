@@ -1,0 +1,5 @@
+{
+    "name": "Expedition.Navigation.PlayModeTests",
+    "references": ["Expedition.Navigation", "Expedition.Core", "Unity.ugui"],
+    "optionalUnityReferences": ["TestAssemblies"]
+}

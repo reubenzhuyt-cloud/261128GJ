@@ -1,0 +1,64 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Newtonsoft.Json;
+
+namespace ExpeditionAnew
+{
+    [JsonObject(ItemRequired = Required.Always)]
+    public sealed class Encounter
+    {
+        public string name, drop;
+        public int count, health, attack, defense, quantity;
+    }
+
+    [JsonObject(ItemRequired = Required.Always)]
+    public sealed class Purchase
+    {
+        public string target, material;
+        public int cost, amount;
+    }
+
+    [JsonObject(ItemRequired = Required.Always)]
+    public sealed class ExpeditionRules
+    {
+        public Encounter[] rooms;
+        public Dictionary<string, string> items;
+        public Purchase[] upgrades;
+        public Dictionary<string, Purchase> facilities;
+
+        public static ExpeditionRules Parse(string json)
+        {
+            var rules = JsonConvert.DeserializeObject<ExpeditionRules>(json);
+            int[] counts = { 2, 2, 3, 3, 1 };
+            if (rules == null || rules.rooms.Length != counts.Length)
+                throw new InvalidDataException("远征房间配置不完整");
+            for (int i = 0; i < counts.Length; i++)
+            {
+                var room = rules.rooms[i];
+                if (room == null || room.count != counts[i] || room.health <= 0 || room.attack < 0 ||
+                    room.defense < 0 || room.quantity <= 0 || string.IsNullOrWhiteSpace(room.name) ||
+                    !rules.items.ContainsKey(room.drop))
+                    throw new InvalidDataException($"房间 1-{i + 1} 的怪物或掉落配置无效");
+            }
+            var targets = new HashSet<string>();
+            foreach (var purchase in rules.upgrades)
+            {
+                rules.ValidatePurchase(purchase);
+                if (!targets.Add(purchase.target) ||
+                    (purchase.target, purchase.material) is not (("attack","mushroom") or ("defense","crystal") or ("health","eternity")))
+                    throw new InvalidDataException("材料和目标属性的配置无效");
+            }
+            foreach (var facility in rules.facilities.Values) rules.ValidatePurchase(facility);
+            return rules;
+        }
+
+        private void ValidatePurchase(Purchase purchase)
+        {
+            if (purchase == null || !items.ContainsKey(purchase.material) || purchase.cost <= 0 || purchase.amount <= 0 ||
+                string.IsNullOrWhiteSpace(purchase.target)) throw new InvalidDataException("升级配置无效");
+        }
+
+        public string ItemName(string id) => items.TryGetValue(id, out string name) ? name : id;
+    }
+}
