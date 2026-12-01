@@ -464,7 +464,7 @@ MonoBehaviour:
   costMaterial: {fileID: 2140523146387090395}
   border: {fileID: 298990911948722951}
   button: {fileID: 9026035024795148518}
-  tweenProvider: {fileID: 0}
+  tweenProvider: {fileID: 6567470383698771222}
 --- !u!114 &6567470383698771222
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -18,6 +18,8 @@ namespace ExpeditionAnew.Bootstrap
     {
         private const string SaveFolder = "ExpeditionAnew";
         private const float FormalTickSeconds = 1f;
+        // 自动存档节流，纯 I/O 策略；规则 JSON 里没有对应项，也不是玩法数值。
+        private const float AutosaveSeconds = 2f;
 
         [Header("数据")]
         [SerializeField] private TextAsset rulesConfiguration;
@@ -47,9 +49,11 @@ namespace ExpeditionAnew.Bootstrap
         private Signature signature;
         private bool initialized;
         private float nextFormalTick;
+        private float nextAutosave;
         private int daySettlementDate;
         private int shownTab = -1;
         private bool shownRunning;
+        private string saveStatus = "已载入";
 
         public Func<DateTimeOffset> LocalClock { get; set; } = () => DateTimeOffset.Now;
         public PlayerProfile Profile => game?.Profile;
@@ -75,13 +79,15 @@ namespace ExpeditionAnew.Bootstrap
             {
                 Debug.LogWarning($"[GameBootstrapper] 初始化失败：{ex.Message}");
                 DisableInput();
-                return;
             }
+        }
 
+        private void Start()
+        {
+            if (game == null) return;
             Wire();
             TryAdvanceDaily();
             Save();
-            signature = Capture();
             initialized = true;
             Refresh(true);
         }
@@ -115,7 +121,6 @@ namespace ExpeditionAnew.Bootstrap
         {
             if (pager) pager.PageChanged += OnPageChanged;
             else Warn(nameof(pager));
-
             if (p1)
             {
                 p1Grids = p1.GetComponentsInChildren<StorageGridView>(true);
@@ -170,8 +175,8 @@ namespace ExpeditionAnew.Bootstrap
             var now = Capture();
             if (now.Equals(signature)) return;
             signature = now;
-            Save();
             Refresh(false);
+            if (Time.unscaledTime >= nextAutosave) Save();
         }
 
         private void TickFormal()
@@ -234,17 +239,24 @@ namespace ExpeditionAnew.Bootstrap
             {
                 var profile = game.Profile;
                 p3.Bind(Application.isEditor || Debug.isDebugBuild, profile.musicVolume,
-                    profile.soundEffects, profile.vibration, SaveStatus, Application.version);
+                    profile.soundEffects, profile.vibration, saveStatus, Application.version);
             }
 
-            if (pager && (force || pager.CurrentPage != shownTab))
+            if (!pager)
+            {
+                if (!force) return;
+                if (p1) p1.SetVisible(true);
+                if (p2) p2.SetVisible(true);
+                if (p3) p3.SetVisible(true);
+                return;
+            }
+
+            if (force || pager.CurrentPage != shownTab)
             {
                 shownTab = pager.CurrentPage;
                 OnPageChanged(shownTab);
             }
         }
-
-        private string SaveStatus { get; set; } = "已载入";
 
         private void OnPageChanged(int index)
         {
@@ -263,6 +275,12 @@ namespace ExpeditionAnew.Bootstrap
         {
             if (!entry.IsValid) return;
             candidate = entry.ToEquipment();
+            if (compareSheet == null) return;
+
+            string slot = candidate.Slot;
+            if (string.IsNullOrEmpty(slot)) return;
+            var candidateEntry = candidate;
+            compareSheet.Open(Equipped(slot), candidateEntry, worn => Change(() => game.Equip(worn.Id)));
         }
 
         private void OnSlotClicked(int index)
@@ -351,16 +369,17 @@ namespace ExpeditionAnew.Bootstrap
             try
             {
                 store.Save(game.Profile);
-                SaveStatus = "已保存 " + LocalClock().ToString("HH:mm:ss");
+                saveStatus = "已保存 " + LocalClock().ToString("HH:mm:ss");
                 signature = Capture();
-                if (p3) p3.SetSaveStatus(SaveStatus);
+                nextAutosave = Time.unscaledTime + AutosaveSeconds;
+                if (p3) p3.SetSaveStatus(saveStatus);
                 return true;
             }
             catch (Exception ex)
             {
-                SaveStatus = "存档失败：" + ex.Message;
+                saveStatus = "存档失败：" + ex.Message;
                 Debug.LogWarning($"[GameBootstrapper] 自动存档失败：{ex.Message}");
-                if (p3) p3.SetSaveStatus(SaveStatus);
+                if (p3) p3.SetSaveStatus(saveStatus);
                 return false;
             }
         }
@@ -468,8 +487,9 @@ namespace ExpeditionAnew.Bootstrap
 
             public override bool Equals(object obj) => obj is Signature other && Equals(other);
 
-            public override int GetHashCode() => HashCode.Combine(runId, health, enemyHealth, enemyIndex, room, depth,
-                resultId, date, reportCount, feedback);
+            public override int GetHashCode() =>
+                (runId?.GetHashCode() ?? 0) ^ (resultId?.GetHashCode() ?? 0) ^
+                (feedback?.GetHashCode() ?? 0) ^ health ^ (enemyHealth << 3) ^ (room << 7) ^ (date << 11);
         }
     }
 }

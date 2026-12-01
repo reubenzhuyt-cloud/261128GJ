@@ -413,7 +413,7 @@ MonoBehaviour:
   filledState: {fileID: 954085272596506626}
   label: {fileID: 3184341357071689677}
   button: {fileID: 6665921835200037229}
-  tweenProvider: {fileID: 0}
+  tweenProvider: {fileID: 7903544580994741786}
 --- !u!114 &7903544580994741786
 MonoBehaviour:
   m_ObjectHideFlags: 0

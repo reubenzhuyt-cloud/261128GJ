@@ -12,22 +12,26 @@ namespace ExpeditionAnew.Bootstrap
     /// </summary>
     internal static class SnapshotMapper
     {
-        public static P1Snapshot BuildP1(ExpeditionGame game, DateTime now)
+        public static P1View.P1Snapshot BuildP1(ExpeditionGame game, DateTime now)
         {
             var profile = game.Profile;
             var state = profile.daily;
             var day = state?.day;
             var run = profile.run;
+            List<MobSpec> mobs = run == null ? new List<MobSpec>() : Mobs(game, run);
+            List<ItemEntry> bag = run == null ? new List<ItemEntry>() : Items(run.bag, game.Rules);
+            List<ItemEntry> warehouse =
+                Items(day == null ? null : day.returned ? day.received : day.warehouse, game.Rules);
 
-            return new P1Snapshot
+            return new P1View.P1Snapshot
             {
                 Clock = now,
                 Gold = profile.inventory.GetValueOrDefault(Coin),
                 Crystal = profile.inventory.GetValueOrDefault(Crystal),
                 Earnings = run == null ? 0 : BagValue(run.bag, game.Rules),
 
-                // 规则没有「每大关多少层」这一项，章节数只能固定为 1，楼层用层深表示。
-                Chapter = 1,
+                // 规则没有「每大关多少层」，章节交给 StageStatusBar 的下限钳制，这里不编造章节数。
+                Chapter = 0,
                 Floor = run?.depth ?? 1,
                 Room = run?.room ?? 0,
                 Rooms = game.Rules.rooms.Length,
@@ -35,11 +39,11 @@ namespace ExpeditionAnew.Bootstrap
                 HeroHp = run?.health ?? game.CombatHealth,
                 HeroMaxHp = game.CombatHealth,
 
-                Mobs = run == null ? Array.Empty<MobSpec>() : Mobs(game, run),
+                Mobs = mobs,
                 TargetMob = run?.enemyIndex ?? 0,
 
-                BagItems = run == null ? Array.Empty<ItemEntry>() : Items(run.bag, game.Rules),
-                WarehouseItems = Items(day == null ? null : day.returned ? day.received : day.warehouse, game.Rules),
+                BagItems = bag,
+                WarehouseItems = warehouse,
 
                 Status = game.Feedback,
                 DecisionReason = state?.decision ?? string.Empty,
@@ -176,16 +180,16 @@ namespace ExpeditionAnew.Bootstrap
             foreach (var offer in rules.upgrades)
             {
                 if (offer == null) continue;
-                int current = offer.target switch
+                int? current = offer.target switch
                 {
                     "health" => profile.maxHealth,
                     "attack" => game.Attack,
                     "defense" => game.Defense,
-                    _ => 0
+                    _ => null
                 };
-                if (current <= 0) continue;
+                if (current is not int value) continue;
                 cards.Add(new UpgradeCardData(offer.target, offer.target, string.Empty, null, 0,
-                    current, current + offer.amount, 0, rules.ItemName(offer.material), offer.cost));
+                    value, checked(value + offer.amount), 0, rules.ItemName(offer.material), offer.cost));
             }
             return cards;
         }
