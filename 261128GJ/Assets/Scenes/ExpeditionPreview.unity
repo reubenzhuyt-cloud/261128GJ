@@ -485,6 +485,11 @@ MonoBehaviour:
           m_StringArgument: 
           m_BoolArgument: 0
         m_CallState: 2
+--- !u!1 &81311501 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 7784079748474815142, guid: 13766f107857e0a489f6d718803d82e2, type: 3}
+  m_PrefabInstance: {fileID: 941411366}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &82875896
 GameObject:
   m_ObjectHideFlags: 0
@@ -7125,6 +7130,14 @@ PrefabInstance:
       propertyPath: m_Text
       value: "\u6E05\u9664\u5B58\u6863"
       objectReference: {fileID: 0}
+    - target: {fileID: 4574873520710667731, guid: 13766f107857e0a489f6d718803d82e2, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: -16
+      objectReference: {fileID: 0}
+    - target: {fileID: 4574873520710667731, guid: 13766f107857e0a489f6d718803d82e2, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: -12
+      objectReference: {fileID: 0}
     - target: {fileID: 6275623309207037330, guid: 13766f107857e0a489f6d718803d82e2, type: 3}
       propertyPath: m_AnchorMax.x
       value: 1
@@ -7156,7 +7169,10 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 7784079748474815142, guid: 13766f107857e0a489f6d718803d82e2, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 941411372}
   m_SourcePrefab: {fileID: 100100000, guid: 13766f107857e0a489f6d718803d82e2, type: 3}
 --- !u!224 &941411367 stripped
 RectTransform:
@@ -7168,12 +7184,24 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 896613708796829059, guid: 13766f107857e0a489f6d718803d82e2, type: 3}
   m_PrefabInstance: {fileID: 941411366}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
+  m_GameObject: {fileID: 81311501}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 4e29b1a8efbd4b44bb3f3716e73f07ff, type: 3}
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Button
+--- !u!225 &941411372
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 81311501}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 0
+  m_IgnoreParentGroups: 0
 --- !u!1001 &997252448
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -11758,6 +11786,17 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1425387425}
   m_CullTransparentMesh: 1
+--- !u!114 &1430911741 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 2252517528749275308, guid: 13766f107857e0a489f6d718803d82e2, type: 3}
+  m_PrefabInstance: {fileID: 941411366}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f7201a12d95ffc409449d95f23cf332, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Text
 --- !u!1 &1434787047
 GameObject:
   m_ObjectHideFlags: 0
@@ -14567,6 +14606,7 @@ MonoBehaviour:
   vibrationToggle: {fileID: 265717836}
   saveStatusText: {fileID: 997252450}
   clearSaveButton: {fileID: 941411368}
+  clearSaveLabel: {fileID: 1430911741}
   versionText: {fileID: 395900311}
   headerVersionText: {fileID: 226028907}
   pageGroup: {fileID: 1804391110}

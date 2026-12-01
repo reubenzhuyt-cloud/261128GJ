@@ -104,6 +104,7 @@ namespace ExpeditionAnew.UI
         private void Awake()
         {
             CaptureBorder();
+            ApplyTextColors();
             Wire();
         }
 
@@ -112,7 +113,18 @@ namespace ExpeditionAnew.UI
             tweenResolved = false;
             tween = null;
             CaptureBorder();
+            ApplyTextColors();
             Wire();
+        }
+
+        private void ApplyTextColors()
+        {
+            if (levelLabel) levelLabel.color = UiTheme.TextMutedOnLight;
+            if (currentValue) currentValue.color = UiTheme.TextMutedOnLight;
+            if (nextValue) nextValue.color = UiTheme.TextMutedOnLight;
+            if (costGold) costGold.color = UiTheme.TextMutedOnLight;
+            if (costMaterial) costMaterial.color = UiTheme.TextMutedOnLight;
+            if (nameLabel) nameLabel.color = UiTheme.TextOnLight;
         }
 
         private void OnDestroy()

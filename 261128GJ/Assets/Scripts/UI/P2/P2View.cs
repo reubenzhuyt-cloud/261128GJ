@@ -63,13 +63,41 @@ namespace ExpeditionAnew.UI
             ApplyStaticLabels();
         }
 
+        private void ApplyTextColors()
+        {
+            if (gearSummaryLabel) gearSummaryLabel.color = UiTheme.TextMutedOnLight;
+            if (gearCountLabel) gearCountLabel.color = UiTheme.TextMutedOnLight;
+            if (equipSectionTitle) equipSectionTitle.color = UiTheme.TextOnLight;
+            if (attributeSectionTitle) attributeSectionTitle.color = UiTheme.TextOnLight;
+            if (facilitySectionTitle) facilitySectionTitle.color = UiTheme.TextOnLight;
+        }
+
+        private bool LabelsCollide => gearCountLabel && gearCountLabel == gearSummaryLabel;
+
         private void ApplyStaticLabels()
         {
             if (equipSectionTitle) equipSectionTitle.text = EquipTitle;
             if (attributeSectionTitle) attributeSectionTitle.text = AttributeTitle;
             if (facilitySectionTitle) facilitySectionTitle.text = FacilityTitle;
+            ApplyTextColors();
+            if (LabelsCollide)
+            {
+                gearCountLabel.text = GearSummary + " · 0 件";
+                return;
+            }
             if (gearSummaryLabel) gearSummaryLabel.text = GearSummary;
-            if (gearCountLabel && string.IsNullOrEmpty(gearCountLabel.text)) gearCountLabel.text = "0 件";
+            if (gearCountLabel) gearCountLabel.text = "0 件";
+        }
+
+        private void ApplyGearCount(int count)
+        {
+            if (LabelsCollide)
+            {
+                gearCountLabel.text = GearSummary + " · " + count + " 件";
+                return;
+            }
+            if (gearSummaryLabel) gearSummaryLabel.text = GearSummary;
+            if (gearCountLabel) gearCountLabel.text = count + " 件";
         }
 
         private void OnDestroy()
@@ -133,8 +161,8 @@ namespace ExpeditionAnew.UI
             }
 
             if (gearGrid) gearGrid.SetItems(snapshot.gear, StorageGridMode.Ware);
-            if (gearCountLabel) gearCountLabel.text = (snapshot.gear?.Count ?? 0) + " 件";
-            if (gearSummaryLabel) gearSummaryLabel.text = GearSummary;
+            ApplyGearCount(snapshot.gear?.Count ?? 0);
+            ApplyTextColors();
 
             if (attributeGrid) attributeGrid.SetCards(snapshot.attributes);
             if (facilityGrid) facilityGrid.SetCards(snapshot.facilities);

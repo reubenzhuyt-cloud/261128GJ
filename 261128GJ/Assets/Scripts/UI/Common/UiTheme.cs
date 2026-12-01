@@ -15,6 +15,14 @@ namespace ExpeditionAnew.UI
         public static readonly Color Ink = new Color32(0x2c, 0x27, 0x21, 0xff);
         public static readonly Color Muted = new Color32(0x7d, 0x74, 0x65, 0xff);
 
+        // ---- 浅色卡上的文字（WCAG 对比度，基准底 #fffdf8）----
+        /// <summary>主文本 #2c2721，对 #fffdf8 约 14.6:1。</summary>
+        public static readonly Color TextOnLight = new Color32(0x2c, 0x27, 0x21, 0xff);
+        /// <summary>次文本 #6b6154，对 #fffdf8 约 5.97:1，满足 AA 4.5:1。</summary>
+        public static readonly Color TextMutedOnLight = new Color32(0x6b, 0x61, 0x54, 0xff);
+        /// <summary>三级文本 #8a7f6d，对 #fffdf8 约 3.87:1；仅可用于大字（≥24px，或 ≥18.66px 粗体）。</summary>
+        public static readonly Color TextFaintOnLight = new Color32(0x8a, 0x7f, 0x6d, 0xff);
+
         // ---- 金色 / 危险 ----
         public static readonly Color Gold = new Color32(0xa3, 0x83, 0x3f, 0xff);
         public static readonly Color GoldDeep = new Color32(0x8a, 0x6a, 0x2c, 0xff);

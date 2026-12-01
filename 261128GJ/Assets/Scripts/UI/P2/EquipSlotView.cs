@@ -29,13 +29,23 @@ namespace ExpeditionAnew.UI
         private IUiTween Tween =>
             UiTweenAccess.Resolve(tweenProvider, this, ref tween, ref tweenResolved);
 
-        private void Awake() => Wire();
+        private void Awake()
+        {
+            ApplyTextColors();
+            Wire();
+        }
 
         private void OnEnable()
         {
             tweenResolved = false;
             tween = null;
+            ApplyTextColors();
             Wire();
+        }
+
+        private void ApplyTextColors()
+        {
+            if (label) label.color = UiTheme.TextMutedOnLight;
         }
 
         private void OnDestroy()

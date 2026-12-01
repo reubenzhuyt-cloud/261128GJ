@@ -73,7 +73,8 @@ namespace ExpeditionAnew.UI
 
             if (countText)
             {
-                bool showCount = valid && item.Quantity > 1;
+                // 规则：可堆叠物品（非装备）始终显示数量，包括 1；装备为唯一件，不显示数量。
+                bool showCount = valid && !item.IsEquipment;
                 countText.text = showCount ? "×" + item.Quantity : string.Empty;
                 countText.enabled = showCount;
                 if (valid) countText.color = UiTheme.RarityText(item.Rarity);
