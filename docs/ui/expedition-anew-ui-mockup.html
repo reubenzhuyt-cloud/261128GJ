@@ -152,10 +152,12 @@ body{
     radial-gradient(80% 50% at 18% 0%,rgba(92,106,132,.35),transparent 70%),
     linear-gradient(180deg,#2b3340 0%,#3a3a3d 38%,#4a4038 66%,#3a3026 100%);
 }
-.sky::after{ /* 远处光雾 */
-  content:"";position:absolute;left:0;right:0;top:22%;height:32%;
-  background:radial-gradient(58% 100% at 52% 46%,rgba(240,206,148,.2),transparent 72%),
-             radial-gradient(40% 80% at 82% 60%,rgba(226,180,132,.12),transparent 70%);
+.sky::after{ /* 远处光雾：只用柔和径向渐变，避免出现横贯画面的色阶 */
+  content:"";position:absolute;inset:0;
+  background:
+    radial-gradient(62% 46% at 50% 40%,rgba(240,206,148,.2),transparent 74%),
+    radial-gradient(46% 40% at 82% 54%,rgba(226,180,132,.13),transparent 76%),
+    radial-gradient(38% 34% at 20% 46%,rgba(96,112,140,.14),transparent 76%);
 }
 .ruins{position:absolute;bottom:34%;left:0;right:0;height:52%;opacity:.62}
 .ruin{
@@ -179,27 +181,50 @@ body{
   background:linear-gradient(180deg,rgba(236,200,140,.22),rgba(236,200,140,.04));
 }
 .ridge{
-  position:absolute;bottom:30%;left:-4%;right:-4%;height:26%;
-  background:linear-gradient(180deg,#2b2823,#1d1b18);
-  clip-path:polygon(0 62%,9% 40%,18% 55%,27% 26%,38% 48%,47% 20%,58% 44%,68% 30%,79% 52%,88% 34%,100% 58%,100% 100%,0 100%);
-  opacity:.9;
+  position:absolute;bottom:26%;left:-4%;right:-4%;height:33%;
+  background:linear-gradient(180deg,#33302a,#1d1b18);
+  /* 上下边缘都做成不规则山形，避免任何一条平直基线 */
+  clip-path:polygon(
+    0 58%,8% 38%,16% 52%,25% 24%,34% 46%,43% 18%,52% 42%,61% 28%,70% 50%,80% 32%,89% 54%,100% 40%,
+    100% 78%,94% 90%,87% 74%,79% 92%,71% 76%,63% 94%,55% 78%,47% 96%,39% 78%,31% 92%,23% 74%,15% 90%,7% 76%,0 88%);
+  opacity:.92;
+}
+.ridge::after{ /* 山脊顶端的一条冷光，拉开与角色暗部的层次 */
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(178,190,206,.22) 0,rgba(178,190,206,.06) 18%,transparent 42%);
+  clip-path:inherit;
+}
+/* 山脚薄雾：无缝过渡，不用任何平直边界 */
+.foothill{
+  position:absolute;left:-6%;right:-6%;bottom:22%;height:16%;
+  background:
+    radial-gradient(46% 100% at 26% 58%,rgba(150,142,126,.22),transparent 74%),
+    radial-gradient(40% 100% at 68% 66%,rgba(150,142,126,.18),transparent 72%),
+    radial-gradient(30% 100% at 92% 54%,rgba(150,142,126,.14),transparent 74%);
+  filter:blur(4px);
 }
 .ground{
-  position:absolute;left:0;right:0;bottom:0;height:34%;
+  position:absolute;left:0;right:0;bottom:0;height:30%;
   background:
-    radial-gradient(90% 70% at 50% 0%,rgba(151,124,82,.35),transparent 62%),
-    linear-gradient(180deg,#3b3327,#231e17 72%);
+    radial-gradient(90% 76% at 50% 0%,rgba(151,124,82,.34),transparent 64%),
+    linear-gradient(180deg,rgba(59,51,39,.55),#332b20 42%,#231e17 78%);
+}
+.ground::after{ /* 地面与远景的柔和过渡，消除横向硬边 */
+  content:"";position:absolute;left:0;right:0;top:-30px;height:70px;
+  background:linear-gradient(180deg,transparent,rgba(44,38,30,.34) 42%,rgba(52,44,34,.16) 66%,transparent);
 }
 .ground::before{ /* 石板缝 */
-  content:"";position:absolute;inset:0;
+  content:"";position:absolute;left:-10%;right:-10%;bottom:-8%;height:74%;
   background-image:
-    linear-gradient(90deg,rgba(0,0,0,.28) 1px,transparent 1px),
-    linear-gradient(180deg,rgba(0,0,0,.22) 1px,transparent 1px);
-  background-size:44px 18px,44px 18px;
-  background-position:0 0,22px 9px;
-  opacity:.5;
-  transform:perspective(120px) rotateX(38deg);
+    linear-gradient(90deg,rgba(0,0,0,.26) 1px,transparent 1px),
+    linear-gradient(180deg,rgba(0,0,0,.2) 1px,transparent 1px);
+  background-size:46px 20px,46px 20px;
+  background-position:0 0,23px 10px;
+  opacity:.42;
+  transform:perspective(150px) rotateX(46deg);
   transform-origin:bottom center;
+  mask-image:linear-gradient(180deg,transparent,#000 42%);
+  -webkit-mask-image:linear-gradient(180deg,transparent,#000 42%);
 }
 .fog{
   position:absolute;left:-25%;right:-25%;bottom:26%;height:74px;pointer-events:none;
@@ -242,16 +267,19 @@ body{
 /* --- hero (left) --- */
 .hero{position:absolute;left:26px;bottom:26px;width:86px;height:126px;z-index:4;transform-origin:34px 118px}
 .hero-aura{position:absolute;inset:-18px -14px -6px;border-radius:50%;background:radial-gradient(circle at 54% 58%,rgba(236,208,150,.2),transparent 68%);animation:breathe 3.4s ease-in-out infinite}
-.hero-shadow{position:absolute;left:2px;right:2px;bottom:-5px;height:13px;border-radius:50%;background:radial-gradient(ellipse,rgba(0,0,0,.62),transparent 72%)}
+.hero-shadow{position:absolute;left:0;right:0;bottom:-6px;height:16px;border-radius:50%;
+  background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,.8) 18%,rgba(0,0,0,.45) 48%,transparent 74%)}
 .hero-head{position:absolute;top:2px;left:50%;width:25px;height:26px;margin-left:-12.5px;border-radius:54% 52% 46% 48%;background:linear-gradient(#5b6273,#232833);box-shadow:inset 0 -4px 6px rgba(0,0,0,.45)}
 .hero-head::after{content:"";position:absolute;left:3px;top:10px;width:19px;height:3.5px;border-radius:2px;background:linear-gradient(90deg,rgba(240,208,150,.75),rgba(240,208,150,.3))}
+.hero-torso{position:absolute;top:26px;left:50%;width:44px;height:50px;margin-left:-22px;background:linear-gradient(158deg,#55606f,#20242d 78%);clip-path:polygon(50% 0,88% 20%,100% 96%,0 96%,12% 20%);
+  box-shadow:inset 1px 0 0 rgba(190,205,228,.22),inset -1px 0 0 rgba(0,0,0,.5)}
 .hero-cape{
   position:absolute;left:6px;top:26px;width:19px;height:62px;
-  background:linear-gradient(170deg,#8a4f45,#52292a 72%);
+  background:linear-gradient(170deg,#9d5a4e,#52292a 72%);
   clip-path:polygon(38% 0,100% 8%,88% 58%,96% 100%,34% 92%,0 100%,8% 52%,0 12%);
   transform-origin:60% 0;animation:capeSway 2.8s ease-in-out infinite;opacity:.95;
+  filter:drop-shadow(1px 1px 0 rgba(20,16,12,.6));
 }
-.hero-torso{position:absolute;top:26px;left:50%;width:44px;height:50px;margin-left:-22px;background:linear-gradient(158deg,#48505f,#20242d 78%);clip-path:polygon(50% 0,88% 20%,100% 96%,0 96%,12% 20%)}
 .hero-torso::after{content:"";position:absolute;left:15px;top:14px;width:10px;height:10px;border-radius:50%;background:rgba(238,208,148,.65);box-shadow:0 0 9px rgba(238,208,148,.8)}
 .hero-belt{position:absolute;top:71px;left:50%;width:40px;height:6px;margin-left:-20px;border-radius:2px;background:linear-gradient(90deg,#3a3020,#8a6a2c 45%,#3a3020);opacity:.95}
 .hero-leg{position:absolute;bottom:0;width:16px;height:47px;background:linear-gradient(#333a46,#191d24);border-radius:5px 5px 3px 3px}
@@ -294,16 +322,22 @@ body{
 
 /* --- mobs (right) --- */
 .mobs{position:absolute;right:16px;bottom:26px;display:flex;align-items:flex-end;gap:7px;z-index:3}
+.mobs::after{ /* 统一的接地点阴影 */
+  content:"";position:absolute;left:-8px;right:-8px;bottom:-6px;height:16px;pointer-events:none;
+  background:radial-gradient(ellipse at 24% 46%,rgba(0,0,0,.72) 14%,rgba(0,0,0,.4) 44%,transparent 70%),
+             radial-gradient(ellipse at 78% 46%,rgba(0,0,0,.66) 14%,rgba(0,0,0,.36) 44%,transparent 70%);
+}
 .mob{position:relative;width:54px;height:50px;transition:transform .22s,opacity .22s;transform-origin:bottom center}
-.mob-shadow{position:absolute;left:-6px;right:-6px;bottom:-8px;height:16px;border-radius:50%;background:radial-gradient(ellipse at 50% 42%,rgba(0,0,0,.78) 22%,rgba(0,0,0,.4) 52%,transparent 76%)}
+.mob-shadow{position:absolute;left:-7px;right:-7px;bottom:-7px;height:15px;border-radius:50%;
+  background:radial-gradient(ellipse at 50% 44%,rgba(0,0,0,.85) 16%,rgba(0,0,0,.5) 44%,transparent 72%)}
 .mob-body{position:absolute;bottom:0;left:0;right:0;height:42px;border-radius:50% 46% 38% 42%/58% 56% 44% 46%;background:radial-gradient(circle at 34% 22%,#7a6389,#221a2b 78%);box-shadow:inset 0 -11px 16px rgba(0,0,0,.5),0 0 18px rgba(120,80,140,.24)}
 .mob-body::before,.mob-body::after{content:"";position:absolute;top:13px;width:6px;height:7px;border-radius:50%;background:#f0c463;box-shadow:0 0 8px #f0c463;opacity:.95}
 .mob-body::before{left:13px}
 .mob-body::after{right:13px}
-.mob-foot{position:absolute;bottom:-3px;width:14px;height:9px;border-radius:6px 6px 4px 4px;background:linear-gradient(#3a2c47,#1d1626)}
+.mob-foot{position:absolute;bottom:0;width:14px;height:9px;border-radius:6px 6px 4px 4px;background:linear-gradient(#3a2c47,#1d1626)}
 .mob-foot.l{left:8px}
 .mob-foot.r{right:8px}
-.mob-claw{position:absolute;bottom:10px;width:9px;height:17px;border-radius:60% 60% 40% 40%;background:linear-gradient(#4a3a58,#2a2033);z-index:1}
+.mob-claw{position:absolute;bottom:12px;width:9px;height:17px;border-radius:60% 60% 40% 40%;background:linear-gradient(#4a3a58,#2a2033);z-index:1}
 .mob-claw.l{left:-6px;transform:rotate(20deg)}
 .mob-claw.r{right:-6px;transform:rotate(-20deg)}
 .mob.current{transform:scale(1.06)}
@@ -641,6 +675,7 @@ input[type=range]{width:104px;accent-color:#a3833f}
                   <div class="sky"></div>
                   <div class="ruins" id="ruins"></div>
                   <div class="ridge"></div>
+                  <div class="foothill"></div>
                   <div class="ground"></div>
                   <div class="fog"></div>
                   <div class="fog b"></div>
@@ -699,8 +734,8 @@ input[type=range]{width:104px;accent-color:#a3833f}
               <div class="card-head"><h3>装备装配</h3><span class="tag" id="equipScore">战力 0</span></div>
               <div class="equip-panel">
                 <div class="equip-col">
+                  <button class="slot" data-slot="weapon"><span class="ph">剑</span><span class="tag">武器</span></button>
                   <button class="slot" data-slot="head"><span class="ph">盔</span><span class="tag">头盔</span></button>
-                  <button class="slot" data-slot="chest"><span class="ph">甲</span><span class="tag">胸甲</span></button>
                 </div>
                 <div class="doll">
                   <div class="doll-fig">
@@ -714,9 +749,9 @@ input[type=range]{width:104px;accent-color:#a3833f}
                   <div class="doll-base"></div>
                 </div>
                 <div class="equip-col">
+                  <button class="slot" data-slot="chest"><span class="ph">甲</span><span class="tag">胸甲</span></button>
                   <button class="slot" data-slot="legs"><span class="ph">腿</span><span class="tag">腿甲</span></button>
                   <button class="slot" data-slot="feet"><span class="ph">靴</span><span class="tag">靴子</span></button>
-                  <button class="slot" data-slot="off"><span class="ph">手</span><span class="tag">护手</span></button>
                 </div>
               </div>
               <div class="equip-sub"><span>远征仓库 · 仅显示装备 · 按战力排序</span><span class="grow"></span><span id="equipCount">0 件</span></div>
@@ -930,11 +965,11 @@ input[type=range]{width:104px;accent-color:#a3833f}
   };
   // ---- 装备注册（测试用占位） ----
   const SLOTS = [
+    {id:'weapon',n:'武器'},
     {id:'head',  n:'头盔'},
     {id:'chest', n:'胸甲'},
     {id:'legs',  n:'腿甲'},
-    {id:'feet',  n:'靴子'},
-    {id:'off',   n:'护手'}
+    {id:'feet',  n:'靴子'}
   ];
   const GEAR = [
     {id:'g1', n:'雾行头盔', g:'盔', slot:'head',  c:'#8fa9c8', v:120, rar:'rare',     atk:2, def:4,  desc:'以雾晶碎片镶边的轻盔，视野清晰。'},
@@ -944,7 +979,8 @@ input[type=range]{width:104px;accent-color:#a3833f}
     {id:'g5', n:'猎人腿甲', g:'腿', slot:'legs',  c:'#e6c25c', v:140, rar:'uncommon', atk:3, def:3,  desc:'便于急停转向的轻质腿甲。'},
     {id:'g6', n:'皮靴',     g:'靴', slot:'feet',  c:'#c6a97d', v:40,  rar:'common',   atk:0, def:1,  desc:'普通皮靴，磨损严重。'},
     {id:'g7', n:'疾行靴',   g:'靴', slot:'feet',  c:'#82bfae', v:210, rar:'rare',     atk:4, def:1,  desc:'靴底刻有轻量化纹路，便于抢攻。'},
-    {id:'g8', n:'“永恒”护手', g:'手', slot:'off', c:'#eadfc4', v:560, rar:'legend',   atk:9, def:6,  desc:'传说结晶打磨的护手，握持时耳边有低鸣。'}
+    {id:'g8', n:'“永恒”短剑', g:'剑', slot:'weapon', c:'#eadfc4', v:560, rar:'legend', atk:9, def:6,  desc:'传说结晶锻造的短剑，握持时耳边有低鸣。'},
+    {id:'g9', n:'新手短剑',  g:'剑', slot:'weapon', c:'#c2c8d0', v:20,  rar:'common',   atk:2, def:0,  desc:'王国统一分发的制式短剑，坚固耐用。'}
   ].map(x=> Object.assign({type:'装备'}, x));
   const POTION = {id:'potion', n:'回复药水', g:'药', c:'#e69a8e', v:10, rar:'common', type:'消耗', desc:'关卡开始前自动饮用，恢复 300 点生命。', heal:300};
 
@@ -1396,7 +1432,7 @@ input[type=range]{width:104px;accent-color:#a3833f}
   const equipCount = document.getElementById('equipCount');
   const equipScore = document.getElementById('equipScore');
   const cmpSheet = document.getElementById('cmpSheet');
-  const EQUIP = {head:null, chest:null, legs:null, feet:null, off:null};
+  const EQUIP = {weapon:null, head:null, chest:null, legs:null, feet:null};
   const GEAR_BAG = GEAR.slice();   // 测试用：仓库内装备
   let cmpGear = null;
 

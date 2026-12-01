@@ -17,3 +17,9 @@
 - Affected paths: 261128GJ/Assets/Game/Scenes/ExpeditionPreview.unity, 261128GJ/Assets/Game/Data/ExpeditionItemCatalog.asset, 261128GJ/Assets/Game/Data/ExpeditionRules.json, 261128GJ/Assets/Game/Scripts/UI/ExpeditionItemCatalog.cs, 261128GJ/Assets/Game/Scripts/UI/ExpeditionSession.cs, 261128GJ/Assets/Game/Scripts/UI/ExpeditionChoices.cs, 261128GJ/Assets/Game/Scripts/UI/LootGrid.cs
 - Change: P1 的时间、收益、背包与仓库页签、数量和价值统计、继续深入按钮使用场景引用。18 个原型物品和装备由 ScriptableObject 目录注册，原物品 ID 和存档格式保持兼容，房间、掉落与升级规则保留在 JSON。
 - Verification: Unity 6000.5.11f1 批处理 EditMode 32 项、PlayMode 6 项通过。PlayMode 覆盖场景启动、两类库存切换、长列表滚动、装备与远征结算。
+
+## Delta: 设计稿 v2 补齐抉择/补算/容器/失败损失闭环
+- Task/source: 用户对 `docs/Expedition Anew(明日远征)-261128GJ.md` 的 10 项缺口反馈，要求「复制一份进行修改」。
+- Affected paths: docs/Expedition Anew(明日远征)-261128GJ-v2.md, docs/ui/expedition-anew-ui-mockup.html
+- Change: 新增 v2 副本并把原稿留作对照。补全 3.1.4 战力/难度公式（Expect 层 + Show 层）、3.1.5 四维归一化与「单趟内角色自动决策、玩家只能改下一趟策略」、2.3 补算（整趟粒度、期望值、事件溯源、1 天窗口、时间回退）、3.1.7 三容器定名与失败装备损失（2 档 10%/3 档 20%，最多 1 件，无保底）、3.1.6.1 拾取规则、2.1.1 日节奏、3.2.4 策略参数集与 A/B/C 三方案、5.1/5.2 装备与设施口径、6.2 分场景 SFX、7.4/7.5 缺失页面与状态、8.1.1 层段—主题—怪物池对照、9 待定项。UI 稿装备槽 `off/护手` 改为 `weapon/武器`（SLOTS、EQUIP、GEAR g8/g9 同步，新增新手短剑）。
+- Verification: 文档 UTF-8 无 BOM、无替换字符；`grep` 确认无空标题与残留 `护手`/`当天物资箱` 命名；UI 稿仅改槽位 id 与装备注册，未运行浏览器校验。
