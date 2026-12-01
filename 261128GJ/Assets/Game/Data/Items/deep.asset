@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0e33e0b1ae8d4c6cb21188cbc24866e2, type: 3}
+  m_Name: deep
+  m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
+  id: deep
+  definition:
+    name: "黑邃矿"
+    glyph: "邃"
+    rarity: "epic"
+    type: "材料"
+    description: "深矿脉中的致密矿石，极为稀有。"
+    value: 55
+    atk: 0
+    def: 0
+    slot:
+    starter: 0

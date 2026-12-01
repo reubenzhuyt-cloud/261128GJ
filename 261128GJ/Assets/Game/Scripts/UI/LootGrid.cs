@@ -11,18 +11,14 @@ namespace ExpeditionAnew
         [SerializeField] public Text empty;
         public System.Action<string,int> OnItem;
 
-        public void BindTab(Text label)
+        public void ScrollToTop()
         {
             var scroll = grid.GetComponentInParent<PageScrollRect>(true);
-            label.raycastTarget = true;
-            var tab = label.gameObject.AddComponent<Button>();
-            tab.targetGraphic = label;
-            tab.onClick.AddListener(() =>
-            {
-                scroll.StopMovement();
-                scroll.verticalNormalizedPosition = 1f;
-            });
+            Canvas.ForceUpdateCanvases();
+            scroll.StopMovement();
+            scroll.verticalNormalizedPosition = 1f;
         }
+
         private sealed class Slot
         {
             public Button button;
@@ -81,12 +77,14 @@ namespace ExpeditionAnew
         private void Arrange()
         {
             var rect=(RectTransform)grid.transform;
-            grid.constraintCount=6;grid.spacing=new Vector2(3,3);
-            float width=(rect.rect.width-15)/6;
-            if(width<8)return;
-            grid.cellSize=new Vector2(width,width);
-            float height=((RectTransform)rect.parent).rect.height;
-            int visible=Mathf.Max(used,6*Mathf.FloorToInt(Mathf.Max(0,height-12)/(width+3)));
+            int columns = Mathf.Max(1, grid.constraintCount);
+            var spacing = grid.spacing;
+            float width = (rect.rect.width - grid.padding.horizontal - spacing.x * (columns - 1)) / columns;
+            if (width < 8) return;
+            grid.cellSize = new Vector2(width, width);
+            float height = ((RectTransform)rect.parent).rect.height - grid.padding.vertical;
+            int rows = Mathf.FloorToInt(Mathf.Max(0, height + spacing.y) / (width + spacing.y));
+            int visible = Mathf.Max(used, columns * rows);
             for(int i=used;i<visible;i++)
             {
                 var slot=GetSlot(i);slot.button.gameObject.SetActive(true);

@@ -15,7 +15,8 @@ public class ExpeditionFlowTests
     [SetUp] public void Setup()
     {
         directory = Path.Combine(Path.GetTempPath(), "ExpeditionTest-" + Guid.NewGuid().ToString("N"));
-        rules = ExpeditionRules.Parse(AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Game/Data/ExpeditionRules.json").text);
+        rules = AssetDatabase.LoadAssetAtPath<ExpeditionItemCatalog>("Assets/Game/Data/ExpeditionItemCatalog.asset")
+            .LoadRules(AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Game/Data/ExpeditionRules.json"));
         store = new ProfileStore(directory, rules);
         game = new ExpeditionGame(store.Load(), rules);
     }
@@ -168,7 +169,7 @@ public class ExpeditionFlowTests
     [Test] public void InvalidRoomConfigurationHasReadableError()
     {
         string json = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Game/Data/ExpeditionRules.json").text;
-        Assert.Throws<InvalidDataException>(() => ExpeditionRules.Parse(json.Replace("\"count\": 2", "\"count\": 0")));
+        Assert.Throws<InvalidDataException>(() => ExpeditionRules.Parse(json.Replace("\"count\": 2", "\"count\": 0"), rules.catalog));
     }
 
     [Test] public void EntireFloorEndsOnceWithBossReward()

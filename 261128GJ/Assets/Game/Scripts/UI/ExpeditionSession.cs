@@ -10,6 +10,9 @@ namespace ExpeditionAnew
     public sealed class ExpeditionSession : MonoBehaviour
     {
         public TextAsset configuration;
+        [SerializeField] private ExpeditionItemCatalog itemCatalog;
+        [SerializeField] private Button bagTab, warehouseTab, deeper;
+        [SerializeField] private Text bagTabLabel, warehouseTabLabel, date;
         public PageNavigator navigation;
         public GameObject entryPanel, combatPanel, resultPanel;
         public Text stock, roomLabel, heroLabel, enemyLabel, feedback, outcome, lootTitle, soundLabel;
@@ -43,6 +46,7 @@ namespace ExpeditionAnew
         private CombatPortrait heroPortrait, enemyPortrait;
         private int previousHealth, previousEnemyHealth;
         public PlayerProfile Profile => game?.Profile;
+        public ExpeditionRules Rules => game?.Rules;
 
         private void Start()
         {
@@ -54,21 +58,21 @@ namespace ExpeditionAnew
         {
             try
             {
-                var rules = ExpeditionRules.Parse(configuration.text);
+                if (!itemCatalog) throw new InvalidDataException("缺少远征物品目录");
+                var rules = itemCatalog.LoadRules(configuration);
                 store = new ProfileStore(directory, rules);
                 game = new ExpeditionGame(store.Load(), rules);
                 if (!File.Exists(store.PathName)) store.Save(game.Profile);
                 waitingToContinue = Profile.run != null;
                 heroPortrait = CombatPortrait.Attach(heroLabel, false);
                 enemyPortrait = CombatPortrait.Attach(enemyLabel, true);
-                loot.BindTab(stock.transform.parent.Find("Page title").GetComponent<Text>());
                 for (int i = 0; i < targets.Length; i++)
                 {
                     string target = targets[i];
                     upgradeButtons[i].onClick.AddListener(() => Change(() => game.Upgrade(target)));
                 }
                 choices=gameObject.AddComponent<ExpeditionChoices>();
-                choices.Setup(this,game);
+                choices.Setup(this, game, date, deeper, bagTab, warehouseTab, bagTabLabel, warehouseTabLabel);
                 BindFacilities();
                 if (music && music.clip)
                 {
@@ -196,8 +200,6 @@ namespace ExpeditionAnew
             resultPanel.SetActive(result != null);
             enter.interactable = true;
             enter.GetComponentInChildren<Text>().text = waitingToContinue ? "继续本趟远征" : "进入远征";
-            stock.text = "长期库存  ·  " + (profile.inventory.Any(p => p.Value > 0) ?
-                string.Join("   ", profile.inventory.Where(p => p.Value > 0).Select(p => $"{game.Rules.ItemName(p.Key)} {p.Value}")) : "暂无物资");
             if (run != null)
             {
                 var enemy = game.Enemy;
@@ -223,7 +225,6 @@ namespace ExpeditionAnew
                 acknowledge.interactable = true;
                 acknowledge.GetComponentInChildren<Text>().text = "回家";
             }
-            lootTitle.text = result == null ? "远征背包" : result.kind == "defeat" ? "失去的物品" : "保留的物品";
 
             string[] values = { profile.maxHealth.ToString(), game.Attack.ToString(), game.Defense.ToString(),
                 profile.critPercent + "%", profile.critDamagePercent + "%", profile.attackSpeed.ToString("0.##") + "/秒" };

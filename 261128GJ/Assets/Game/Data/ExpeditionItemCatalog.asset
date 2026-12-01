@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5499da7ea4544d1c9e7bd1d5fba32785, type: 3}
+  m_Name: ExpeditionItemCatalog
+  m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemCatalog
+  items:
+  - {fileID: 11400000, guid: 3a4dda11e04f41b2a310b18ac99caf71, type: 2}
+  - {fileID: 11400000, guid: 0d430d08abec483c85b4093987362462, type: 2}
+  - {fileID: 11400000, guid: 91b1a384122a435c86642594db3703a5, type: 2}
+  - {fileID: 11400000, guid: 0497ed875f2444d5b1ec48b8a9656399, type: 2}
+  - {fileID: 11400000, guid: b941803668a64d80a123d4261fa4699d, type: 2}
+  - {fileID: 11400000, guid: aa5847c020e0437cb13ab0e8904408f8, type: 2}
+  - {fileID: 11400000, guid: 39f2663333f442bfaa9a75969bcb4826, type: 2}
+  - {fileID: 11400000, guid: bd7ce538bec9486f95ad5ad3557fd848, type: 2}
+  - {fileID: 11400000, guid: 8ba0f58623214f6eb8ece5393c921f0b, type: 2}
+  - {fileID: 11400000, guid: 2262bb71e7cb458a83297a291588cdb0, type: 2}
+  - {fileID: 11400000, guid: 389730bcec7e4caa95df54c99fc414db, type: 2}
+  - {fileID: 11400000, guid: f166c1cef6e84d5fa78ed633153a629d, type: 2}
+  - {fileID: 11400000, guid: 64f5e9448b1b44cb859a2ac4f899fe6d, type: 2}
+  - {fileID: 11400000, guid: 75b7465070c543e2ba8770b1fc7daef7, type: 2}
+  - {fileID: 11400000, guid: 5b0aa799b4b04b91bcc86c78e5695461, type: 2}
+  - {fileID: 11400000, guid: 244305ef2e504d0b97fb7321d2355169, type: 2}
+  - {fileID: 11400000, guid: 91e280c719b24aa3aa71db6efa14421e, type: 2}
+  - {fileID: 11400000, guid: 8fbe0bb067b643b4bb609c7caa391c43, type: 2}

@@ -91,7 +91,7 @@ public sealed class ExpeditionPreviewTests
         slider.value = .35f;
         page.Find("音效").GetComponent<Button>().onClick.Invoke();
         page.Find("震动").GetComponent<Button>().onClick.Invoke();
-        var rules = ExpeditionRules.Parse(session.configuration.text);
+        var rules = session.Rules;
         var saved = new ProfileStore(saveDirectory, rules).Load();
         Assert.That(saved.musicVolume, Is.EqualTo(.35f).Within(.001f));
         Assert.That(saved.soundEffects, Is.False);
@@ -166,16 +166,25 @@ public sealed class ExpeditionPreviewTests
     {
         var items = new System.Collections.Generic.Dictionary<string, int>();
         for (int i = 0; i < 80; i++) items.Add("test-item-" + i, 3);
-        session.loot.Show(items, ExpeditionRules.Parse(session.configuration.text), "");
+        session.loot.Show(items, session.Rules, "");
         yield return null;
         Canvas.ForceUpdateCanvases();
         var scroll = session.loot.grid.GetComponentInParent<PageScrollRect>();
         Assert.That(scroll.content.rect.height, Is.GreaterThan(scroll.viewport.rect.height));
         scroll.verticalNormalizedPosition = 0;
-        var tab = session.stock.transform.parent.Find("Page title").GetComponent<Button>();
+        var bag = FindButton(session.loot.gameObject, "远征背包");
+        var warehouse = FindButton(session.loot.gameObject, "远征仓库");
         Assert.That(session.loot.OccupiedCount, Is.EqualTo(80));
-        tab.onClick.Invoke();
-        Assert.That(scroll.verticalNormalizedPosition, Is.GreaterThanOrEqualTo(0));
+        session.loot.ScrollToTop();
+        Assert.That(scroll.verticalNormalizedPosition, Is.EqualTo(1f).Within(.01f));
+
+        session.enter.onClick.Invoke();
+        bag.onClick.Invoke();
+        Assert.That(session.loot.OccupiedCount, Is.EqualTo(1));
+        warehouse.onClick.Invoke();
+        Assert.That(session.loot.OccupiedCount, Is.GreaterThan(1));
+        bag.onClick.Invoke();
+        Assert.That(session.loot.OccupiedCount, Is.EqualTo(1));
     }
 
     [UnityTest]

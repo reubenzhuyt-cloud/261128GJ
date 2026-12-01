@@ -22,38 +22,42 @@ namespace ExpeditionAnew
     [JsonObject(ItemRequired = Required.Always)]
     public sealed class ExpeditionRules
     {
+        [Serializable]
         public sealed class Item
         {
             public string name, glyph, rarity, type, description, slot;
-            public int value, atk, def;
+            public int value, atk, def, healing;
+            public bool starter;
         }
-        public Dictionary<string,Item> catalog;
+        [JsonIgnore] public Dictionary<string, Item> catalog { get; private set; }
         public Encounter[] rooms;
-        public Dictionary<string, string> items;
         public Purchase[] upgrades;
         public Dictionary<string, Purchase> facilities;
 
-        public static ExpeditionRules Parse(string json)
+        public static ExpeditionRules Parse(string json, Dictionary<string, Item> catalog)
         {
             var rules = JsonConvert.DeserializeObject<ExpeditionRules>(json);
             int[] counts = { 2, 2, 3, 3, 1 };
             if (rules == null || rules.rooms.Length != counts.Length)
                 throw new InvalidDataException("远征房间配置不完整");
+            rules.catalog = catalog ?? throw new InvalidDataException("缺少物品目录");
             foreach (var pair in rules.catalog)
             {
                 var item = pair.Value;
                 if (item == null || string.IsNullOrWhiteSpace(item.name) || item.value < 0 ||
-                    item.atk < 0 || item.def < 0 || string.IsNullOrWhiteSpace(pair.Key))
+                    item.atk < 0 || item.def < 0 || item.healing < 0 || string.IsNullOrWhiteSpace(pair.Key))
                     throw new InvalidDataException($"物品配置无效：{pair.Key}");
             }
             foreach (string id in new[] { "coin", "potion" })
                 if (!rules.catalog.ContainsKey(id)) throw new InvalidDataException($"缺少物品配置：{id}");
+            if (rules.catalog["potion"].healing <= 0)
+                throw new InvalidDataException("生命泉的回复量必须大于零");
             for (int i = 0; i < counts.Length; i++)
             {
                 var room = rules.rooms[i];
                 if (room == null || room.count != counts[i] || room.health <= 0 || room.attack < 0 ||
                     room.defense < 0 || room.quantity <= 0 || string.IsNullOrWhiteSpace(room.name) ||
-                    !rules.items.ContainsKey(room.drop) || !rules.catalog.ContainsKey(room.drop))
+                    string.IsNullOrWhiteSpace(room.drop) || !rules.catalog.ContainsKey(room.drop))
                     throw new InvalidDataException($"房间 1-{i + 1} 的怪物或掉落配置无效");
             }
             var targets = new HashSet<string>();
@@ -70,10 +74,10 @@ namespace ExpeditionAnew
 
         private void ValidatePurchase(Purchase purchase)
         {
-            if (purchase == null || !items.ContainsKey(purchase.material) || purchase.cost <= 0 || purchase.amount <= 0 ||
+            if (purchase == null || string.IsNullOrWhiteSpace(purchase.material) || !catalog.ContainsKey(purchase.material) || purchase.cost <= 0 || purchase.amount <= 0 ||
                 string.IsNullOrWhiteSpace(purchase.target)) throw new InvalidDataException("升级配置无效");
         }
 
-        public string ItemName(string id) => items.TryGetValue(id, out string name) ? name : catalog.TryGetValue(id, out var item) ? item.name : id;
+        public string ItemName(string id) => catalog.TryGetValue(id, out var item) ? item.name : id;
     }
 }

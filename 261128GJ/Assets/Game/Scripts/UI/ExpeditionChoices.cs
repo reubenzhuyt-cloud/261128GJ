@@ -12,7 +12,8 @@ namespace ExpeditionAnew
         private ExpeditionGame game;
         private Font font;
         private Transform dialog, gear;
-        private Button deeper, restart, warehouse;
+        private Button deeper, restart, bagTab, warehouseTab;
+        private Text bagTabLabel, warehouseTabLabel;
         private Text date, entryTitle;
         private bool inWarehouse = true;
         private readonly List<GameObject> gearRows = new();
@@ -22,9 +23,18 @@ namespace ExpeditionAnew
         private static readonly string[] Slots = {"head","chest","legs","feet","off"};
         private static readonly string[] Names = {"头盔","胸甲","腿甲","靴子","护手"};
 
-        public void Setup(ExpeditionSession session, ExpeditionGame model)
+        public void Setup(ExpeditionSession session, ExpeditionGame model, Text clock, Button descend,
+            Button backpack, Button warehouse, Text backpackLabel, Text warehouseLabel)
         {
-            view=session; game=model; font=view.stock.font;
+            view = session;
+            game = model;
+            font = view.stock.font;
+            date = clock;
+            deeper = descend;
+            bagTab = backpack;
+            warehouseTab = warehouse;
+            bagTabLabel = backpackLabel;
+            warehouseTabLabel = warehouseLabel;
             var safe=view.transform.parent;
             foreach(var img in safe.GetComponentsInChildren<Image>(true))
                 if(img.transform.IsChildOf(view.loot.transform) == false)
@@ -34,21 +44,11 @@ namespace ExpeditionAnew
                 if(!t.transform.IsChildOf(view.loot.transform)) t.color=Ink;
             view.heroMeter.GetComponent<Image>().color=new Color(.35f,.60f,.42f);
             view.enemyMeter.GetComponent<Image>().color=new Color(.72f,.30f,.24f);
-            var header=safe.Find("Header");
-            var title=header.Find("Game title");
-            if(title) title.gameObject.SetActive(false);
-            date=Label(header,"时间",0,.46f,0,75,21);
-            date.alignment=TextAnchor.MiddleLeft;
-            resources=Label(header,"资源",.46f,1,0,75,18);
             SetupSettings();
-            entryTitle=view.entryPanel.transform.Find("Entry title").GetComponent<Text>();
-            warehouse=view.stock.transform.parent.GetComponentsInChildren<Button>(true).First(b=>b.name.StartsWith("远征仓库"));
-            warehouse.interactable=true;
-            warehouse.GetComponentInChildren<Text>().text="远征仓库";
-            warehouse.onClick.AddListener(()=>{inWarehouse=true;view.Redraw();});
-            view.stock.transform.parent.Find("Page title").GetComponent<Button>().onClick.AddListener(()=>{inWarehouse=false;view.Redraw();});
-            deeper=ButtonAt(view.combatPanel.transform,"继续深入",0,.51f,213,56,()=>view.Apply(game.Descend));
-            SetRect(view.extract.transform,.52f,1,213,56);
+            entryTitle = view.entryPanel.transform.Find("Entry title").GetComponent<Text>();
+            bagTab.onClick.AddListener(() => SelectTab(false));
+            warehouseTab.onClick.AddListener(() => SelectTab(true));
+            deeper.onClick.AddListener(() => view.Apply(game.Descend));
             SetRect(view.acknowledge.transform,0,.49f,165,56);
             restart=ButtonAt(view.resultPanel.transform,"重新开始远征",.50f,1,165,56,()=>{
                 inWarehouse=false;view.Apply(()=>game.Acknowledge() && game.Enter());
@@ -62,6 +62,13 @@ namespace ExpeditionAnew
             rect.offsetMin=rect.offsetMax=Vector2.zero;dialog.gameObject.SetActive(false);
             view.loot.OnItem=ShowItem;
         }
+        private void SelectTab(bool warehouse)
+        {
+            inWarehouse = warehouse;
+            view.Redraw();
+            view.loot.ScrollToTop();
+        }
+
         public void OpenBag() => inWarehouse=false;
         public void Home() => inWarehouse=true;
         public void Draw()
@@ -75,18 +82,23 @@ namespace ExpeditionAnew
             entryTitle.text=$"破雾者   HP {profile.maxHealth}   攻 {game.Attack}   防 {game.Defense}";
             if(!string.IsNullOrEmpty(profile.lastOutcome)) entryTitle.text+="\n上趟远征  "+profile.lastOutcome;
             entryTitle.fontSize=20;
-            warehouse.GetComponentInChildren<Text>().text=inWarehouse?"● 远征仓库":"远征仓库";
+            SetTabStyle(bagTab, bagTabLabel, !inWarehouse);
+            SetTabStyle(warehouseTab, warehouseTabLabel, inWarehouse);
             var bag=inWarehouse?profile.inventory:run?.bag??profile.result?.items??new Dictionary<string,int>();
             long value=bag.Sum(p=>(long)p.Value*(game.Rules.catalog.TryGetValue(p.Key,out var item)?item.value:0));
-            view.lootTitle.text=$"{(inWarehouse?"远征仓库":"远征背包")}    {bag.Values.Sum()} 件 · 价值 {value}";
+            view.lootTitle.text = $"{bag.Values.Sum()} 件 · 价值 {value}";
             view.loot.Show(bag,game.Rules,inWarehouse?"仓库暂无物品":"本趟暂无战利品");
             view.stock.text=run==null?$"王国币  {profile.inventory.GetValueOrDefault("coin")}    黑晶矿  {profile.inventory.GetValueOrDefault("ore")}":
                 $"本次收益  +{run.bag.Where(p=>p.Key!="potion").Sum(p=>(long)p.Value*(game.Rules.catalog.TryGetValue(p.Key,out var item)?item.value:0))}";
-            resources.text=view.stock.text;
             var signature=string.Join(",",profile.equipped.Values)+"|"+string.Join(",",profile.inventory.Where(p=>game.Rules.catalog.TryGetValue(p.Key,out var i)&&i.slot!=null).Select(p=>p.Key+":"+p.Value));
             if(signature!=gearSignature){gearSignature=signature;BuildGear();}
         }
-        private Text resources;
+        private static void SetTabStyle(Button tab, Text label, bool active)
+        {
+            tab.image.color = active ? Night : Paper;
+            label.color = active ? Gold : Ink;
+        }
+
         private void SetupSettings()
         {
             var page=view.sound.transform.parent;
@@ -178,7 +190,8 @@ namespace ExpeditionAnew
             Field("名称",i.name,0,0); Field("价值",i.value.ToString(),0,1);
             Field("堆叠",quantity.ToString(),1,0); Field("稀有度",Rarity(i.rarity),1,1);
             Field("类型",i.type,2,0); Field("总价值",((long)i.value*quantity).ToString(),2,1);
-            Label(p,i.description,.04f,.96f,241,38,16).color=Paper;
+            var description = i.healing > 0 ? $"{i.description} 恢复 {i.healing} 点生命。" : i.description;
+            Label(p,description,.04f,.96f,241,38,16).color=Paper;
             ButtonAt(p,"关闭",.18f,.82f,282,49,Close);
         }
         private static string Rarity(string id)=>id switch {"rare"=>"稀有","uncommon"=>"精良","epic"=>"史诗","legend"=>"传说",_=>"普通"};

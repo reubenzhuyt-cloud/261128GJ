@@ -18,7 +18,7 @@ namespace ExpeditionAnew
             Rules = rules;
             if (!profile.outfitted)
             {
-                foreach (var item in rules.catalog.Where(p => p.Value.slot != null)) Add(profile.inventory, item.Key, 1);
+                foreach (var item in rules.catalog.Where(p => p.Value.slot != null && p.Value.starter)) Add(profile.inventory, item.Key, 1);
                 profile.outfitted = true;
             }
         }
@@ -125,8 +125,8 @@ namespace ExpeditionAnew
             while (run.health < Profile.maxHealth && run.bag.GetValueOrDefault("potion") > 0)
             {
                 run.bag["potion"]--;
-                run.health = Math.Min(Profile.maxHealth, run.health + 300);
-                Feedback += "   ·   自动使用回复药水";
+                run.health += Math.Min(Profile.maxHealth - run.health, Rules.catalog["potion"].healing);
+                Feedback += $"   ·   自动使用{Rules.ItemName("potion")}";
             }
         }
         public bool Descend()
