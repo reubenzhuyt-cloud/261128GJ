@@ -139,68 +139,209 @@ body{
 .p1-run{flex:0 0 auto;display:none;flex-direction:column;min-height:0;position:relative}
 .p1-run.is-on{display:flex}
 .battle{
-  flex:0 0 220px;position:relative;display:flex;flex-direction:column;padding:8px 12px 6px;overflow:hidden;
-  background:linear-gradient(180deg,#fdf8ec,rgba(238,229,210,.65));border-bottom:1px solid rgba(120,98,60,.1);
+  flex:0 0 250px;position:relative;overflow:hidden;
+  border-bottom:1px solid rgba(60,48,30,.35);
+  background:#1a1712;
 }
-.battle-top{display:flex;align-items:center;gap:6px;z-index:2}
+/* --- painted scene: sky, far ruins, mid rocks, ground, fog --- */
+.scene-bg{position:absolute;inset:0;overflow:hidden}
+.sky{
+  position:absolute;inset:0;
+  background:
+    radial-gradient(120% 70% at 74% 8%,rgba(226,190,132,.4),transparent 62%),
+    radial-gradient(80% 50% at 18% 0%,rgba(92,106,132,.35),transparent 70%),
+    linear-gradient(180deg,#2b3340 0%,#3a3a3d 38%,#4a4038 66%,#3a3026 100%);
+}
+.sky::after{ /* 远处光雾 */
+  content:"";position:absolute;left:0;right:0;top:22%;height:32%;
+  background:radial-gradient(58% 100% at 52% 46%,rgba(240,206,148,.2),transparent 72%),
+             radial-gradient(40% 80% at 82% 60%,rgba(226,180,132,.12),transparent 70%);
+}
+.ruins{position:absolute;bottom:34%;left:0;right:0;height:52%;opacity:.62}
+.ruin{
+  position:absolute;bottom:0;background:linear-gradient(180deg,#41454e,#22252b);
+  border-radius:2px 2px 0 0;box-shadow:inset -8px 0 12px rgba(0,0,0,.4),inset 6px 0 10px rgba(120,130,150,.06);
+  clip-path:polygon(0 14%,12% 9%,26% 13%,38% 4%,52% 10%,66% 5%,80% 12%,92% 7%,100% 13%,100% 100%,0 100%);
+}
+.ruin::after{
+  content:"";position:absolute;left:18%;right:18%;top:24%;height:3px;background:rgba(232,196,120,.2);
+  box-shadow:0 13px 0 rgba(232,196,120,.13),0 27px 0 rgba(232,196,120,.09),0 42px 0 rgba(232,196,120,.06);
+}
+.ruin:nth-child(2n){background:linear-gradient(180deg,#383c45,#1c1f24);clip-path:polygon(0 6%,10% 12%,24% 5%,40% 11%,54% 3%,70% 9%,84% 4%,100% 10%,100% 100%,0 100%)}
+.ruin:nth-child(3n){background:linear-gradient(180deg,#4a4d55,#262931);opacity:.85}
+.ruin:nth-child(3n)::after{left:26%;right:12%;box-shadow:0 16px 0 rgba(232,196,120,.1),0 33px 0 rgba(232,196,120,.07)}
+.ruin:nth-child(4n)::before{left:52%;top:32%;width:20%;height:11%}
+.ruin:nth-child(3){clip-path:polygon(0 20%,14% 6%,30% 18%,46% 2%,62% 14%,78% 7%,100% 16%,100% 100%,0 100%)}
+.ruin:nth-child(5){clip-path:polygon(0 4%,16% 16%,34% 5%,52% 18%,70% 6%,86% 15%,100% 8%,100% 100%,0 100%)}
+.ruin:nth-child(7){clip-path:polygon(0 12%,18% 3%,36% 14%,58% 4%,74% 15%,100% 6%,100% 100%,0 100%)}
+.ruin::before{ /* 破窗 */
+  content:"";position:absolute;left:34%;top:44%;width:34%;height:16%;border-radius:1px;
+  background:linear-gradient(180deg,rgba(236,200,140,.22),rgba(236,200,140,.04));
+}
+.ridge{
+  position:absolute;bottom:30%;left:-4%;right:-4%;height:26%;
+  background:linear-gradient(180deg,#2b2823,#1d1b18);
+  clip-path:polygon(0 62%,9% 40%,18% 55%,27% 26%,38% 48%,47% 20%,58% 44%,68% 30%,79% 52%,88% 34%,100% 58%,100% 100%,0 100%);
+  opacity:.9;
+}
+.ground{
+  position:absolute;left:0;right:0;bottom:0;height:34%;
+  background:
+    radial-gradient(90% 70% at 50% 0%,rgba(151,124,82,.35),transparent 62%),
+    linear-gradient(180deg,#3b3327,#231e17 72%);
+}
+.ground::before{ /* 石板缝 */
+  content:"";position:absolute;inset:0;
+  background-image:
+    linear-gradient(90deg,rgba(0,0,0,.28) 1px,transparent 1px),
+    linear-gradient(180deg,rgba(0,0,0,.22) 1px,transparent 1px);
+  background-size:44px 18px,44px 18px;
+  background-position:0 0,22px 9px;
+  opacity:.5;
+  transform:perspective(120px) rotateX(38deg);
+  transform-origin:bottom center;
+}
+.fog{
+  position:absolute;left:-25%;right:-25%;bottom:26%;height:74px;pointer-events:none;
+  background:
+    radial-gradient(38% 100% at 22% 70%,rgba(206,214,226,.24),transparent 72%),
+    radial-gradient(30% 100% at 58% 80%,rgba(206,214,226,.18),transparent 74%),
+    radial-gradient(34% 100% at 84% 66%,rgba(206,214,226,.2),transparent 72%);
+  filter:blur(3px);
+  animation:fogDrift 9s ease-in-out infinite;
+}
+.fog.b{height:110px;bottom:18%;opacity:.5;animation-duration:13s;animation-direction:reverse;filter:blur(5px)}
+.vignette{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 54px 12px rgba(10,8,6,.62),inset 0 26px 40px -18px rgba(10,8,6,.7)}
+
+/* --- HUD overlay --- */
+.battle-top{
+  position:absolute;left:0;right:0;top:0;z-index:6;display:flex;align-items:center;gap:6px;
+  padding:8px 12px 0;
+}
 .rooms{display:flex;gap:4px}
 .chip{
-  min-width:30px;text-align:center;padding:3px 5px;border-radius:8px;font-size:10.5px;
-  border:1px solid rgba(120,98,60,.18);color:#8a8070;background:rgba(255,253,248,.72);
+  min-width:30px;text-align:center;padding:3px 5px;border-radius:7px;font-size:10.5px;
+  color:#e6ddc8;background:rgba(24,22,18,.55);border:1px solid rgba(255,255,255,.16);
+  backdrop-filter:blur(3px);
 }
-.chip.done{color:#6f6350;border-color:rgba(163,131,63,.3)}
-.chip.now{color:#33260f;background:linear-gradient(180deg,#ecd49a,#d3ac58);border-color:#d8b86c;font-weight:700}
-.bag-value{margin-left:auto;font-size:10.5px;color:var(--muted)}
-.bag-value b{color:var(--gold-2);font-size:12px}
+.chip.done{color:#a9a08c;border-color:rgba(255,255,255,.1);text-decoration:line-through;text-decoration-color:rgba(232,199,102,.45)}
+.chip.now{color:#33260f;background:linear-gradient(180deg,#f0d79c,#d2a952);border-color:#e6c883;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.35)}
 
-.scene{position:relative;flex:1;margin-top:4px}
-.player-hud{position:absolute;left:0;top:2px;width:118px;z-index:2}
-.player-hud .nm{font-size:10.5px;color:#6b6252;display:flex;justify-content:space-between;margin-bottom:3px}
-.hpbar{height:5px;border-radius:3px;background:rgba(80,64,36,.14);overflow:hidden}
-.hpbar i{display:block;height:100%;width:100%;border-radius:3px;background:linear-gradient(90deg,#6f9a5b,#94bb6d);transition:width .25s}
-.hpbar.enemy i{background:linear-gradient(90deg,#b0544a,#d0766a)}
-.hero{position:absolute;left:16px;bottom:2px;width:74px;height:104px}
-.hero-aura{position:absolute;inset:-16px;border-radius:50%;background:radial-gradient(circle,rgba(63,143,132,.18),transparent 66%);animation:breathe 3.4s ease-in-out infinite}
-.hero-head{position:absolute;top:2px;left:50%;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:linear-gradient(#4c5261,#242935);box-shadow:inset 0 -3px 5px rgba(0,0,0,.35)}
-.hero-body{position:absolute;top:23px;left:50%;width:50px;height:68px;margin-left:-25px;background:linear-gradient(160deg,#3f4656,#1d202a);clip-path:polygon(50% 0,88% 24%,100% 100%,0 100%,12% 24%)}
-.hero-body::after{content:"";position:absolute;left:20px;top:25px;width:9px;height:9px;border-radius:50%;background:rgba(216,184,120,.65)}
-.hero-blade{position:absolute;top:26px;left:58px;width:3px;height:58px;border-radius:2px;background:linear-gradient(#e8d6a8,#8a7448);transform:rotate(16deg)}
-.hero.hit{animation:shake .22s}
-.mobs{position:absolute;right:10px;bottom:6px;display:flex;align-items:flex-end;gap:4px}
-.mob{position:relative;width:44px;height:40px;transition:.22s;transform-origin:bottom center}
-.mob-body{position:absolute;bottom:0;left:0;right:0;height:34px;border-radius:52% 48% 44% 56%/62% 58% 42% 38%;background:radial-gradient(circle at 34% 28%,#61506d,#2b2233);box-shadow:inset 0 -7px 12px rgba(0,0,0,.32)}
-.mob-body::before,.mob-body::after{content:"";position:absolute;top:11px;width:5px;height:5px;border-radius:50%;background:#e0b45c;opacity:.9}
-.mob-body::before{left:11px}
-.mob-body::after{right:11px}
-.mob.current{filter:drop-shadow(0 3px 6px rgba(120,98,60,.28));transform:scale(1.04)}
-.mob:not(.current){transform:scale(.8);opacity:.6}
-.mob.boss{width:60px;height:54px}
-.mob.boss .mob-body{height:48px;background:radial-gradient(circle at 32% 24%,#7a4453,#3a1f28)}
-.mob.boss .mob-body::before,.mob.boss .mob-body::after{background:#c4544a}
-.mob-hp{position:absolute;top:-11px;left:-2px;right:-2px;height:7px;border-radius:4px;background:rgba(46,34,26,.55);overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
-.mob-hp i{display:block;height:100%;background:linear-gradient(180deg,#ee7263,#a2301f);transition:width .18s}
-.mob.dying{opacity:0;transform:translateY(6px) scale(.7)!important}
-.dmg{
-  position:absolute;left:50%;top:2px;transform:translateX(-50%);font-weight:800;font-size:14px;color:#8a5a12;
-  text-shadow:0 1px 0 rgba(255,253,246,.95),0 2px 5px rgba(120,90,40,.35);pointer-events:none;
-  animation:floatUp .72s ease-out forwards;z-index:5;
+.player-hud{
+  position:absolute;left:50%;transform:translateX(-50%);bottom:10px;z-index:6;width:150px;padding:5px 8px 6px;border-radius:8px;
+  background:linear-gradient(180deg,rgba(16,14,11,.72),rgba(16,14,11,.46));
+  border:1px solid rgba(255,255,255,.15);backdrop-filter:blur(4px);
+  box-shadow:0 4px 14px rgba(0,0,0,.4);
 }
-.dmg.crit{color:#b3760f;font-size:16px}
-.dmg.hurt{color:#a83f35}
-.dmg.heal{color:#3f8f5f}
-.hero .dmg{top:20px}
+.player-hud .nm{font-size:10px;color:#e7dfcc;display:flex;justify-content:space-between;margin-bottom:3px;letter-spacing:.04em}
+.player-hud .nm span:last-child{color:#f2dfae;font-variant-numeric:tabular-nums}
+.hpbar{height:5px;border-radius:3px;background:rgba(0,0,0,.55);overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.hpbar i{display:block;height:100%;width:100%;border-radius:3px;background:linear-gradient(90deg,#6f9a5b,#a6cf7c);transition:width .25s}
+.hpbar.enemy i{background:linear-gradient(90deg,#b0544a,#e0836f)}
+
+/* --- hero (left) --- */
+.hero{position:absolute;left:26px;bottom:26px;width:86px;height:126px;z-index:4;transform-origin:34px 118px}
+.hero-aura{position:absolute;inset:-18px -14px -6px;border-radius:50%;background:radial-gradient(circle at 54% 58%,rgba(236,208,150,.2),transparent 68%);animation:breathe 3.4s ease-in-out infinite}
+.hero-shadow{position:absolute;left:2px;right:2px;bottom:-5px;height:13px;border-radius:50%;background:radial-gradient(ellipse,rgba(0,0,0,.62),transparent 72%)}
+.hero-head{position:absolute;top:2px;left:50%;width:25px;height:26px;margin-left:-12.5px;border-radius:54% 52% 46% 48%;background:linear-gradient(#5b6273,#232833);box-shadow:inset 0 -4px 6px rgba(0,0,0,.45)}
+.hero-head::after{content:"";position:absolute;left:3px;top:10px;width:19px;height:3.5px;border-radius:2px;background:linear-gradient(90deg,rgba(240,208,150,.75),rgba(240,208,150,.3))}
+.hero-cape{
+  position:absolute;left:6px;top:26px;width:19px;height:62px;
+  background:linear-gradient(170deg,#8a4f45,#52292a 72%);
+  clip-path:polygon(38% 0,100% 8%,88% 58%,96% 100%,34% 92%,0 100%,8% 52%,0 12%);
+  transform-origin:60% 0;animation:capeSway 2.8s ease-in-out infinite;opacity:.95;
+}
+.hero-torso{position:absolute;top:26px;left:50%;width:44px;height:50px;margin-left:-22px;background:linear-gradient(158deg,#48505f,#20242d 78%);clip-path:polygon(50% 0,88% 20%,100% 96%,0 96%,12% 20%)}
+.hero-torso::after{content:"";position:absolute;left:15px;top:14px;width:10px;height:10px;border-radius:50%;background:rgba(238,208,148,.65);box-shadow:0 0 9px rgba(238,208,148,.8)}
+.hero-belt{position:absolute;top:71px;left:50%;width:40px;height:6px;margin-left:-20px;border-radius:2px;background:linear-gradient(90deg,#3a3020,#8a6a2c 45%,#3a3020);opacity:.95}
+.hero-leg{position:absolute;bottom:0;width:16px;height:47px;background:linear-gradient(#333a46,#191d24);border-radius:5px 5px 3px 3px}
+.hero-leg.l{left:24px;transform:rotate(3deg)}
+.hero-leg.r{left:46px;transform:rotate(-4deg)}
+.hero-leg::after{content:"";position:absolute;left:-2px;right:-3px;bottom:-2px;height:8px;border-radius:3px 5px 3px 3px;background:#141821}
+.hero-arm{position:absolute;left:56px;top:44px;width:11px;height:30px;border-radius:5px;
+  background:linear-gradient(180deg,#4a5263,#222731);transform-origin:50% 3px;transform:rotate(26deg);z-index:3}
+.hero-arm::after{ /* 握剑的手 */
+  content:"";position:absolute;left:-3px;bottom:-5px;width:17px;height:13px;border-radius:6px;
+  background:linear-gradient(160deg,#d5cab4,#8c8069);box-shadow:0 2px 5px rgba(0,0,0,.45);
+}
+.hero-blade{
+  position:absolute;left:50%;top:-56px;width:5px;height:62px;margin-left:-2.5px;
+  border-radius:2px 2px 0 0;transform-origin:50% 100%;transform:rotate(-4deg);
+  background:linear-gradient(180deg,#fffaf0,#e8dcb8 56%,#a89263 100%);
+  box-shadow:0 0 11px rgba(250,240,205,.5);
+}
+.hero-blade::before{ /* 护手 */
+  content:"";position:absolute;left:-6px;bottom:0;width:17px;height:4px;border-radius:2px;
+  background:linear-gradient(90deg,#8a6a2c,#e0c07a,#8a6a2c);
+}
+.hero-blade::after{ /* 剑柄 */
+  content:"";position:absolute;left:1px;bottom:-9px;width:3px;height:10px;border-radius:1px;background:#5a4520;
+}
+/* 挥剑：右上举刀 → 向右下劈到怪物方向（角度全部为正值，永不会指向左侧） */
+.hero.swing .hero-arm{animation:swingArm .36s cubic-bezier(.25,.9,.35,1)}
+.hero.swing{animation:lunge .36s ease-out}
+.hero.swing .hero-cape{animation-duration:.5s}
+.hero.hit{animation:shake .22s}
+.hero.hit .hero-torso{filter:brightness(1.55) saturate(.65)}
+.slash{
+  position:absolute;left:-8px;top:-6px;width:88px;height:80px;pointer-events:none;z-index:5;
+  background:
+    radial-gradient(closest-side,transparent 50%,rgba(255,252,236,.95) 57%,rgba(255,232,158,.45) 66%,transparent 74%);
+  clip-path:polygon(0 52%,34% 4%,78% 0,100% 34%,86% 82%,40% 100%,6% 78%);
+  transform:rotate(-14deg);
+  animation:slashFade .28s ease-out forwards;
+}
+
+/* --- mobs (right) --- */
+.mobs{position:absolute;right:16px;bottom:26px;display:flex;align-items:flex-end;gap:7px;z-index:3}
+.mob{position:relative;width:54px;height:50px;transition:transform .22s,opacity .22s;transform-origin:bottom center}
+.mob-shadow{position:absolute;left:-6px;right:-6px;bottom:-8px;height:16px;border-radius:50%;background:radial-gradient(ellipse at 50% 42%,rgba(0,0,0,.78) 22%,rgba(0,0,0,.4) 52%,transparent 76%)}
+.mob-body{position:absolute;bottom:0;left:0;right:0;height:42px;border-radius:50% 46% 38% 42%/58% 56% 44% 46%;background:radial-gradient(circle at 34% 22%,#7a6389,#221a2b 78%);box-shadow:inset 0 -11px 16px rgba(0,0,0,.5),0 0 18px rgba(120,80,140,.24)}
+.mob-body::before,.mob-body::after{content:"";position:absolute;top:13px;width:6px;height:7px;border-radius:50%;background:#f0c463;box-shadow:0 0 8px #f0c463;opacity:.95}
+.mob-body::before{left:13px}
+.mob-body::after{right:13px}
+.mob-foot{position:absolute;bottom:-3px;width:14px;height:9px;border-radius:6px 6px 4px 4px;background:linear-gradient(#3a2c47,#1d1626)}
+.mob-foot.l{left:8px}
+.mob-foot.r{right:8px}
+.mob-claw{position:absolute;bottom:10px;width:9px;height:17px;border-radius:60% 60% 40% 40%;background:linear-gradient(#4a3a58,#2a2033);z-index:1}
+.mob-claw.l{left:-6px;transform:rotate(20deg)}
+.mob-claw.r{right:-6px;transform:rotate(-20deg)}
+.mob.current{transform:scale(1.06)}
+.mob.current .mob-body{box-shadow:inset 0 -9px 14px rgba(0,0,0,.45),0 0 22px rgba(232,150,90,.4)}
+.mob:not(.current){transform:scale(.84);opacity:.62}
+.mob.boss{width:68px;height:60px}
+.mob.boss .mob-body{height:54px;background:radial-gradient(circle at 30% 22%,#8d4a55,#3a1b23);box-shadow:inset 0 -10px 16px rgba(0,0,0,.45),0 0 26px rgba(196,72,58,.35)}
+.mob.boss .mob-body::before,.mob.boss .mob-body::after{background:#e8584a;box-shadow:0 0 9px #e8584a}
+.mob.boss .mob-claw{height:20px;width:11px;background:linear-gradient(#63303a,#38181f)}
+.mob-hp{position:absolute;top:-12px;left:-2px;right:-2px;height:6px;border-radius:4px;background:rgba(12,10,8,.7);overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+.mob-hp i{display:block;height:100%;background:linear-gradient(180deg,#f0846f,#ad3421);transition:width .18s}
+.mob.dying{opacity:0;transform:translateY(8px) scale(.7)!important}
+.mob.attack{animation:lungeE .28s ease-out}
+.mob.flash .mob-body{filter:brightness(1.9) saturate(.5);transition:filter .06s}
+
+/* --- combat feedback --- */
+.dmg{
+  position:absolute;left:50%;top:0;transform:translateX(-50%);font-weight:800;font-size:15px;color:#fff4d6;
+  text-shadow:0 2px 0 rgba(60,20,10,.85),0 0 10px rgba(255,180,90,.55);pointer-events:none;letter-spacing:.02em;
+  animation:floatUp .72s ease-out forwards;z-index:7;
+}
+.dmg.crit{color:#ffd257;font-size:18px;text-shadow:0 2px 0 rgba(80,30,0,.9),0 0 14px rgba(255,190,60,.8)}
+.dmg.hurt{color:#ff8b7c;text-shadow:0 2px 0 rgba(50,10,10,.9),0 0 10px rgba(220,70,50,.45)}
+.dmg.heal{color:#9ae08a;text-shadow:0 2px 0 rgba(10,40,10,.9),0 0 10px rgba(120,220,110,.45)}
+.hero .dmg{top:-8px}
 .drop{
-  position:absolute;bottom:58px;transform:translateX(-50%);font-size:11px;font-weight:800;
-  white-space:nowrap;pointer-events:none;z-index:6;
-  text-shadow:0 1px 0 #fffdf6,0 0 6px rgba(255,253,246,.9);
-  animation:dropUp 1.2s ease-out forwards;
+  position:absolute;bottom:66px;transform:translateX(-50%);font-size:11px;font-weight:800;
+  white-space:nowrap;pointer-events:none;z-index:7;padding:2px 6px;border-radius:5px;
+  background:rgba(14,12,9,.55);border:1px solid rgba(255,255,255,.14);
+  text-shadow:0 1px 3px rgba(0,0,0,.9);
+  animation:dropUp 1.25s ease-out forwards;
 }
 
 /* action + loot */
-.p1-action{display:flex;align-items:center;gap:8px;padding:6px 12px 8px;flex:0 0 auto}
-.status{flex:1;min-width:0;font-size:12px;color:var(--muted);line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.status b{color:#6d6353}
-.btn.extract{padding:9px 11px;border-radius:11px;border-color:rgba(176,74,64,.45);color:#8f3a32;background:rgba(176,74,64,.08);font-size:12px;white-space:nowrap}
+.p1-action{display:flex;align-items:center;gap:8px;padding:7px 12px;flex:0 0 auto;background:#1b1e23;border-top:1px solid rgba(255,255,255,.06)}
+.status{flex:1;min-width:0;font-size:12px;color:#a8adb6;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status b{color:#e6ddc8}
+.btn.extract{padding:9px 11px;border-radius:11px;border-color:rgba(176,74,64,.5);color:#e8a79e;background:rgba(176,74,64,.14);font-size:12px;white-space:nowrap}
 .p1-action .btn.gold{padding:9px 11px;border-radius:11px;font-size:12px;white-space:nowrap}
 .p1-loot{
   flex:1 1 auto;display:flex;flex-direction:column;min-height:0;
@@ -443,6 +584,12 @@ input[type=range]{width:104px;accent-color:#a3833f}
 .item-card .btn{width:auto;align-self:stretch;margin:2px 12px 12px;padding:9px;font-size:13px;letter-spacing:.12em;border-radius:11px;flex:0 0 auto}
 
 @keyframes breathe{0%,100%{opacity:.5;transform:scale(.96)}50%{opacity:1;transform:scale(1.04)}}
+@keyframes fogDrift{0%,100%{transform:translateX(-3%)}50%{transform:translateX(3%)}}
+@keyframes capeSway{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3.5deg)}}
+@keyframes swingArm{0%{transform:rotate(26deg)}26%{transform:rotate(-26deg)}58%{transform:rotate(104deg)}82%{transform:rotate(128deg)}100%{transform:rotate(26deg)}}
+@keyframes lunge{0%,100%{transform:translateX(0)}40%{transform:translateX(13px)}}
+@keyframes lungeE{0%,100%{transform:translateX(0) scale(1.06)}45%{transform:translateX(-11px) scale(1.02)}}
+@keyframes slashFade{from{opacity:1;transform:scale(.7) rotate(-8deg)}to{opacity:0;transform:scale(1.15) rotate(6deg)}}
 @keyframes floatUp{from{opacity:1;transform:translate(-50%,0) scale(.9)}to{opacity:0;transform:translate(-50%,-36px) scale(1.08)}}
 @keyframes dropUp{0%{opacity:0;transform:translate(-50%,8px) scale(.9)}18%{opacity:1;transform:translate(-50%,0) scale(1)}100%{opacity:0;transform:translate(-50%,-30px) scale(1)}}
 @keyframes pop{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
@@ -488,22 +635,39 @@ input[type=range]{width:104px;accent-color:#a3833f}
 
             <!-- 战斗态 -->
             <div class="p1-run" id="p1Run">
-              <div class="battle">
+              <div class="battle" id="scene">
+                <!-- 场景层：固定战斗背景 -->
+                <div class="scene-bg">
+                  <div class="sky"></div>
+                  <div class="ruins" id="ruins"></div>
+                  <div class="ridge"></div>
+                  <div class="ground"></div>
+                  <div class="fog"></div>
+                  <div class="fog b"></div>
+                </div>
+                <div class="vignette"></div>
+
+                <!-- 单位层 -->
+                <div class="hero" id="hero">
+                  <div class="hero-aura"></div>
+                  <div class="hero-shadow"></div>
+                  <div class="hero-head"></div>
+                  <div class="hero-cape"></div>
+                  <div class="hero-torso"></div>
+                  <div class="hero-belt"></div>
+                  <div class="hero-leg l"></div>
+                  <div class="hero-leg r"></div>
+                  <div class="hero-arm"><div class="hero-blade"></div></div>
+                </div>
+                <div class="mobs" id="mobs"></div>
+
+                <!-- HUD 覆盖层 -->
                 <div class="battle-top">
                   <div class="rooms" id="rooms"></div>
                 </div>
-                <div class="scene" id="scene">
-                  <div class="player-hud">
-                    <div class="nm"><span>破雾者</span><span id="hpText">1000 / 1000</span></div>
-                    <div class="hpbar"><i id="hpFill"></i></div>
-                  </div>
-                  <div class="hero" id="hero">
-                    <div class="hero-aura"></div>
-                    <div class="hero-head"></div>
-                    <div class="hero-body"></div>
-                    <div class="hero-blade"></div>
-                  </div>
-                  <div class="mobs" id="mobs"></div>
+                <div class="player-hud">
+                  <div class="nm"><span>破雾者</span><span id="hpText">1000 / 1000</span></div>
+                  <div class="hpbar"><i id="hpFill"></i></div>
                 </div>
               </div>
               <div class="p1-action">
@@ -987,7 +1151,9 @@ input[type=range]{width:104px;accent-color:#a3833f}
       const m = {hp, maxHp:hp, boss, el:null};
       const d = document.createElement('div');
       d.className = 'mob' + (boss?' boss':'') + (k===0?' current':'');
-      d.innerHTML = '<div class="mob-hp"><i></i></div><div class="mob-body"></div>';
+      d.innerHTML = '<div class="mob-shadow"></div><div class="mob-hp"><i></i></div>'+
+        '<div class="mob-claw l"></div><div class="mob-claw r"></div>'+
+        '<div class="mob-foot l"></div><div class="mob-foot r"></div><div class="mob-body"></div>';
       m.el = d;
       d.querySelector('.mob-hp i').style.width = '100%';
       mobsEl.appendChild(d);
@@ -997,6 +1163,23 @@ input[type=range]{width:104px;accent-color:#a3833f}
   }
 
   function setStatus(t){ statusEl.textContent = t; }
+
+  // ---- 场景装饰：远景残垣，入场时随机生成一次 ----
+  function buildRuins(){
+    const ruins = document.getElementById('ruins');
+    if(!ruins || ruins.childElementCount) return;
+    const spec = [
+      {l:6,  w:26, h:52}, {l:14, w:18, h:34}, {l:22, w:30, h:64},
+      {l:36, w:14, h:26}, {l:44, w:24, h:44}, {l:56, w:34, h:70},
+      {l:72, w:16, h:30}, {l:80, w:28, h:52}
+    ];
+    spec.forEach(s=>{
+      const d = document.createElement('div');
+      d.className = 'ruin';
+      d.style.left = s.l+'%'; d.style.width = s.w+'px'; d.style.height = s.h+'%';
+      ruins.appendChild(d);
+    });
+  }
 
   function updateMonsterBar(){
     const m = RUN.mons[RUN.target];
@@ -1013,9 +1196,27 @@ input[type=range]{width:104px;accent-color:#a3833f}
     setStatus('第 '+RUN.floor+' 大关已通关 · 进入更深一层或撤离');
   }
 
+  function swing(){
+    if(!heroEl || !RUN.active) return;
+    heroEl.classList.remove('swing');
+    // 重排以重启动画
+    void heroEl.offsetWidth;
+    heroEl.classList.add('swing');
+    const m = RUN.mons[RUN.target];
+    if(m && m.el){
+      const s = document.createElement('div');
+      s.className = 'slash';
+      m.el.appendChild(s);
+      setTimeout(()=>s.remove(), 320);
+      m.el.classList.add('flash');
+      setTimeout(()=>m.el.classList.remove('flash'), 110);
+    }
+  }
+
   function playerAttack(){
     const m = RUN.mons[RUN.target];
     if(!m) return;
+    swing();
     const crit = Math.random() < .12;
     const dmg = Math.round((crit ? 42 : 34) * (.92 + Math.random()*.16));
     m.hp -= dmg;
@@ -1040,6 +1241,11 @@ input[type=range]{width:104px;accent-color:#a3833f}
   function monsterAttack(){
     const m = RUN.mons[RUN.target];
     if(!m) return;
+    if(m.el){
+      m.el.classList.remove('attack');
+      void m.el.offsetWidth;
+      m.el.classList.add('attack');
+    }
     const dmg = Math.round((m.boss ? 52 : 24) * (.9 + Math.random()*.2));
     RUN.hp = Math.max(0, RUN.hp - dmg);
     hpFill.style.width = (RUN.hp/RUN.maxHp*100)+'%';
@@ -1048,6 +1254,7 @@ input[type=range]{width:104px;accent-color:#a3833f}
     heroEl.classList.add('hit');
     setTimeout(()=>heroEl.classList.remove('hit'), 240);
     if(RUN.hp <= 0) finish('fail');
+    setTimeout(()=>{ if(m && m.el) m.el.classList.remove('attack'); }, 300);
   }
 
   function loop(ts){
@@ -1073,6 +1280,7 @@ input[type=range]{width:104px;accent-color:#a3833f}
     extractBtn.style.display = 'none';
     entranceEl.style.display = 'none';
     runEl.classList.add('is-on');
+    buildRuins();
     VIEW.kind = 'bag';
     renderGrid();
     spawnWave(0);
