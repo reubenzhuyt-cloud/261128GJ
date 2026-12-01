@@ -1,0 +1,10 @@
+{
+    "Theme_Primary": "#a3833f",
+    "Theme_Group": "#2c2721",
+    "Theme_SeperateLine": "#50402400",
+    "LiquidScanStyle": false,
+    "LiquidDirty": false,
+    "LiquidBlinker": 0,
+    "LiquidColor_Playing": "#a3833f",
+    "LiquidColor_Idle": "#bdb4a4"
+}
