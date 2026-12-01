@@ -25,6 +25,7 @@ namespace ExpeditionAnew.UI
         [SerializeField] private CanvasGroup[] pageGroups = new CanvasGroup[PageCount];
         [SerializeField] private float pageWidth;
         [SerializeField] private PageScrollRect[] verticalScrollers = Array.Empty<PageScrollRect>();
+        [SerializeField] private ScrollRect[] verticalScrolls = Array.Empty<ScrollRect>();
         [SerializeField] private MonoBehaviour tweenProvider;
 
         private Canvas canvas;
@@ -185,9 +186,19 @@ namespace ExpeditionAnew.UI
 
         private void ReleaseVerticalScrollers()
         {
-            if (verticalScrollers == null) return;
-            for (int i = 0; i < verticalScrollers.Length; i++)
-                if (verticalScrollers[i]) verticalScrollers[i].StopMovement();
+            // 旧接线（PageScrollRect，绑在 PageNavigator）保持原行为：全部停止。
+            if (verticalScrollers != null)
+            {
+                for (int i = 0; i < verticalScrollers.Length; i++)
+                    if (verticalScrollers[i]) verticalScrollers[i].StopMovement();
+            }
+
+            // 新接线（原生 ScrollRect，P2 页）：只停当前页那一个。
+            if (verticalScrolls != null && CurrentPage >= 0 && CurrentPage < verticalScrolls.Length)
+            {
+                var active = verticalScrolls[CurrentPage];
+                if (active) active.StopMovement();
+            }
         }
 
         private void RefreshDots()

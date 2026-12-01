@@ -46,7 +46,10 @@ namespace ExpeditionAnew.UI
 
             bool valid = item.IsValid;
             if (background)
-                background.color = valid ? UiTheme.RarityTile(item.Rarity) : UiTheme.EmptyCell;
+            {
+                background.enabled = true;
+                background.color = valid ? UiTheme.RarityTile(item.Rarity) : UiTheme.CellBase;
+            }
 
             if (emptyState) emptyState.SetActive(!valid);
 
@@ -82,7 +85,11 @@ namespace ExpeditionAnew.UI
         public void BindEmpty()
         {
             entry = default;
-            if (background) background.color = UiTheme.EmptyCell;
+            if (background)
+            {
+                background.enabled = true;
+                background.color = UiTheme.CellBase;
+            }
             if (emptyState) emptyState.SetActive(true);
             if (icon) icon.enabled = false;
             if (iconText) iconText.enabled = false;

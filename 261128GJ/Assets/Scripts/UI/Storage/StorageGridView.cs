@@ -33,6 +33,10 @@ namespace ExpeditionAnew.UI
         private const float HeightPadding = 12f;
         private const int MinCells = 42;
 
+        /// <summary>视口 rect 尚未布局时的兜底格宽，保证空格至少可见。</summary>
+        private const float FallbackCellSize = 44f;
+        private const float MinimumCellSize = 12f;
+
         [SerializeField] private RectTransform cellContainer;
         [SerializeField] private StorageCellView cellPrefab;
         [SerializeField] private RectTransform viewport;
@@ -81,17 +85,33 @@ namespace ExpeditionAnew.UI
             if (emptyTip) emptyTip.SetActive(true);
         }
 
+        /// <summary>
+        /// 重新布局并重绑当前条目。用于宿主面板刚被 SetActive(true)、
+        /// rect 尺寸从 0 变为真实值之后补一次排版（否则空格会停留在兜底尺寸）。
+        /// </summary>
+        public void Refresh()
+        {
+            if (!cellContainer || !cellPrefab) return;
+            Layout();
+            BindCells();
+        }
+
         private void Layout()
         {
             float width = viewport ? viewport.rect.width : 0f;
             float height = viewport ? viewport.rect.height : 0f;
-            if (width <= 0f || height <= 0f) width = height = 0f;
+            if (width <= 0f && cellContainer) width = cellContainer.rect.width;
+            if (height <= 0f && cellContainer) height = cellContainer.rect.height;
 
-            float cellSize = Mathf.Max(0f, (width - HorizontalPadding - HorizontalGaps) / Columns);
+            // 首帧或未接线时 rect 可能还是 0，用最小格宽兜底，避免整片格子被压成 0 像素。
+            float cellSize = width > 0f
+                ? Mathf.Max(0f, (width - HorizontalPadding - HorizontalGaps) / Columns)
+                : FallbackCellSize;
+            if (cellSize < MinimumCellSize) cellSize = MinimumCellSize;
             float rowHeight = Mathf.Max(24f, cellSize) + Gap;
 
             int neededRows = Mathf.CeilToInt(items.Count / (float)Columns);
-            int fittingRows = rowHeight > 0f ? Mathf.FloorToInt((height - HeightPadding) / rowHeight) : 0;
+            int fittingRows = height > 0f ? Mathf.FloorToInt((height - HeightPadding) / rowHeight) : 0;
             if (fittingRows < 1) fittingRows = 1;
             int rows = Mathf.Max(neededRows, fittingRows);
             VisibleRowCount = rows;

@@ -11,12 +11,40 @@ namespace ExpeditionAnew.UI
         [SerializeField] private Text label;
         [SerializeField] private Text value;
 
+        /// <summary>
+        /// 绑定一条资源。数字必须始终可见：
+        /// 有 value 槽就把数字写进 value；label 为空时不要留白，数字退回 label 槽，
+        /// 保证绝不出现「有色药丸但无任何文字」的空药丸。
+        /// </summary>
         public void Bind(string labelText, int amount, Color dotColor)
         {
-            if (label) label.text = labelText;
-            if (value) value.text = Number(amount);
-            if (dot) dot.color = dotColor;
+            string number = Number(amount);
+            bool hasLabel = label != null;
+            bool hasValue = value != null;
+            bool labelBlank = string.IsNullOrWhiteSpace(labelText);
+
+            if (hasLabel)
+            {
+                label.enabled = true;
+                label.text = labelBlank ? (hasValue ? string.Empty : number) : labelText;
+            }
+
+            if (hasValue)
+            {
+                value.enabled = true;
+                value.text = number;
+            }
+
+            if (dot)
+            {
+                dot.enabled = true;
+                dot.color = dotColor;
+            }
         }
+
+        /// <summary>资源显示名，供调用方在未接线时取默认值。</summary>
+        public const string FallbackGoldLabel = "王国币";
+        public const string FallbackCrystalLabel = "黑晶矿";
 
         internal static string Number(int amount) => amount.ToString("N0", CultureInfo.InvariantCulture);
     }

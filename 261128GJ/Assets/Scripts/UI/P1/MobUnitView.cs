@@ -24,7 +24,13 @@ namespace ExpeditionAnew.UI
         private IUiTween tween;
         private bool tweenResolved;
         private RectTransform root;
+        private LayoutElement layout;
         private float hpAnchorMaxY = 1f;
+
+        private const float NormalWidth = 54f;
+        private const float NormalHeight = 50f;
+        private const float BossWidth = 68f;
+        private const float BossHeight = 60f;
 
         private static readonly Color NormalBody = new(.34f, .28f, .40f);
         private static readonly Color BossBody = new(.48f, .24f, .28f);
@@ -35,6 +41,7 @@ namespace ExpeditionAnew.UI
         private void Awake()
         {
             root = transform as RectTransform;
+            if (root) layout = root.GetComponent<LayoutElement>();
             if (slash) slash.SetActive(false);
             if (hpFill) hpAnchorMaxY = hpFill.rectTransform.anchorMax.y;
         }
@@ -42,10 +49,27 @@ namespace ExpeditionAnew.UI
         public void Bind(MobSpec spec)
         {
             if (body) body.color = spec.IsBoss ? BossBody : NormalBody;
+            ApplySize(spec.IsBoss);
             SetHp(spec.Hp, spec.MaxHp);
             if (slash) slash.SetActive(false);
             transform.localScale = Vector3.one;
         }
+
+        // 视觉稿：普通怪 54x50，Boss 68x60。只改尺寸，不碰 anchoredPosition（由容器布局决定）。
+        private void ApplySize(bool isBoss)
+        {
+            float w = isBoss ? BossWidth : NormalWidth;
+            float h = isBoss ? BossHeight : NormalHeight;
+            if (!root && !(transform is RectTransform)) root = transform as RectTransform;
+            if (layout)
+            {
+                layout.preferredWidth = w;
+                layout.preferredHeight = h;
+                return;
+            }
+            if (root) root.sizeDelta = new Vector2(w, h);
+        }
+
 
         public void SetCurrent(bool isCurrent)
         {

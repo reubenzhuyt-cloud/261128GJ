@@ -16,6 +16,10 @@ namespace ExpeditionAnew.UI
 
         private static readonly List<ItemEntry> EmptyItems = new();
 
+        /// <summary>页签文案（规格要求带「远征」前缀）。UI 字符串只允许出现在 UI 层。</summary>
+        public const string BagTabText = "远征背包";
+        public const string WarehouseTabText = "远征仓库";
+
         /// <summary>P1 的单帧展示快照。所有字段都由调用方从 Gameplay 读出后填入。</summary>
         [Serializable]
         public struct P1Snapshot
@@ -55,6 +59,8 @@ namespace ExpeditionAnew.UI
         [SerializeField] private StorageGridView warehouseGrid;
         [SerializeField] private Button bagTabButton;
         [SerializeField] private Button warehouseTabButton;
+        [SerializeField] private Text bagTabLabel;
+        [SerializeField] private Text warehouseTabLabel;
         [SerializeField] private GameObject bagTabActiveSkin;
         [SerializeField] private GameObject warehouseTabActiveSkin;
         [SerializeField] private Text lootSummary;
@@ -72,8 +78,15 @@ namespace ExpeditionAnew.UI
 
         private void OnEnable()
         {
+            ApplyTabLabels();
             if (pageGroup) pageGroup.alpha = visible ? 1f : 0f;
             SetTabs(activeTab);
+        }
+
+        private void ApplyTabLabels()
+        {
+            if (bagTabLabel) bagTabLabel.text = BagTabText;
+            if (warehouseTabLabel) warehouseTabLabel.text = WarehouseTabText;
         }
 
         public void SetVisible(bool show)
@@ -108,6 +121,11 @@ namespace ExpeditionAnew.UI
 
             if (bagGrid) bagGrid.gameObject.SetActive(bag);
             if (warehouseGrid) warehouseGrid.gameObject.SetActive(!bag);
+
+            // 网格刚被激活时 rect 可能还没布局（宽度为 0），补一次排版，
+            // 保证空列表也铺满 42 格可见的空位。
+            if (bag) bagGrid?.Refresh();
+            else warehouseGrid?.Refresh();
         }
 
         public void RefreshFromState(P1Snapshot snapshot)
