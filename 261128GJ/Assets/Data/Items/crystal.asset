@@ -14,13 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
   id: crystal
   definition:
-    name: "黯淡晶石"
-    glyph: "晶"
-    rarity: "uncommon"
-    type: "材料"
-    description: "含杂质的晶石，可用于强化防御。"
+    name: "\u9EEF\u6DE1\u6676\u77F3"
+    glyph: "\u6676"
+    rarity: uncommon
+    type: "\u6750\u6599"
+    description: "\u542B\u6742\u8D28\u7684\u6676\u77F3\uFF0C\u53EF\u7528\u4E8E\u5F3A\u5316\u9632\u5FA1\u3002"
+    slot: 
     value: 20
     atk: 0
     def: 0
-    slot:
+    healing: 0
+    hp: 0
+    speed: 0
     starter: 0

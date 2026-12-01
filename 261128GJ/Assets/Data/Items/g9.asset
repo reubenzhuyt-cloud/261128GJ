@@ -14,13 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
   id: g9
   definition:
-    name: "新手短剑"
-    glyph: "剑"
-    rarity: "common"
-    type: "装备"
-    description: "奥蕾莉亚王国统一分发的制式短剑。"
+    name: "\u65B0\u624B\u77ED\u5251"
+    glyph: "\u5251"
+    rarity: common
+    type: "\u88C5\u5907"
+    description: "\u5965\u857E\u8389\u4E9A\u738B\u56FD\u7EDF\u4E00\u5206\u53D1\u7684\u5236\u5F0F\u77ED\u5251\u3002"
+    slot: weapon
     value: 20
     atk: 2
     def: 1
-    slot: "weapon"
+    healing: 0
+    hp: 0
+    speed: 0
     starter: 1

@@ -14,13 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
   id: g4
   definition:
-    name: "深矿胸铠"
-    glyph: "甲"
-    rarity: "epic"
-    type: "装备"
-    description: "黑邃矿锻打的重铠，沉但极硬。"
+    name: "\u6DF1\u77FF\u80F8\u94E0"
+    glyph: "\u7532"
+    rarity: epic
+    type: "\u88C5\u5907"
+    description: "\u9ED1\u9083\u77FF\u953B\u6253\u7684\u91CD\u94E0\uFF0C\u6C89\u4F46\u6781\u786C\u3002"
+    slot: chest
     value: 420
     atk: 0
     def: 16
-    slot: "chest"
+    healing: 0
+    hp: 0
+    speed: 0
     starter: 1

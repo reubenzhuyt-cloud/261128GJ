@@ -14,13 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
   id: g5
   definition:
-    name: "猎人腿甲"
-    glyph: "腿"
-    rarity: "uncommon"
-    type: "装备"
-    description: "便于急停转向的轻质腿甲。"
+    name: "\u730E\u4EBA\u817F\u7532"
+    glyph: "\u817F"
+    rarity: uncommon
+    type: "\u88C5\u5907"
+    description: "\u4FBF\u4E8E\u6025\u505C\u8F6C\u5411\u7684\u8F7B\u8D28\u817F\u7532\u3002"
+    slot: legs
     value: 140
     atk: 3
     def: 3
-    slot: "legs"
+    healing: 0
+    hp: 0
+    speed: 0
     starter: 1

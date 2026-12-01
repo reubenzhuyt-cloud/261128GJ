@@ -32,6 +32,8 @@
 - 新目录布局已落到磁盘但尚未提交、也尚未完成首次编译；本页按「未提交迁移」标记，后续编译通过后需重新校验所有引用。
 - asmdef 拆分由另一 agent 进行中：目标为 `Expedition.Core` / `.Data` / `.Gameplay` / `.UI` / `.Bootstrap`，命名空间分离为 `ExpeditionAnew.Core/.Data/.Gameplay/.UI`。**当前磁盘上尚未完成**，下方契约描述的是目标态。
 - 新增运行时文件必须落在某个 asmdef 目录内，否则会编译进默认程序集。
+- `Expedition.Bootstrap` 目前是空程序集（`Assets/Scripts/Bootstrap/` 暂无脚本），Unity 可能给出空程序集警告；这是预期的，等 Bootstrap 脚本落地后自然消失，不要为此删 asmdef。
+- 目录与程序集刚迁移，尚未完成首次编译验证；下方命令是结构变更后的强制自检。
 
 ### 边界与依赖方向契约
 
@@ -53,9 +55,16 @@
 4. `rg -n "ExpeditionAnew\.(UI|Bootstrap)" 261128GJ/Assets/Scripts/Gameplay` → 空。
 5. `rg -n "ExpeditionAnew\.Bootstrap|System\.IO\.(File|Directory)" 261128GJ/Assets/Scripts/UI` → 空。
 
-已知前提：当前两个运行时 asmdef 共用根命名空间 `ExpeditionAnew`，命名空间检查在拆层前无效；
-迁移必须同时把 4 个程序集根命名空间改为各自独立，否则只能用 asmdef `references` 校验。
-新增运行时文件必须落在某个 asmdef 目录内，否则编译进默认程序集、引用校验失效。
+已知前提：命名空间已分离为 `ExpeditionAnew.Core/.Data/.Gameplay/.UI`，Bootstrap 暂无脚本；
+空程序集警告属预期（见上）。新增运行时文件必须落在某个 asmdef 目录内，否则编译进默认程序集、引用校验失效。
+
+每次结构变更后执行（全部必须通过，命令在仓库根运行）：
+1. `git diff -- '*.asmdef'` — 逐条核对 `references` 是上表「允许引用」的子集。
+2. `rg -n "UnityEngine|UnityEditor" 261128GJ/Assets/Scripts/Core` — 必须为空。
+3. `rg -n "ExpeditionAnew\.(Gameplay|UI|Bootstrap)" 261128GJ/Assets/Scripts/Data` — 必须为空。
+4. `rg -n "ExpeditionAnew\.(UI|Bootstrap)" 261128GJ/Assets/Scripts/Gameplay` — 必须为空。
+5. `rg -n "ExpeditionAnew\.Bootstrap|System\.IO\.(File|Directory)" 261128GJ/Assets/Scripts/UI` — 必须为空。
+6. Unity 批处理编译 + EditMode / PlayMode 测试 — 0 error、测试全通过；本页尚未记录一次迁移后的实测结果。
 
 ## Links
 - Parent: INDEX.md

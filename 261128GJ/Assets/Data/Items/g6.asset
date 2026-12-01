@@ -14,13 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
   id: g6
   definition:
-    name: "皮靴"
-    glyph: "靴"
-    rarity: "common"
-    type: "装备"
-    description: "普通皮靴，磨损严重。"
+    name: "\u76AE\u9774"
+    glyph: "\u9774"
+    rarity: common
+    type: "\u88C5\u5907"
+    description: "\u666E\u901A\u76AE\u9774\uFF0C\u78E8\u635F\u4E25\u91CD\u3002"
+    slot: feet
     value: 40
     atk: 0
     def: 1
-    slot: "feet"
+    healing: 0
+    hp: 0
+    speed: 0
     starter: 1

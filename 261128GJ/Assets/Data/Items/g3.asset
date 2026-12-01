@@ -14,13 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
   id: g3
   definition:
-    name: "棘皮胸甲"
-    glyph: "甲"
-    rarity: "uncommon"
-    type: "装备"
-    description: "黑棘源草鞣制的皮革胸甲，轻便耐磨。"
+    name: "\u68D8\u76AE\u80F8\u7532"
+    glyph: "\u7532"
+    rarity: uncommon
+    type: "\u88C5\u5907"
+    description: "\u9ED1\u68D8\u6E90\u8349\u97A3\u5236\u7684\u76AE\u9769\u80F8\u7532\uFF0C\u8F7B\u4FBF\u8010\u78E8\u3002"
+    slot: chest
     value: 180
     atk: 1
     def: 8
-    slot: "chest"
+    healing: 0
+    hp: 0
+    speed: 0
     starter: 1

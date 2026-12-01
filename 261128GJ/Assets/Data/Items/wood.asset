@@ -14,13 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
   id: wood
   definition:
-    name: "活木"
-    glyph: "木"
-    rarity: "common"
-    type: "材料"
-    description: "尚未枯死的木材，藏身处修建的基础材料。"
+    name: "\u6D3B\u6728"
+    glyph: "\u6728"
+    rarity: common
+    type: "\u6750\u6599"
+    description: "\u5C1A\u672A\u67AF\u6B7B\u7684\u6728\u6750\uFF0C\u85CF\u8EAB\u5904\u4FEE\u5EFA\u7684\u57FA\u7840\u6750\u6599\u3002"
+    slot: 
     value: 25
     atk: 0
     def: 0
-    slot:
+    healing: 0
+    hp: 0
+    speed: 0
     starter: 0

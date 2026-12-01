@@ -44,6 +44,58 @@ git -c http.proxy=http://127.0.0.1:7897 -c https.proxy=http://127.0.0.1:7897 pus
 - 规则数据：`261128GJ/Assets/Game/Data/ExpeditionRules.json`（数值改这里，不要硬编码）。
 - 测试：`261128GJ/Assets/Tests/EditMode/`、`261128GJ/Assets/Tests/PlayMode/`。
 
+## 代码规范（强制）
+
+本节是**强制规范**。违反任一条的改动应在 review 中直接打回，不进入 main。
+
+### 1. 层依赖硬约束
+
+唯一允许方向：**Core → Data → Gameplay → UI → Bootstrap**。反向引用、跨层跳跃、同层互引一律驳回；测试程序集可引用所有运行时层，但运行时层绝不可引用测试。
+
+| 层 | 目录 | asmdef | 允许引用 | 禁止 |
+|----|------|--------|----------|------|
+| Core | `261128GJ/Assets/Scripts/Core` | `Expedition.Core` | 仅 BCL | `UnityEngine.*`、`UnityEditor.*`、任何文件 I/O |
+| Data | `261128GJ/Assets/Scripts/Data`、`261128GJ/Assets/Data` | `Expedition.Data` | Core、Newtonsoft 等外部包 | Gameplay / UI / Bootstrap、`UnityEngine.UI`、TMP |
+| Gameplay | `261128GJ/Assets/Scripts/Gameplay` | `Expedition.Gameplay` | Core、Data、外部包 | UI / Bootstrap、`UnityEngine.UI`、文件 I/O（`ProfileStore` 除外） |
+| UI | `261128GJ/Assets/Scripts/UI`、`261128GJ/Assets/Prefabs/UI`、`261128GJ/Assets/Textures/UI` | `Expedition.UI` | Core、Data、Gameplay、Unity.ugui、XTween.Runtime | Bootstrap、`File.*`、直接写存档 |
+| Bootstrap | `261128GJ/Assets/Scripts/Bootstrap`、`261128GJ/Assets/Scenes` | `Expedition.Bootstrap` | 以上全部 + Input System + XTween.Runtime | 持有游戏规则；只允许组装与转发 |
+
+**在「禁止」列方向上新增任何引用，review 必须拒绝，不讨论、不例外。** 命名空间保持 `ExpeditionAnew.Core/.Data/.Gameplay/.UI`；Bootstrap 暂无脚本。
+
+### 2. 新增脚本必须落在 asmdef 目录内
+
+`.cs` 若不在任一 asmdef 文件夹下，会编译进默认 `Assembly-CSharp`，**静默绕过上述层检查**。新增文件前先确认其目录归属，提交前核对所属 asmdef 的 `references`。
+
+### 3. 数值不写死在代码里
+
+玩法数值一律写 `261128GJ/Assets/Data/Rules/ExpeditionRules.json`；gameplay 代码里的 magic number 合并前必须移入 JSON。物品名称、价值、稀有度只存在于 `261128GJ/Assets/Data/Items/` 的 SO 资产中，**不得出现在 C# 字符串字面量**。
+
+### 4. 物品 ID 稳定性
+
+不得重命名已有物品 id 或 SO 资产文件名——存档按 id 引用，改名即坏档。新物品 = 新增 SO + 目录注册；旧档迁移要显式写迁移逻辑。
+
+### 5. UI 规范
+
+禁止 `GameObject.Find*`，禁止 `Resources.Load`，禁止绝对屏幕坐标（只用 anchor）。所有动画走 `IUiTween`，**除 `UiTween.cs` 外禁止直接调用 XTween**。可复用块一律做成 `261128GJ/Assets/Prefabs/UI/` 下的预制体，不得在代码里拼装。违反者 review 打回。
+
+### 6. 禁止修改 `Assets/ThirdParty/XTween`
+
+仅允许 upstream 兼容修补。重新内置（re-vendor）**必须重新应用三处本地补丁，否则 Editor 停止编译**：
+- `Editor/Editor_XTween_Previewer.cs:162` — 静态 `PreviewCount` 属性上移除非法 `[SerializeField]`。
+- `Editor/Editor_XTween_PresetsCentral.cs:2362` — Undo 标签中 obsolete 的 `GetInstanceID()` 改为 `gameObject.name`。
+- `Runtime/Utilitys/XTween_Dashboard.cs` — `LoadThemes` (`:159`)、`GetXTweenConfigData` (`:317`)、`LoadLiquidStyle` (`:304`) 对缺失的 `XTweenConfigData.json` 加空值保护。
+
+### 7. 预提交自检（4 项，缺一不可）
+
+1. asmdef `references` 仍符合第 1 节表格。
+2. Unity 编译 0 error。
+3. 目标测试通过（改到哪层跑哪层：EditMode / PlayMode）。
+4. 架构 delta 已追加到 `docs/architecture/UNARCHIVED.md`。
+
+### 8. 一次提交一件事
+
+不允许把目录移动、UI 改动和数值调整混在同一个 commit。混提一律打回拆分。
+
 ## 架构文档
 
 - 架构文档在 `docs/architecture/`，每个目录有 `INDEX.md` 路由器。

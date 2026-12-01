@@ -14,13 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
   id: coin
   definition:
-    name: "王国币"
-    glyph: "币"
-    rarity: "common"
-    type: "货币"
-    description: "王国流通的硬币，可在藏身处与商队交易。"
+    name: "\u738B\u56FD\u5E01"
+    glyph: "\u5E01"
+    rarity: common
+    type: "\u8D27\u5E01"
+    description: "\u738B\u56FD\u6D41\u901A\u7684\u786C\u5E01\uFF0C\u53EF\u5728\u85CF\u8EAB\u5904\u4E0E\u5546\u961F\u4EA4\u6613\u3002"
+    slot: 
     value: 1
     atk: 0
     def: 0
-    slot:
+    healing: 0
+    hp: 0
+    speed: 0
     starter: 0

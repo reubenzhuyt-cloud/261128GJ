@@ -14,13 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
   id: eternity
   definition:
-    name: "“永恒”"
-    glyph: "恒"
-    rarity: "legend"
-    type: "材料"
-    description: "摔碎的怀表，时针和分针定格在同一刻。用于提升生命上限。"
+    name: "\u201C\u6C38\u6052\u201D"
+    glyph: "\u6052"
+    rarity: legend
+    type: "\u6750\u6599"
+    description: "\u6454\u788E\u7684\u6000\u8868\uFF0C\u65F6\u9488\u548C\u5206\u9488\u5B9A\u683C\u5728\u540C\u4E00\u523B\u3002\u7528\u4E8E\u63D0\u5347\u751F\u547D\u4E0A\u9650\u3002"
+    slot: 
     value: 60
     atk: 0
     def: 0
-    slot:
+    healing: 0
+    hp: 0
+    speed: 0
     starter: 0

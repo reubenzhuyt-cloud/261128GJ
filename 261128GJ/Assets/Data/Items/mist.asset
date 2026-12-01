@@ -14,13 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
   id: mist
   definition:
-    name: "雾晶"
-    glyph: "雾"
-    rarity: "rare"
-    type: "材料"
-    description: "凝结自黑雾的晶体，稀有材料。"
+    name: "\u96FE\u6676"
+    glyph: "\u96FE"
+    rarity: rare
+    type: "\u6750\u6599"
+    description: "\u51DD\u7ED3\u81EA\u9ED1\u96FE\u7684\u6676\u4F53\uFF0C\u7A00\u6709\u6750\u6599\u3002"
+    slot: 
     value: 45
     atk: 0
     def: 0
-    slot:
+    healing: 0
+    hp: 0
+    speed: 0
     starter: 0

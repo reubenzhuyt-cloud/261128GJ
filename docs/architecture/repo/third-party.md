@@ -31,6 +31,11 @@
 - `XTween.Runtime` 依赖 URP 运行时与 TextMeshPro；若工程切换渲染管线或移除 TMP，XTween 会编译失败。
 - 内置源码已落到磁盘但未提交、未编译验证；本页 78,852 行等规模数据来自交接说明，未独立复核。
 - 不要修改 XTween 内部源码，否则后续重新内置会产生冲突；改动应写在 UI 适配层。
+- 已应用三处本地补丁（仅 upstream 兼容修补，re-vendor 必须重新应用，否则 Editor 停止编译）：
+  - `Editor/Editor_XTween_Previewer.cs:162` — 静态属性 `PreviewCount` 上移除非法 `[SerializeField]`（静态字段不能被序列化，Editor 编译报错）。
+  - `Editor/Editor_XTween_PresetsCentral.cs:2362` — Undo 标签中 obsolete 的 `GetInstanceID()` 改为 `gameObject.name`，避免 API 弃用告警/失效。
+  - `Runtime/Utilitys/XTween_Dashboard.cs:159` (`LoadThemes`)、`:317` (`GetXTweenConfigData`)、`:304` (`LoadLiquidStyle`) — 对缺失的 `XTweenConfigData.json` 加空值保护，避免 `null.text` / `FromJson(null)` 抛错。
+- 三处补丁的 `file:line` 已与当前磁盘源码核对；未编译验证修补是否覆盖所有调用路径。
 
 ## Links
 - Parent: INDEX.md

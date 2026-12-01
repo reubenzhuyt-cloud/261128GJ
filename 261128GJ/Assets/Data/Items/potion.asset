@@ -14,14 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
   id: potion
   definition:
-    name: "生命泉"
-    glyph: "泉"
-    rarity: "common"
-    type: "消耗"
-    description: "进入小关前自动饮用。"
+    name: "\u751F\u547D\u6CC9"
+    glyph: "\u6CC9"
+    rarity: common
+    type: "\u6D88\u8017"
+    description: "\u8FDB\u5165\u5C0F\u5173\u524D\u81EA\u52A8\u996E\u7528\u3002"
+    slot: 
     value: 10
     atk: 0
     def: 0
-    slot:
     healing: 300
+    hp: 0
+    speed: 0
     starter: 0

@@ -14,13 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
   id: deep
   definition:
-    name: "黑邃矿"
-    glyph: "邃"
-    rarity: "epic"
-    type: "材料"
-    description: "深矿脉中的致密矿石，极为稀有。"
+    name: "\u9ED1\u9083\u77FF"
+    glyph: "\u9083"
+    rarity: epic
+    type: "\u6750\u6599"
+    description: "\u6DF1\u77FF\u8109\u4E2D\u7684\u81F4\u5BC6\u77FF\u77F3\uFF0C\u6781\u4E3A\u7A00\u6709\u3002"
+    slot: 
     value: 55
     atk: 0
     def: 0
-    slot:
+    healing: 0
+    hp: 0
+    speed: 0
     starter: 0

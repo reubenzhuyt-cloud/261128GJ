@@ -14,13 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
   id: grass
   definition:
-    name: "黑棘源草"
-    glyph: "草"
-    rarity: "uncommon"
-    type: "材料"
-    description: "长着黑叶和荆刺的草药，可用于合成消耗品。"
+    name: "\u9ED1\u68D8\u6E90\u8349"
+    glyph: "\u8349"
+    rarity: uncommon
+    type: "\u6750\u6599"
+    description: "\u957F\u7740\u9ED1\u53F6\u548C\u8346\u523A\u7684\u8349\u836F\uFF0C\u53EF\u7528\u4E8E\u5408\u6210\u6D88\u8017\u54C1\u3002"
+    slot: 
     value: 18
     atk: 0
     def: 0
-    slot:
+    healing: 0
+    hp: 0
+    speed: 0
     starter: 0

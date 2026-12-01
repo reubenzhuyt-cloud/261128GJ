@@ -14,13 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
   id: g1
   definition:
-    name: "雾行头盔"
-    glyph: "盔"
-    rarity: "rare"
-    type: "装备"
-    description: "以雾晶碎片镶边的轻盔，视野清晰。"
+    name: "\u96FE\u884C\u5934\u76D4"
+    glyph: "\u76D4"
+    rarity: rare
+    type: "\u88C5\u5907"
+    description: "\u4EE5\u96FE\u6676\u788E\u7247\u9576\u8FB9\u7684\u8F7B\u76D4\uFF0C\u89C6\u91CE\u6E05\u6670\u3002"
+    slot: head
     value: 120
     atk: 2
     def: 4
-    slot: "head"
+    healing: 0
+    hp: 0
+    speed: 0
     starter: 1

@@ -14,15 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
   id: g8
   definition:
-    name: "“永恒”长剑"
-    glyph: "剑"
-    rarity: "legend"
-    type: "装备"
-    description: "传说结晶打磨的长剑，握持时耳边有低鸣。"
+    name: "\u201C\u6C38\u6052\u201D\u957F\u5251"
+    glyph: "\u5251"
+    rarity: legend
+    type: "\u88C5\u5907"
+    description: "\u4F20\u8BF4\u7ED3\u6676\u6253\u78E8\u7684\u957F\u5251\uFF0C\u63E1\u6301\u65F6\u8033\u8FB9\u6709\u4F4E\u9E23\u3002"
+    slot: weapon
     value: 560
     atk: 9
     def: 6
-    slot: "weapon"
+    healing: 0
     hp: 150
     speed: 0.1
     starter: 1

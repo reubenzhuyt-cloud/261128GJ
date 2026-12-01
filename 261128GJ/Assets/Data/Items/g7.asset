@@ -14,13 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
   id: g7
   definition:
-    name: "疾行靴"
-    glyph: "靴"
-    rarity: "rare"
-    type: "装备"
-    description: "靴底刻有轻量化纹路，便于抢攻。"
+    name: "\u75BE\u884C\u9774"
+    glyph: "\u9774"
+    rarity: rare
+    type: "\u88C5\u5907"
+    description: "\u9774\u5E95\u523B\u6709\u8F7B\u91CF\u5316\u7EB9\u8DEF\uFF0C\u4FBF\u4E8E\u62A2\u653B\u3002"
+    slot: feet
     value: 210
     atk: 4
     def: 1
-    slot: "feet"
+    healing: 0
+    hp: 0
+    speed: 0
     starter: 1

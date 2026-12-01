@@ -14,13 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
   id: mushroom
   definition:
-    name: "衰败菇"
-    glyph: "菇"
-    rarity: "common"
-    type: "材料"
-    description: "生长在黑雾边缘的菇类，可用于强化攻击。"
+    name: "\u8870\u8D25\u83C7"
+    glyph: "\u83C7"
+    rarity: common
+    type: "\u6750\u6599"
+    description: "\u751F\u957F\u5728\u9ED1\u96FE\u8FB9\u7F18\u7684\u83C7\u7C7B\uFF0C\u53EF\u7528\u4E8E\u5F3A\u5316\u653B\u51FB\u3002"
+    slot: 
     value: 12
     atk: 0
     def: 0
-    slot:
+    healing: 0
+    hp: 0
+    speed: 0
     starter: 0
