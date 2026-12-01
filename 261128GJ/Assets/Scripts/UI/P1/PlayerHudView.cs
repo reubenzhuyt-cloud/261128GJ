@@ -38,8 +38,11 @@ namespace ExpeditionAnew.UI
                 hpFill.color = Color.Lerp(HurtFill, HealthyFill, ratio);
             }
             if (hpText)
+            {
+                hpText.enabled = true;
                 hpText.text = string.Format(CultureInfo.InvariantCulture, "{0} / {1}",
                     Mathf.Max(0, cur), Mathf.Max(0, max));
+            }
         }
 
         public void Show(bool visible)

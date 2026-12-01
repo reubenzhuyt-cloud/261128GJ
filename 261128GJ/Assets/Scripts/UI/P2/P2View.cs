@@ -18,10 +18,19 @@ namespace ExpeditionAnew.UI
 
     public sealed class P2View : MonoBehaviour
     {
+        private const string EquipTitle = "装备装配";
+        private const string AttributeTitle = "个人属性";
+        private const string FacilityTitle = "藏身处建设";
+        private const string GearSummary = "远征仓库 · 仅显示装备 · 按战力排序";
+
         [SerializeField] private EquipDollView doll;
         [SerializeField] private EquipSlotView[] slots = Array.Empty<EquipSlotView>();
         [SerializeField] private StorageGridView gearGrid;
         [SerializeField] private Text gearCountLabel;
+        [SerializeField] private Text gearSummaryLabel;
+        [SerializeField] private Text equipSectionTitle;
+        [SerializeField] private Text attributeSectionTitle;
+        [SerializeField] private Text facilitySectionTitle;
         [SerializeField] private UpgradeGridView attributeGrid;
         [SerializeField] private UpgradeGridView facilityGrid;
         [SerializeField] private CanvasGroup pageGroup;
@@ -40,13 +49,27 @@ namespace ExpeditionAnew.UI
         private IUiTween Tween =>
             UiTweenAccess.Resolve(tweenProvider, this, ref tween, ref tweenResolved);
 
-        private void Awake() => Wire();
+        private void Awake()
+        {
+            Wire();
+            ApplyStaticLabels();
+        }
 
         private void OnEnable()
         {
             tweenResolved = false;
             tween = null;
             Wire();
+            ApplyStaticLabels();
+        }
+
+        private void ApplyStaticLabels()
+        {
+            if (equipSectionTitle) equipSectionTitle.text = EquipTitle;
+            if (attributeSectionTitle) attributeSectionTitle.text = AttributeTitle;
+            if (facilitySectionTitle) facilitySectionTitle.text = FacilityTitle;
+            if (gearSummaryLabel) gearSummaryLabel.text = GearSummary;
+            if (gearCountLabel && string.IsNullOrEmpty(gearCountLabel.text)) gearCountLabel.text = "0 件";
         }
 
         private void OnDestroy()
@@ -111,6 +134,7 @@ namespace ExpeditionAnew.UI
 
             if (gearGrid) gearGrid.SetItems(snapshot.gear, StorageGridMode.Ware);
             if (gearCountLabel) gearCountLabel.text = (snapshot.gear?.Count ?? 0) + " 件";
+            if (gearSummaryLabel) gearSummaryLabel.text = GearSummary;
 
             if (attributeGrid) attributeGrid.SetCards(snapshot.attributes);
             if (facilityGrid) facilityGrid.SetCards(snapshot.facilities);

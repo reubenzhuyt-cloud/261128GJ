@@ -41,13 +41,16 @@ namespace ExpeditionAnew.UI
             Arrange(wanted);
         }
 
+        /// <summary>零消耗不算「不足」：只有真正需要的资源才参与比较。</summary>
+        private static bool Lacks(int have, int need) => need > 0 && have < need;
+
         public void RefreshAffordability(int gold, int material)
         {
             for (int i = 0; i < cards.Count; i++)
             {
                 if (!cards[i] || !cards[i].gameObject.activeSelf) continue;
                 var data = cards[i].Data;
-                cards[i].SetUnaffordable(gold < data.costGold || material < data.costMaterial);
+                cards[i].SetUnaffordable(Lacks(gold, data.costGold) || Lacks(material, data.costMaterial));
             }
         }
 
@@ -57,11 +60,19 @@ namespace ExpeditionAnew.UI
             {
                 if (!cards[i] || !cards[i].gameObject.activeSelf) continue;
                 var data = cards[i].Data;
-                int have = 0;
-                if (materials != null && !string.IsNullOrEmpty(data.materialName))
-                    materials.TryGetValue(data.materialName, out have);
-                cards[i].SetUnaffordable(gold < data.costGold || have < data.costMaterial);
+                int have = Have(materials, data);
+                cards[i].SetUnaffordable(Lacks(gold, data.costGold) || Lacks(have, data.costMaterial));
             }
+        }
+
+        private static int Have(IReadOnlyDictionary<string, int> materials, UpgradeCardData data)
+        {
+            if (materials == null) return 0;
+            if (!string.IsNullOrEmpty(data.materialId) && materials.TryGetValue(data.materialId, out var byId))
+                return byId;
+            if (!string.IsNullOrEmpty(data.materialName) && materials.TryGetValue(data.materialName, out var byName))
+                return byName;
+            return 0;
         }
 
         public void PlayReject(UpgradeCardData data)

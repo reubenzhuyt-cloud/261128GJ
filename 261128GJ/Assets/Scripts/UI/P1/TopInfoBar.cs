@@ -29,11 +29,23 @@ namespace ExpeditionAnew.UI
 
         private bool runMode;
         private bool earningsVisible;
+        private int lastEarnings;
+
+        /// <summary>本次收益的前缀，与视觉稿 `本次收益 +N` 一致。</summary>
+        private const string EarningsPrefix = "本次收益 ";
 
         public void SetClock(DateTime now)
         {
-            if (clockTime) clockTime.text = now.ToString("HH:mm", CultureInfo.InvariantCulture);
-            if (clockDate) clockDate.text = $"{now.Month}月{now.Day}日 · {Weekdays[(int)now.DayOfWeek]}";
+            if (clockTime)
+            {
+                clockTime.enabled = true;
+                clockTime.text = now.ToString("HH:mm", CultureInfo.InvariantCulture);
+            }
+            if (clockDate)
+            {
+                clockDate.enabled = true;
+                clockDate.text = $"{now.Month}月{now.Day}日 · {Weekdays[(int)now.DayOfWeek]}";
+            }
         }
 
         public void SetResources(int gold, int crystal)
@@ -54,8 +66,9 @@ namespace ExpeditionAnew.UI
 
         public void SetEarnings(int value, bool visible)
         {
+            lastEarnings = Mathf.Max(0, value);
             earningsVisible = visible;
-            if (earningsText) earningsText.text = "+" + ResourcePillView.Number(Mathf.Max(0, value));
+            WriteEarnings();
             ApplyEarnings();
         }
 
@@ -63,9 +76,20 @@ namespace ExpeditionAnew.UI
         public void SetRunMode(bool running)
         {
             runMode = running;
+            // 药丸是「隐藏」而不是「变暗」：直接关掉节点，避免残留空心胶囊。
             if (goldPill) goldPill.gameObject.SetActive(!running);
             if (crystalPill) crystalPill.gameObject.SetActive(!running);
+            // 即使调用方在 SetRunMode 之前没写 SetEarnings，也要落到「本次收益 +0」而不是空白。
+            WriteEarnings();
             ApplyEarnings();
+        }
+
+        /// <summary>无条件写入收益文案并启用 Text，保证数值为 0 时也渲染。</summary>
+        private void WriteEarnings()
+        {
+            if (!earningsText) return;
+            earningsText.enabled = true;
+            earningsText.text = EarningsPrefix + "+" + ResourcePillView.Number(lastEarnings);
         }
 
         private void ApplyEarnings()

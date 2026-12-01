@@ -18,7 +18,10 @@ namespace ExpeditionAnew.UI
 
         public void SetLabel(string text)
         {
-            if (label) label.text = text ?? string.Empty;
+            if (!label) return;
+            // 标签必须可渲染：预制体里若存了 disabled 的 Text，会重现有色药丸却无字的空洞态。
+            label.enabled = true;
+            label.text = text ?? string.Empty;
         }
 
         public void SetState(bool done, bool current)

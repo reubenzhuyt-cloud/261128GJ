@@ -12,6 +12,7 @@ namespace ExpeditionAnew.UI
         [SerializeField] private Text saveStatusText;
         [SerializeField] private Button clearSaveButton;
         [SerializeField] private Text versionText;
+        [SerializeField] private Text headerVersionText;
         [SerializeField] private CanvasGroup pageGroup;
         [SerializeField] private MonoBehaviour tweenProvider;
 
@@ -93,6 +94,7 @@ namespace ExpeditionAnew.UI
             if (vibrationToggle) vibrationToggle.SetIsOnWithoutNotify(vibration);
             if (saveStatusText) saveStatusText.text = saveStatus ?? string.Empty;
             if (versionText) versionText.text = version ?? string.Empty;
+            if (headerVersionText) headerVersionText.text = version ?? string.Empty;
             ApplyClearSaveState();
         }
 

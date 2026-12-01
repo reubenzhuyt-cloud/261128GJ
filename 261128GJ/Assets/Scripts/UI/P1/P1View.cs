@@ -61,6 +61,8 @@ namespace ExpeditionAnew.UI
         [SerializeField] private Button warehouseTabButton;
         [SerializeField] private Text bagTabLabel;
         [SerializeField] private Text warehouseTabLabel;
+        [SerializeField] private Text bagTabActiveLabel;
+        [SerializeField] private Text warehouseTabActiveLabel;
         [SerializeField] private GameObject bagTabActiveSkin;
         [SerializeField] private GameObject warehouseTabActiveSkin;
         [SerializeField] private Text lootSummary;
@@ -83,10 +85,16 @@ namespace ExpeditionAnew.UI
             SetTabs(activeTab);
         }
 
+        /// <summary>
+        /// 每个页签有两种外观：常态 Label 与激活态 ActiveLabel（激活皮肤下的那份）。
+        /// 四份文案必须同时写入，否则未激活的那份会留着预制体里的短文案。
+        /// </summary>
         private void ApplyTabLabels()
         {
-            if (bagTabLabel) bagTabLabel.text = BagTabText;
-            if (warehouseTabLabel) warehouseTabLabel.text = WarehouseTabText;
+            if (bagTabLabel) { bagTabLabel.enabled = true; bagTabLabel.text = BagTabText; }
+            if (bagTabActiveLabel) { bagTabActiveLabel.enabled = true; bagTabActiveLabel.text = BagTabText; }
+            if (warehouseTabLabel) { warehouseTabLabel.enabled = true; warehouseTabLabel.text = WarehouseTabText; }
+            if (warehouseTabActiveLabel) { warehouseTabActiveLabel.enabled = true; warehouseTabActiveLabel.text = WarehouseTabText; }
         }
 
         public void SetVisible(bool show)
@@ -139,7 +147,7 @@ namespace ExpeditionAnew.UI
 
             if (stageBar)
             {
-                stageBar.SetStage(snapshot.Chapter, snapshot.Floor, snapshot.Room, snapshot.Rooms);
+                stageBar.SetStage(snapshot.Chapter, snapshot.Floor, snapshot.Room + 1, snapshot.Rooms);
                 stageBar.SetStatus(snapshot.Status);
                 stageBar.SetDecision(snapshot.DecisionReason, snapshot.ShowNextFloor, snapshot.ShowExtract);
             }
@@ -148,14 +156,20 @@ namespace ExpeditionAnew.UI
             {
                 battle.SetFloorTheme(snapshot.Chapter, snapshot.Floor);
                 battle.ShowMobs(snapshot.Mobs, snapshot.TargetMob);
-                battle.BuildRooms(snapshot.Rooms, Mathf.Max(0, snapshot.Room), Mathf.Max(0, snapshot.Room - 1));
+                // 房号统一转成 1 基：快照的 Room 是 0 基索引，文字与 chip 都用 1 基房号。
+                int roomNumber = snapshot.Room + 1;
+                battle.BuildRooms(snapshot.Rooms, roomNumber, roomNumber - 1);
                 battle.SetHeroHp(snapshot.HeroHp, snapshot.HeroMaxHp);
                 battle.ShowPlayerHud(snapshot.Running, snapshot.HeroHp, snapshot.HeroMaxHp);
             }
 
             if (bagGrid) bagGrid.SetItems(snapshot.BagItems ?? EmptyItems, StorageGridMode.Bag);
             if (warehouseGrid) warehouseGrid.SetItems(snapshot.WarehouseItems ?? EmptyItems, StorageGridMode.Ware);
-            if (lootSummary) lootSummary.text = Summary(snapshot);
+            if (lootSummary)
+            {
+                lootSummary.enabled = true;
+                lootSummary.text = Summary(snapshot);
+            }
 
             SetTabs(activeTab);
         }

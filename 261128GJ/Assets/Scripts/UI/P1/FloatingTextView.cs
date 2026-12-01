@@ -32,6 +32,7 @@ namespace ExpeditionAnew.UI
 
             if (view.text)
             {
+                view.text.enabled = true;
                 view.text.text = content ?? string.Empty;
                 view.text.color = color;
             }
