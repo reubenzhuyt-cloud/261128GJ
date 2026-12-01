@@ -14,10 +14,12 @@ namespace ExpeditionAnew.UI
 
     public sealed class SettingRowView : MonoBehaviour
     {
-        private static readonly Color TrackOn = new(.64f, .51f, .25f, .55f);
-        private static readonly Color TrackOff = new(.31f, .25f, .14f, .18f);
-        private static readonly Color KnobOn = new(.48f, .37f, .14f, 1f);
-        private static readonly Color KnobOff = new(1f, .99f, .97f, 1f);
+        // ON: 金色轨道 #a3833f + 近白滑块 #fffdf8，滑块靠右。
+        // OFF: 灰色轨道 #bdb4a4 + 米色滑块 #efe7d6，滑块靠左。
+        private static readonly Color TrackOn = new Color32(0xa3, 0x83, 0x3f, 0xff);
+        private static readonly Color TrackOff = new Color32(0xbd, 0xb4, 0xa4, 0xff);
+        private static readonly Color KnobOn = new Color32(0xff, 0xfd, 0xf8, 0xff);
+        private static readonly Color KnobOff = new Color32(0xef, 0xe7, 0xd6, 0xff);
 
         [SerializeField] private Text label;
         [SerializeField] private Text subLabel;
@@ -156,19 +158,26 @@ namespace ExpeditionAnew.UI
         {
             if (switchTrack) switchTrack.color = on ? TrackOn : TrackOff;
             if (switchKnobImage) switchKnobImage.color = on ? KnobOn : KnobOff;
-            if (!switchKnob) return;
 
-            var parent = switchKnob.parent as RectTransform;
-            if (!parent) return;
+            // 轨道宽度可能在运行时变化（不同行宽 / 布局重排），每次都重新测量，
+            // 不用任何硬编码像素值。
+            var track = switchKnob && switchKnob.parent
+                ? switchKnob.parent as RectTransform
+                : switchTrack ? switchTrack.rectTransform : null;
+            if (!switchKnob || !track) return;
 
-            float knobSize = switchKnob.rect.width;
-            bool horizontal = parent.rect.width >= parent.rect.height;
-            float travel = horizontal ? parent.rect.width - knobSize : parent.rect.height - knobSize;
-            if (travel <= 0f) return;
+            float trackExtent = track.rect.width;
+            float knobExtent = switchKnob.rect.width;
+            float travel = trackExtent - knobExtent;
+            if (travel <= 0f || trackExtent <= 0f) return;
+
+            // 锚点统一到左侧中点：位移只在 [0, travel] 之间移动，ON 贴右、OFF 贴左。
+            switchKnob.anchorMin = new Vector2(0f, .5f);
+            switchKnob.anchorMax = new Vector2(0f, .5f);
+            switchKnob.pivot = new Vector2(0f, .5f);
 
             var pos = switchKnob.anchoredPosition;
-            if (horizontal) pos.x = on ? travel : 0f;
-            else pos.y = on ? -travel : 0f;
+            pos.x = on ? travel : 0f;
             switchKnob.anchoredPosition = pos;
         }
 
@@ -181,13 +190,27 @@ namespace ExpeditionAnew.UI
         public void SetButtonInteractable(bool interactable)
         {
             if (button) button.interactable = interactable;
+            // 禁用时用半透明压暗，而不是把标签藏起来——预览里曾出现「有色按钮但一个字的没有」。
+            var group = button ? button.GetComponent<CanvasGroup>() : null;
+            if (!group && interactable) return;
+            if (!group && button) group = button.gameObject.AddComponent<CanvasGroup>();
+            if (!group) return;
+            group.alpha = interactable ? 1f : DisabledAlpha;
+            // alpha 已负责视觉禁用，交互关闭交给 Button.interactable，两者不冲突。
+            group.blocksRaycasts = false;
         }
+
+        /// <summary>禁用态透明度，0.45 已足够看出「不可按」但仍能读清文字。</summary>
+        private const float DisabledAlpha = .45f;
 
         public void SetButtonLabel(string value)
         {
             if (!button) return;
             var text = button.GetComponentInChildren<Text>(true);
-            if (text) text.text = value ?? string.Empty;
+            if (!text) return;
+            // 无论按钮是否可交互，标签都必须可渲染且有字。
+            text.enabled = true;
+            text.text = value ?? string.Empty;
         }
     }
 }

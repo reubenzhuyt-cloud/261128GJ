@@ -11,6 +11,7 @@ namespace ExpeditionAnew.UI
         [SerializeField] private Toggle vibrationToggle;
         [SerializeField] private Text saveStatusText;
         [SerializeField] private Button clearSaveButton;
+        [SerializeField] private Text clearSaveLabel;
         [SerializeField] private Text versionText;
         [SerializeField] private Text headerVersionText;
         [SerializeField] private CanvasGroup pageGroup;
@@ -66,10 +67,32 @@ namespace ExpeditionAnew.UI
         private void OnVibration(bool value) => VibrationChanged?.Invoke(value);
         private void OnClearSave() => ClearSaveClicked?.Invoke();
 
+        /// <summary>清档按钮文案：与视觉稿一致，且不受可交互状态影响。</summary>
+        private const string ClearSaveText = "清除存档";
+
         private void ApplyClearSaveState()
         {
             if (clearSaveButton) clearSaveButton.interactable = devBuild;
+
+            // 文案与可交互状态解耦：按钮不可用时靠 CanvasGroup 压暗，文字照常显示。
+            var label = clearSaveLabel
+                ? clearSaveLabel
+                : clearSaveButton ? clearSaveButton.GetComponentInChildren<Text>(true) : null;
+            if (label)
+            {
+                label.enabled = true;
+                label.text = ClearSaveText;
+            }
+
+            if (!clearSaveButton) return;
+            var group = clearSaveButton.GetComponent<CanvasGroup>();
+            if (!group) group = clearSaveButton.gameObject.AddComponent<CanvasGroup>();
+            group.alpha = devBuild ? 1f : DisabledAlpha;
+            group.blocksRaycasts = false;
         }
+
+        /// <summary>禁用态透明度：0.45 仍能读清「清除存档」四个字。</summary>
+        private const float DisabledAlpha = .45f;
 
         public void SetVisible(bool visible)
         {
@@ -90,12 +113,30 @@ namespace ExpeditionAnew.UI
         {
             devBuild = dev;
             if (musicSlider) musicSlider.SetValueWithoutNotify(Mathf.Clamp01(musicVolume));
+            // SetIsOnWithoutNotify 不会触发 onValueChanged，开关的轨道/滑块必须显式刷新一次，
+            // 否则首次绑定会沿用预制体默认外观（两个开关都显示「开」）。
             if (sfxToggle) sfxToggle.SetIsOnWithoutNotify(soundEffects);
             if (vibrationToggle) vibrationToggle.SetIsOnWithoutNotify(vibration);
+            ApplySwitchVisuals(soundEffects, vibration);
             if (saveStatusText) saveStatusText.text = saveStatus ?? string.Empty;
             if (versionText) versionText.text = version ?? string.Empty;
             if (headerVersionText) headerVersionText.text = version ?? string.Empty;
             ApplyClearSaveState();
+        }
+
+        /// <summary>把存档里的开关值同步到两行的外观（轨道色 + 滑块位移）。</summary>
+        private void ApplySwitchVisuals(bool soundEffects, bool vibration)
+        {
+            if (sfxToggle && sfxToggle.transform is RectTransform sfxRect)
+            {
+                var row = sfxRect.GetComponentInParent<SettingRowView>(true);
+                if (row) row.SetSwitch(soundEffects);
+            }
+            if (vibrationToggle && vibrationToggle.transform is RectTransform vibRect)
+            {
+                var row = vibRect.GetComponentInParent<SettingRowView>(true);
+                if (row) row.SetSwitch(vibration);
+            }
         }
 
         public void SetSaveStatus(string status)

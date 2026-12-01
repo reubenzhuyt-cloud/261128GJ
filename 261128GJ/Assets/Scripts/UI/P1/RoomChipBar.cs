@@ -21,10 +21,11 @@ namespace ExpeditionAnew.UI
             if (!prefab || !container) return;
 
             roomCount = Mathf.Max(0, roomCount);
+            Harvest();
             EnsureCount(roomCount);
 
-            // 索引约定：chip[i] 显示第 i+1 房间（1 基），因此「点亮哪枚」直接用 1 基房号比较，
-            // 与 StatusText 里的「房间 r/R」数字严格一致。
+            // 索引约定：只有一套——`current` 是 1 基房号，chip[i] 显示第 i+1 房间。
+            // 这里不加任何偏移，直接用序号比较，保证高亮的那枚与「房间 r/R」的 r 相同。
             for (int i = 0; i < chips.Count; i++)
             {
                 var chip = chips[i];
@@ -33,11 +34,25 @@ namespace ExpeditionAnew.UI
                 chip.gameObject.SetActive(visible);
                 if (!visible) continue;
 
-                int number = i + 1;
-                bool done = number < current;
-                bool now = number == current;
-                chip.SetLabel(number.ToString(CultureInfo.InvariantCulture));
+                int roomNumber = i + 1;
+                bool done = roomNumber < current;
+                bool now = roomNumber == current;
+                chip.SetLabel(roomNumber.ToString(CultureInfo.InvariantCulture));
                 chip.SetState(done, now);
+            }
+        }
+
+        /// <summary>
+        /// 场景里预摆的 chip 必须收进列表，否则 chips[i] 与视觉顺序错位，
+        /// 高亮就会落到相邻的那一枚上（表现为差一）。
+        /// </summary>
+        private void Harvest()
+        {
+            if (chips.Count > 0 || !container) return;
+            for (int i = 0; i < container.childCount; i++)
+            {
+                var existing = container.GetChild(i).GetComponent<RoomChipView>();
+                if (existing) chips.Add(existing);
             }
         }
 

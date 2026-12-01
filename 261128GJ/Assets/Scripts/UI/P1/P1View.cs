@@ -145,9 +145,14 @@ namespace ExpeditionAnew.UI
                 header.SetEarnings(snapshot.Earnings, snapshot.Running);
             }
 
+            // 唯一的房号换算点：P1Snapshot.Room 来自 SnapshotMapper 的 `run.room`，是 0 基索引；
+            // 全页只有这一处 +1，之后所有消费方都用 1 基房号，避免任何地方二次自增。
+            int roomNumber = snapshot.Room + 1;
+            int roomCount = Mathf.Max(1, snapshot.Rooms);
+
             if (stageBar)
             {
-                stageBar.SetStage(snapshot.Chapter, snapshot.Floor, snapshot.Room + 1, snapshot.Rooms);
+                stageBar.SetStage(snapshot.Chapter, snapshot.Floor, roomNumber, roomCount);
                 stageBar.SetStatus(snapshot.Status);
                 stageBar.SetDecision(snapshot.DecisionReason, snapshot.ShowNextFloor, snapshot.ShowExtract);
             }
@@ -156,9 +161,8 @@ namespace ExpeditionAnew.UI
             {
                 battle.SetFloorTheme(snapshot.Chapter, snapshot.Floor);
                 battle.ShowMobs(snapshot.Mobs, snapshot.TargetMob);
-                // 房号统一转成 1 基：快照的 Room 是 0 基索引，文字与 chip 都用 1 基房号。
-                int roomNumber = snapshot.Room + 1;
-                battle.BuildRooms(snapshot.Rooms, roomNumber, roomNumber - 1);
+                // 与 SetStatus 用同一个 roomNumber，文字与 chip 不可能再分歧。
+                battle.BuildRooms(roomCount, roomNumber, roomNumber - 1);
                 battle.SetHeroHp(snapshot.HeroHp, snapshot.HeroMaxHp);
                 battle.ShowPlayerHud(snapshot.Running, snapshot.HeroHp, snapshot.HeroMaxHp);
             }
