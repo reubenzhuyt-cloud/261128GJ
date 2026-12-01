@@ -14,6 +14,8 @@ namespace ExpeditionAnew.UI
         public const int TabBag = 0;
         public const int TabWarehouse = 1;
 
+        private static readonly List<ItemEntry> EmptyItems = new();
+
         /// <summary>P1 的单帧展示快照。所有字段都由调用方从 Gameplay 读出后填入。</summary>
         [Serializable]
         public struct P1Snapshot
@@ -31,11 +33,13 @@ namespace ExpeditionAnew.UI
             public int HeroHp;
             public int HeroMaxHp;
 
-            public IReadOnlyList<MobSpec> Mobs;
+            /// <summary>运行期传入的敌人编队；不参与 Unity 序列化。</summary>
+            [NonSerialized] public List<MobSpec> Mobs;
             public int TargetMob;
 
-            public IReadOnlyList<ItemEntry> BagItems;
-            public IReadOnlyList<ItemEntry> WarehouseItems;
+            /// <summary>运行期传入的背包/仓库条目；不参与 Unity 序列化。</summary>
+            [NonSerialized] public List<ItemEntry> BagItems;
+            [NonSerialized] public List<ItemEntry> WarehouseItems;
 
             public string Status;
             public string DecisionReason;
@@ -131,8 +135,8 @@ namespace ExpeditionAnew.UI
                 battle.ShowPlayerHud(snapshot.Running, snapshot.HeroHp, snapshot.HeroMaxHp);
             }
 
-            if (bagGrid) bagGrid.SetItems(snapshot.BagItems ?? Array.Empty<ItemEntry>(), StorageGridMode.Bag);
-            if (warehouseGrid) warehouseGrid.SetItems(snapshot.WarehouseItems ?? Array.Empty<ItemEntry>(), StorageGridMode.Ware);
+            if (bagGrid) bagGrid.SetItems(snapshot.BagItems ?? EmptyItems, StorageGridMode.Bag);
+            if (warehouseGrid) warehouseGrid.SetItems(snapshot.WarehouseItems ?? EmptyItems, StorageGridMode.Ware);
             if (lootSummary) lootSummary.text = Summary(snapshot);
 
             SetTabs(activeTab);

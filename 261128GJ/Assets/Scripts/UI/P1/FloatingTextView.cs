@@ -5,7 +5,7 @@ namespace ExpeditionAnew.UI
 {
     /// <summary>
     /// 战斗飘字（伤害 / 掉落）。由调用方指定预制体与锚点，播完自动销毁。
-    /// 动画全部走 IUiTween，本类不直接调用 XTween。
+    /// 动画一律通过 IUiTween 实例完成，本类不直接接触底层补间实现。
     /// </summary>
     public sealed class FloatingTextView : MonoBehaviour
     {
