@@ -362,9 +362,6 @@ namespace ExpeditionAnew.Gameplay
             return Math.Max(0.01, total);
         }
 
-        internal static int ScaledHealth(ExpeditionRules rules, int depth, int room) =>
-            ExpeditionMath.ScaledHealth(rules, depth, room);
-
         private int ExpectedDrop(string id, int hundredths)
         {
             int total = Day.dropRemainder.GetValueOrDefault(id) + hundredths;

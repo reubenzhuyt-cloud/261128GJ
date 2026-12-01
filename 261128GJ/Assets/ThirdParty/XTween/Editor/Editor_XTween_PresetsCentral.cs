@@ -2359,7 +2359,7 @@ namespace SevenStrikeModules.XTween.Editor
                 XTween_Utilitys.DebugInfo("XTween预设管理器消息", $"已应用预设 '{preset.Name}' 到动画控制器！", XTweenGUIMsgState.确认);
                 XTween_Controller con = objs[i].GetComponent<XTween_Controller>();
 
-                Undo.RecordObject(con, $"Apply preset for {con.gameObject.GetInstanceID()}");
+                Undo.RecordObject(con, $"Apply preset for {con.gameObject.name}");
                 con.preset_Apply_To_Controller(preset);
             }
         }

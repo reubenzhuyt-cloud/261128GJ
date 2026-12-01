@@ -1,1 +1,5 @@
-{"name":"Expedition.Core","rootNamespace":"ExpeditionAnew","references":[]}
+{
+    "name": "Expedition.Core",
+    "rootNamespace": "ExpeditionAnew.Core",
+    "references": []
+}

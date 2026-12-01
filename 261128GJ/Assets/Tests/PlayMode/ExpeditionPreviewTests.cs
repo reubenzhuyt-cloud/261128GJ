@@ -1,8 +1,6 @@
 #if UNITY_EDITOR
 using System.Collections;
 using System.IO;
-using ExpeditionAnew.Core;
-using ExpeditionAnew.Data;
 using ExpeditionAnew.Gameplay;
 using ExpeditionAnew.UI;
 using NUnit.Framework;
@@ -15,7 +13,7 @@ using UnityEngine.UI;
 
 public sealed class ExpeditionPreviewTests
 {
-    private const string ScenePath = "Assets/Game/Scenes/ExpeditionPreview.unity";
+    private const string ScenePath = "Assets/Scenes/ExpeditionPreview.unity";
     private bool loadedForTest;
     private string saveDirectory;
     private ExpeditionSession session;

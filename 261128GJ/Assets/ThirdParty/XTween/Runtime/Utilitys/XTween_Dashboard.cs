@@ -159,9 +159,11 @@ namespace SevenStrikeModules.XTween
         public static void LoadThemes()
         {
             //获取配置文件
-            string json = AssetDatabase.LoadAssetAtPath<TextAsset>(Get_path_XTween_Config_Path() + $"XTweenConfigData.json").text;
+            var asset = AssetDatabase.LoadAssetAtPath<TextAsset>(Get_path_XTween_Config_Path() + $"XTweenConfigData.json");
+            if (asset == null) return;
+            string json = asset.text;
             ConfigData = JsonUtility.FromJson<TweenConfigData>(json);
-
+            if (ConfigData == null) return;
             Theme_Primary = XTween_Utilitys.ConvertHexStringToColor(ConfigData.Theme_Primary);
             Theme_Group = XTween_Utilitys.ConvertHexStringToColor(ConfigData.Theme_Group);
             Theme_SeperateLine = XTween_Utilitys.ConvertHexStringToColor(ConfigData.Theme_SeperateLine);
@@ -301,10 +303,11 @@ namespace SevenStrikeModules.XTween
         [DidReloadScripts]
         public static void LoadLiquidStyle()
         {
-            GetXTweenConfigData();
+            var data = GetXTweenConfigData();
+            if (data == null) return;
 
-            LiquidColor_Playing = XTween_Utilitys.ConvertHexStringToColor(ConfigData.LiquidColor_Playing);
-            LiquidColor_Idle = XTween_Utilitys.ConvertHexStringToColor(ConfigData.LiquidColor_Idle);
+            LiquidColor_Playing = XTween_Utilitys.ConvertHexStringToColor(data.LiquidColor_Playing);
+            LiquidColor_Idle = XTween_Utilitys.ConvertHexStringToColor(data.LiquidColor_Idle);
         }
 
 #endif
@@ -316,7 +319,9 @@ namespace SevenStrikeModules.XTween
             string json = null;
 #if UNITY_EDITOR
             //获取配置文件
-            json = AssetDatabase.LoadAssetAtPath<TextAsset>(Get_path_XTween_Config_Path() + $"XTweenConfigData.json").text;
+            var asset = AssetDatabase.LoadAssetAtPath<TextAsset>(Get_path_XTween_Config_Path() + $"XTweenConfigData.json");
+            if (asset == null) return null;
+            json = asset.text;
 #else
             json = Resources.Load<TextAsset>($"Config/XTweenConfigData").text;            
 #endif

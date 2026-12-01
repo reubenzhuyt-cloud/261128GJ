@@ -4,7 +4,6 @@ using System.IO;
 using ExpeditionAnew.Core;
 using ExpeditionAnew.Data;
 using ExpeditionAnew.Gameplay;
-using ExpeditionAnew.UI;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -19,8 +18,8 @@ public class ExpeditionFlowTests
     [SetUp] public void Setup()
     {
         directory = Path.Combine(Path.GetTempPath(), "ExpeditionTest-" + Guid.NewGuid().ToString("N"));
-        rules = AssetDatabase.LoadAssetAtPath<ExpeditionItemCatalog>("Assets/Game/Data/ExpeditionItemCatalog.asset")
-            .LoadRules(AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Game/Data/ExpeditionRules.json"));
+        rules = AssetDatabase.LoadAssetAtPath<ExpeditionItemCatalog>("Assets/Data/Items/ExpeditionItemCatalog.asset")
+            .LoadRules(AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Data/Rules/ExpeditionRules.json"));
         store = new ProfileStore(directory, rules);
         game = new ExpeditionGame(store.Load(), rules);
     }
@@ -172,7 +171,7 @@ public class ExpeditionFlowTests
 
     [Test] public void InvalidRoomConfigurationHasReadableError()
     {
-        string json = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Game/Data/ExpeditionRules.json").text;
+        string json = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Data/Rules/ExpeditionRules.json").text;
         Assert.Throws<InvalidDataException>(() => ExpeditionRules.Parse(json.Replace("\"count\": 2", "\"count\": 0"), rules.catalog));
     }
 

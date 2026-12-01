@@ -1,6 +1,3 @@
-using ExpeditionAnew.Core;
-using ExpeditionAnew.Data;
-using ExpeditionAnew.Gameplay;
 using ExpeditionAnew.UI;
 using NUnit.Framework;
 using UnityEngine;
