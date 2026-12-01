@@ -1,0 +1,151 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ExpeditionAnew.UI
+{
+    /// <summary>
+    /// P1 页面根：把页头、关卡状态行、战斗场景与背包/仓库网格组合起来。
+    /// 纯表现层——只读快照，不计算规则、不写存档、不发网络请求。
+    /// </summary>
+    public sealed class P1View : MonoBehaviour
+    {
+        public const int TabBag = 0;
+        public const int TabWarehouse = 1;
+
+        /// <summary>P1 的单帧展示快照。所有字段都由调用方从 Gameplay 读出后填入。</summary>
+        [Serializable]
+        public struct P1Snapshot
+        {
+            public DateTime Clock;
+            public int Gold;
+            public int Crystal;
+            public int Earnings;
+
+            public int Chapter;
+            public int Floor;
+            public int Room;
+            public int Rooms;
+
+            public int HeroHp;
+            public int HeroMaxHp;
+
+            public IReadOnlyList<MobSpec> Mobs;
+            public int TargetMob;
+
+            public IReadOnlyList<ItemEntry> BagItems;
+            public IReadOnlyList<ItemEntry> WarehouseItems;
+
+            public string Status;
+            public string DecisionReason;
+            public bool ShowNextFloor;
+            public bool ShowExtract;
+            public bool Running;
+        }
+
+        [SerializeField] private TopInfoBar header;
+        [SerializeField] private StageStatusBar stageBar;
+        [SerializeField] private BattleSceneView battle;
+        [SerializeField] private StorageGridView bagGrid;
+        [SerializeField] private StorageGridView warehouseGrid;
+        [SerializeField] private Button bagTabButton;
+        [SerializeField] private Button warehouseTabButton;
+        [SerializeField] private GameObject bagTabActiveSkin;
+        [SerializeField] private GameObject warehouseTabActiveSkin;
+        [SerializeField] private Text lootSummary;
+        [SerializeField] private RectTransform inventoryPanel;
+        [SerializeField] private CanvasGroup pageGroup;
+        [SerializeField] private MonoBehaviour tweenProvider;
+
+        private IUiTween tween;
+        private bool tweenResolved;
+        private int activeTab = TabBag;
+        private bool visible = true;
+
+        private IUiTween Tween =>
+            P1Tween.Resolve(tweenProvider, this, nameof(P1View), ref tween, ref tweenResolved);
+
+        private void OnEnable()
+        {
+            if (pageGroup) pageGroup.alpha = visible ? 1f : 0f;
+            SetTabs(activeTab);
+        }
+
+        public void SetVisible(bool show)
+        {
+            visible = show;
+            if (pageGroup)
+            {
+                pageGroup.blocksRaycasts = show;
+                pageGroup.interactable = show;
+                if (show) Tween?.FadeIn(pageGroup, .2f);
+                else Tween?.FadeOut(pageGroup, .16f);
+            }
+            else if (gameObject.activeSelf != show)
+            {
+                gameObject.SetActive(show);
+            }
+        }
+
+        public void SetRunning(bool running)
+        {
+            if (header) header.SetRunMode(running);
+            if (battle) battle.Show(running);
+        }
+
+        public void SetTabs(int tab)
+        {
+            activeTab = tab == TabWarehouse ? TabWarehouse : TabBag;
+            bool bag = activeTab == TabBag;
+
+            if (bagTabActiveSkin) bagTabActiveSkin.SetActive(bag);
+            if (warehouseTabActiveSkin) warehouseTabActiveSkin.SetActive(!bag);
+
+            if (bagGrid) bagGrid.gameObject.SetActive(bag);
+            if (warehouseGrid) warehouseGrid.gameObject.SetActive(!bag);
+        }
+
+        public void RefreshFromState(P1Snapshot snapshot)
+        {
+            if (header)
+            {
+                header.SetClock(snapshot.Clock);
+                header.SetResources(snapshot.Gold, snapshot.Crystal);
+                header.SetEarnings(snapshot.Earnings, snapshot.Running);
+            }
+
+            if (stageBar)
+            {
+                stageBar.SetStage(snapshot.Chapter, snapshot.Floor, snapshot.Room, snapshot.Rooms);
+                stageBar.SetStatus(snapshot.Status);
+                stageBar.SetDecision(snapshot.DecisionReason, snapshot.ShowNextFloor, snapshot.ShowExtract);
+            }
+
+            if (battle)
+            {
+                battle.SetFloorTheme(snapshot.Chapter, snapshot.Floor);
+                battle.ShowMobs(snapshot.Mobs, snapshot.TargetMob);
+                battle.BuildRooms(snapshot.Rooms, Mathf.Max(0, snapshot.Room), Mathf.Max(0, snapshot.Room - 1));
+                battle.SetHeroHp(snapshot.HeroHp, snapshot.HeroMaxHp);
+                battle.ShowPlayerHud(snapshot.Running, snapshot.HeroHp, snapshot.HeroMaxHp);
+            }
+
+            if (bagGrid) bagGrid.SetItems(snapshot.BagItems ?? Array.Empty<ItemEntry>(), StorageGridMode.Bag);
+            if (warehouseGrid) warehouseGrid.SetItems(snapshot.WarehouseItems ?? Array.Empty<ItemEntry>(), StorageGridMode.Ware);
+            if (lootSummary) lootSummary.text = Summary(snapshot);
+
+            SetTabs(activeTab);
+        }
+
+        private string Summary(P1Snapshot snapshot)
+        {
+            var list = activeTab == TabBag ? snapshot.BagItems : snapshot.WarehouseItems;
+            int kinds = list?.Count ?? 0;
+            int total = 0;
+            if (list != null)
+                for (int i = 0; i < list.Count; i++) total += list[i].Quantity;
+            return total > kinds && kinds > 0 ? $"{kinds} 类 · {total} 件" : $"{kinds} 件";
+        }
+    }
+}

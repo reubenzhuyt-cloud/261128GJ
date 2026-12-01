@@ -15,8 +15,12 @@ namespace ExpeditionAnew.UI
         [SerializeField] private GameObject earningsCapsule;
         [SerializeField] private Text earningsText;
 
-        private static readonly Color GoldDot = new(.64f, .51f, .25f);
-        private static readonly Color CrystalDot = new(.56f, .50f, .84f);
+        [Header("Resource labels (set on the prefab, never in code)")]
+        [SerializeField] private string goldLabel;
+        [SerializeField] private string crystalLabel;
+        [SerializeField] private Color goldDot = Color.white;
+        [SerializeField] private Color crystalDot = Color.white;
+
         private static readonly string[] Weekdays = { "周日", "周一", "周二", "周三", "周四", "周五", "周六" };
 
         private bool runMode;
@@ -25,20 +29,19 @@ namespace ExpeditionAnew.UI
         public void SetClock(DateTime now)
         {
             if (clockTime) clockTime.text = now.ToString("HH:mm", CultureInfo.InvariantCulture);
-            if (clockDate)
-                clockDate.text = $"{now.Month}月{now.Day}日 · {Weekdays[(int)now.DayOfWeek]}";
+            if (clockDate) clockDate.text = $"{now.Month}月{now.Day}日 · {Weekdays[(int)now.DayOfWeek]}";
         }
 
         public void SetResources(int gold, int crystal)
         {
-            if (goldPill) goldPill.Bind("王国币", gold, GoldDot);
-            if (crystalPill) crystalPill.Bind("黑晶矿", crystal, CrystalDot);
+            if (goldPill) goldPill.Bind(goldLabel, gold, goldDot);
+            if (crystalPill) crystalPill.Bind(crystalLabel, crystal, crystalDot);
         }
 
         public void SetEarnings(int value, bool visible)
         {
             earningsVisible = visible;
-            if (earningsText) earningsText.text = value > 0 ? "+" + ResourcePillView.Number(value) : "+0";
+            if (earningsText) earningsText.text = "+" + ResourcePillView.Number(Mathf.Max(0, value));
             ApplyEarnings();
         }
 

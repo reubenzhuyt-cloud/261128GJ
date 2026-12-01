@@ -1,0 +1,122 @@
+using System;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ExpeditionAnew.UI
+{
+    /// <summary>
+    /// 仓库单格。尺寸由预制体上的 AspectRatioFitter 保证为正方形，代码不改 size。
+    /// 版式取自 docs/ui/expedition-anew-ui-mockup.html 的 .cell / .val / .cnt。
+    /// </summary>
+    public sealed class StorageCellView : MonoBehaviour
+    {
+        [SerializeField] private Image background;
+        [SerializeField] private Image icon;
+        [SerializeField] private Text valueText;
+        [SerializeField] private Text countText;
+        [SerializeField] private GameObject emptyState;
+        [SerializeField] private Button button;
+        [SerializeField] private Text iconText;
+
+        private int index = -1;
+        private ItemEntry entry;
+
+        public event Action<int> Clicked;
+
+        public int Index => index;
+        public ItemEntry Entry => entry;
+
+        private void Awake()
+        {
+            if (!button) button = GetComponent<Button>();
+            if (button) button.onClick.AddListener(RaiseClicked);
+        }
+
+        private void OnDestroy()
+        {
+            if (button) button.onClick.RemoveListener(RaiseClicked);
+        }
+
+        private void RaiseClicked() => Clicked?.Invoke(index);
+
+        public void Bind(ItemEntry item, int cellIndex)
+        {
+            entry = item;
+            index = cellIndex;
+
+            bool valid = item.IsValid;
+            if (background)
+                background.color = valid ? UiTheme.RarityTile(item.Rarity) : UiTheme.EmptyCell;
+
+            if (emptyState) emptyState.SetActive(!valid);
+
+            if (icon)
+            {
+                icon.enabled = valid;
+                if (valid) icon.color = UiTheme.RarityBadge(item.Rarity);
+            }
+
+            if (iconText)
+            {
+                iconText.enabled = valid;
+                if (valid) iconText.text = item.Glyph;
+            }
+
+            if (valueText)
+            {
+                valueText.text = valid ? item.TotalValue.ToString() : string.Empty;
+                valueText.enabled = valid;
+            }
+
+            if (countText)
+            {
+                bool showCount = valid && item.Quantity > 1;
+                countText.text = showCount ? "×" + item.Quantity : string.Empty;
+                countText.enabled = showCount;
+                if (valid) countText.color = UiTheme.RarityText(item.Rarity);
+            }
+
+            if (button) button.interactable = valid;
+        }
+
+        public void BindEmpty()
+        {
+            entry = default;
+            if (background) background.color = UiTheme.EmptyCell;
+            if (emptyState) emptyState.SetActive(true);
+            if (icon) icon.enabled = false;
+            if (iconText) iconText.enabled = false;
+            if (valueText)
+            {
+                valueText.text = string.Empty;
+                valueText.enabled = false;
+            }
+            if (countText)
+            {
+                countText.text = string.Empty;
+                countText.enabled = false;
+            }
+            if (button) button.interactable = false;
+        }
+
+        /// <summary>新物品入包时播放一次 pop 动效（见样式表 .cell.new）。</summary>
+        public void PlayNewPulse()
+        {
+            var rt = transform as RectTransform;
+            if (!rt) return;
+            rt.localScale = Vector3.one * 0.6f;
+            var tween = FindTween();
+            if (tween != null) tween.PunchScale(rt, 0.08f, 0.3f);
+            else rt.localScale = Vector3.one;
+        }
+
+        private UiTween cachedTween;
+
+        private IUiTween FindTween()
+        {
+            if (cachedTween) return cachedTween;
+            cachedTween = GetComponentInParent<UiTween>();
+            return cachedTween;
+        }
+    }
+}

@@ -25,15 +25,21 @@ namespace ExpeditionAnew.UI
         [SerializeField] private CanvasGroup[] pageGroups = new CanvasGroup[PageCount];
         [SerializeField] private float pageWidth;
         [SerializeField] private PageScrollRect[] verticalScrollers = Array.Empty<PageScrollRect>();
+        [SerializeField] private MonoBehaviour tweenProvider;
 
         private Canvas canvas;
         private int? dragPointer;
         private int dragAxis;
         private float dragStartX, dragStartTime, dragDelta, baseY;
         private bool dotsWired;
+        private IUiTween tween;
+        private bool tweenResolved;
 
         public int CurrentPage { get; private set; }
         public event Action<int> PageChanged;
+
+        private IUiTween Tween =>
+            UiTweenAccess.Resolve(tweenProvider, this, ref tween, ref tweenResolved);
 
         public float PageWidth
         {
@@ -41,7 +47,7 @@ namespace ExpeditionAnew.UI
             {
                 if (pageWidth > 1f) return pageWidth;
                 if (track && track.parent is RectTransform parent && parent.rect.width > 1f) return parent.rect.width;
-                if (track && track.childCount > 0) return track.rect.width / Mathf.Max(1, track.childCount);
+                if (track) return track.rect.width / Mathf.Max(1, track.childCount);
                 return 1f;
             }
         }
@@ -67,6 +73,8 @@ namespace ExpeditionAnew.UI
             dragPointer = null;
             dragAxis = 0;
             dragDelta = 0f;
+            tweenResolved = false;
+            tween = null;
             if (track) GoTo(CurrentPage, false);
         }
 
@@ -83,9 +91,10 @@ namespace ExpeditionAnew.UI
             CurrentPage = index;
             if (track)
             {
-                IUiTween.KillAll(track);
                 var target = new Vector2(-index * PageWidth, baseY);
-                if (animate) IUiTween.MoveTo(track, target);
+                var active = Tween;
+                if (active != null) active.KillAll(track);
+                if (animate && active != null) active.MoveTo(track, target);
                 else track.anchoredPosition = target;
             }
             RefreshDots();
@@ -118,7 +127,8 @@ namespace ExpeditionAnew.UI
             if (track)
             {
                 baseY = track.anchoredPosition.y;
-                IUiTween.KillAll(track);
+                var active = Tween;
+                if (active != null) active.KillAll(track);
             }
         }
 
@@ -152,7 +162,7 @@ namespace ExpeditionAnew.UI
 
             float width = PageWidth;
             float seconds = Mathf.Max(0.001f, Time.unscaledTime - dragStartTime);
-            float velocity = dragDelta / (seconds * 1000f);
+            float velocity = dragDelta * CanvasScale / (seconds * 1000f);
             int next = CurrentPage;
             if (dragDelta < -width * CommitFraction || velocity < -VelocityThreshold) next = CurrentPage + 1;
             else if (dragDelta > width * CommitFraction || velocity > VelocityThreshold) next = CurrentPage - 1;
@@ -205,6 +215,21 @@ namespace ExpeditionAnew.UI
                 int index = i;
                 button.onClick.AddListener(() => GoTo(index, true));
             }
+        }
+    }
+
+    internal static class UiTweenAccess
+    {
+        public static IUiTween Resolve(MonoBehaviour provider, Component owner,
+            ref IUiTween cache, ref bool resolved)
+        {
+            if (cache != null) return cache;
+            if (resolved) return null;
+            if (provider is IUiTween provided) cache = provided;
+            if (cache == null && owner) cache = owner.GetComponentInParent<IUiTween>();
+            if (cache == null && owner) cache = owner.GetComponentInChildren<IUiTween>(true);
+            resolved = true;
+            return cache;
         }
     }
 }
