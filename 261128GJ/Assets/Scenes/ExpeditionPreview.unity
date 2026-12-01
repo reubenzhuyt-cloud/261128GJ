@@ -8145,6 +8145,26 @@ PrefabInstance:
       propertyPath: m_Text
       value: "\u97F3\u4E50\u97F3\u91CF"
       objectReference: {fileID: 0}
+    - target: {fileID: 6275623309207037330, guid: 13766f107857e0a489f6d718803d82e2, type: 3}
+      propertyPath: m_AnchorMax.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6275623309207037330, guid: 13766f107857e0a489f6d718803d82e2, type: 3}
+      propertyPath: m_AnchorMax.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6275623309207037330, guid: 13766f107857e0a489f6d718803d82e2, type: 3}
+      propertyPath: m_AnchorMin.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9155829291520151663, guid: 13766f107857e0a489f6d718803d82e2, type: 3}
+      propertyPath: m_AnchorMax.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9155829291520151663, guid: 13766f107857e0a489f6d718803d82e2, type: 3}
+      propertyPath: m_AnchorMax.y
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -8564,6 +8584,8 @@ MonoBehaviour:
   warehouseGrid: {fileID: 1533275678}
   bagTabButton: {fileID: 1068083704}
   warehouseTabButton: {fileID: 1776591689}
+  bagTabLabel: {fileID: 1931203147}
+  warehouseTabLabel: {fileID: 1025326717}
   bagTabActiveSkin: {fileID: 664915488}
   warehouseTabActiveSkin: {fileID: 919864749}
   lootSummary: {fileID: 1997825850}
@@ -11176,6 +11198,10 @@ MonoBehaviour:
   - {fileID: 1804391110}
   pageWidth: 430
   verticalScrollers: []
+  verticalScrolls:
+  - {fileID: 0}
+  - {fileID: 1252376141}
+  - {fileID: 0}
   tweenProvider: {fileID: 1407229483}
 --- !u!114 &1407229483
 MonoBehaviour:
