@@ -1,9 +1,9 @@
 # Third Party — XTween
 
-> last-verified: 9492b47 + 未提交迁移 @ 2026-12-02
+> last-verified: f5b892f @ 2026-12-02
 
 ## 职责范围
-记录 XTween 的内置方式、许可约束与程序集边界。不负责通用程序集清单（见 repo/asmdefs.md），不负责动画实现本身（属 ui/*，尚未落地）。
+记录 XTween 的内置方式、许可约束与程序集边界。不负责通用程序集清单（见 repo/asmdefs.md），不负责动画实现本身（属 `Assets/Scripts/UI/Common/UiTween.cs`）。
 
 ## 关键路径
 - `261128GJ/Assets/ThirdParty/XTween/Runtime/` — 85 个 `.cs`，约 78,852 行（由迁移交接提供，未独立行数复核）
@@ -19,7 +19,7 @@
 
 ## 依赖关系
 - 上游: 无（第三方 vendored 源码）。
-- 下游: `Expedition.UI`（动画落地后引用 `XTween.Runtime`）；测试程序集间接可见。
+- 下游: `Expedition.UI`（asmdef 已引用 `XTween.Runtime`，仅 `Common/UiTween.cs` 直接调用）；测试程序集间接可见。
 
 ## 数据与配置
 - 许可：AGPL-3.0。分发含 XTween 的构建时须遵守其开源义务，这是硬约束。
@@ -29,7 +29,7 @@
 ## 已知约束 / 坑
 - Core / Data / Gameplay 三层**永不**引用 `XTween.Runtime` 或 `SevenStrikeModules.XTween`；只允许 UI 层引用，Bootstrap 仅做组装。
 - `XTween.Runtime` 依赖 URP 运行时与 TextMeshPro；若工程切换渲染管线或移除 TMP，XTween 会编译失败。
-- 内置源码已落到磁盘但未提交、未编译验证；本页 78,852 行等规模数据来自交接说明，未独立复核。
+- 内置源码已随工程编译通过；本页 78,852 行等规模数据来自交接说明，未独立复核。
 - 不要修改 XTween 内部源码，否则后续重新内置会产生冲突；改动应写在 UI 适配层。
 - 已应用三处本地补丁（仅 upstream 兼容修补，re-vendor 必须重新应用，否则 Editor 停止编译）：
   - `Editor/Editor_XTween_Previewer.cs:162` — 静态属性 `PreviewCount` 上移除非法 `[SerializeField]`（静态字段不能被序列化，Editor 编译报错）。

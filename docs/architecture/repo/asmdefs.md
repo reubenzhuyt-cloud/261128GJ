@@ -1,38 +1,44 @@
 # Assembly Definitions
 
-> last-verified: 9492b47 + 未提交迁移 @ 2026-12-02
+> last-verified: f5b892f @ 2026-12-02
 
 ## 职责范围
 记录运行时与测试程序集的名称、引用边与平台限制，用于校验单向依赖。不负责目录路径语义（见 repo/layout.md），不负责第三方程序集（见 repo/third-party.md）。
 
 ## 关键路径
 - `261128GJ/Assets/Scripts/Core/Expedition.Core.asmdef`
-- `261128GJ/Assets/Scripts/UI/Expedition.Navigation.asmdef`
+- `261128GJ/Assets/Scripts/Data/Expedition.Data.asmdef`
+- `261128GJ/Assets/Scripts/Gameplay/Expedition.Gameplay.asmdef`
+- `261128GJ/Assets/Scripts/UI/Expedition.UI.asmdef`
+- `261128GJ/Assets/Scripts/Bootstrap/Expedition.Bootstrap.asmdef`
 - `261128GJ/Assets/Tests/EditMode/Expedition.Navigation.EditModeTests.asmdef`
 - `261128GJ/Assets/Tests/PlayMode/Expedition.Navigation.PlayModeTests.asmdef`
 - `261128GJ/Assets/ThirdParty/XTween/Runtime/XTween.Runtime.asmdef`
 - `261128GJ/Assets/ThirdParty/XTween/Editor/XTween.Editor.asmdef`
 
 ## 核心符号
-- `Expedition.Core` (`Expedition.Core.asmdef:1`) — 当前 `rootNamespace: ExpeditionAnew`，`references: []`。
-- `Expedition.Navigation` (`Expedition.Navigation.asmdef:2`) — 当前引用 `Unity.ugui`、`Expedition.Core`；UI 与导航尚未分离。
-- `Expedition.Navigation.EditModeTests` (`Expedition.Navigation.EditModeTests.asmdef:2`) — `includePlatforms: ["Editor"]`，`optionalUnityReferences: ["TestAssemblies"]`。
-- `Expedition.Navigation.PlayModeTests` (`Expedition.Navigation.PlayModeTests.asmdef:2`) — 无平台限制，`optionalUnityReferences: ["TestAssemblies"]`。
-- `XTween.Runtime` (`XTween.Runtime.asmdef:2`) — 根命名空间 `SevenStrikeModules.XTween`，引用 UnityEngine.UI、Unity.TextMeshPro、URP Runtime/Core。
-- `XTween.Editor` (`XTween.Editor.asmdef:2`) — 引用 `XTween.Runtime`、`UnityEditor.UI`、TextMeshPro，仅 Editor 平台。
+- `Expedition.Core` (`Expedition.Core.asmdef:1`) — `rootNamespace: ExpeditionAnew.Core`，`references: []`；允许 BCL + Newtonsoft（仅序列化）。
+- `Expedition.Data` (`Expedition.Data.asmdef:1`) — → `Expedition.Core`；SO 物品定义与目录在此。
+- `Expedition.Gameplay` (`Expedition.Gameplay.asmdef:1`) — → Core、Data；`ProfileStore` 是唯一文件 I/O。
+- `Expedition.UI` (`Expedition.UI.asmdef:1`) — → Core、Data、Gameplay、Unity.ugui、XTween.Runtime（`.meta` GUID `06d838522c3c72d46a2ce5a308b943c8` 由旧 `Expedition.Navigation` 沿用）。
+- `Expedition.Bootstrap` (`Expedition.Bootstrap.asmdef:1`) — → Core、Data、Gameplay、UI、Unity.ugui；已有 `GameBootstrapper.cs`、`SnapshotMapper.cs`。
+- 测试程序集 `Expedition.Navigation.EditModeTests` / `Expedition.Navigation.PlayModeTests` — 名称沿用旧值，引用已改为 Core/Data/Gameplay/UI/Unity.ugui；EditMode 为 Editor-only，PlayMode 无平台限制。
+- `XTween.Runtime` / `XTween.Editor` — 见 repo/third-party.md。
 
 ## 依赖关系
 - 上游: repo/layout.md（决定目录与层边界）。
 - 下游: core/*、data/*、gameplay/*、ui/*、bootstrap/*、tests/* 的引用合法性。
 
 ## 数据与配置
-- 目标程序集：`Expedition.Core`（BCL only）、`Expedition.Data`（→Core）、`Expedition.Gameplay`（→Core,Data）、`Expedition.UI`（→Core,Data,Gameplay,Unity.ugui，动画落地后再加 XTween.Runtime）、`Expedition.Bootstrap`（→全部），外加两个测试程序集。
+- 五个运行时程序集按 Core → Data → Gameplay → UI → Bootstrap 单向排列；不存在反向边或同层互引。
+- 测试程序集可引用所有运行时层，运行时层不得引用测试。
 
 ## 已知约束 / 坑
-- 目标 5 程序集拆分**尚未完成**，由另一 agent 在飞行中；当前磁盘仅有 2 个运行时 asmdef，命名空间仍共用 `ExpeditionAnew`。
-- 本页列出的目标引用边尚未编译验证；不得在文档中断言拆分已生效。
-- 拆分落定后必须重跑仓库级编译与测试，并更新本页 `last-verified`。
-- `Expedition.UI` 对 `XTween.Runtime` 的引用须等动画实现落地后再加入，不要提前写入 asmdef。
+- 五个 asmdef 已编译通过；审计实测 0 compile error / 0 warning、35/35 EditMode 通过。PlayMode 测试按 legacy UI 编写，正在迁移，尚未通过。
+- Core 使用 `Newtonsoft.Json`（`ExpeditionRules.cs:4`、`PlayerProfile.cs:5`）；AGENTS.md 已显式允许，其他外部包仍禁止。
+- `Expedition.UI` 对 `XTween.Runtime` 的引用已生效，但只有 `Common/UiTween.cs` 允许直接调用 XTween。
+- 新增 `.cs` 必须落在上述 asmdef 目录内，否则编译进默认程序集、绕过层检查。
+- 旧程序集名 `Expedition.Navigation` 已作废；不要恢复它，UI 程序集现为 `Expedition.UI`。
 
 ## Links
 - Parent: INDEX.md

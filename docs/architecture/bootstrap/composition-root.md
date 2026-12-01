@@ -1,39 +1,40 @@
 # Composition Root
 
-> last-verified: 9492b47 + 未提交迁移 @ 2026-12-02
+> last-verified: f5b892f @ 2026-12-02
 
 ## 职责范围
-把场景引用、规则、存档与各层对象组装起来，驱动启动、更新与自动存档。不实现游戏规则或 UI 控件细节。
+唯一组合根：把规则、存档、三个视图、分页器与三张弹层接起来，驱动推进与自动存档。不实现游戏规则（在 Gameplay）也不实现视图内部（在 UI）。
 
 ## 关键路径
-- `261128GJ/Assets/Scripts/UI/ExpeditionSession.cs` — 当前事实上的组合根（待迁入 `Assets/Scripts/Bootstrap/`）
-- `261128GJ/Assets/Scripts/UI/ExpeditionItemCatalog.cs` — 规则合成入口
+- `261128GJ/Assets/Scripts/Bootstrap/GameBootstrapper.cs` — 组合根
+- `261128GJ/Assets/Scripts/Bootstrap/SnapshotMapper.cs` — 纯静态快照映射
+- `261128GJ/Assets/Scripts/Data/ExpeditionItemCatalog.cs` — 由 SO 目录 + JSON 合成规则
 - `261128GJ/Assets/Scripts/Gameplay/ProfileStore.cs` — 存档生命周期
-- `261128GJ/Assets/Scenes/ExpeditionPreview.unity` — 序列化引用（见 bootstrap/Scene）
+- `261128GJ/Assets/Scenes/ExpeditionPreview.unity` — `Game UI` Canvas 下的 Bootstrapper 节点（见 bootstrap/scene.md）
 
 ## 核心符号
-- `ExpeditionSession` (`ExpeditionSession.cs:10`) — 顶层 `MonoBehaviour`；`Initialize(string)` (`:60`) 加载规则/存档、构造 `ExpeditionGame`、绑定按钮与肖像、装配件与设施、附加 UI 控制器。
-- `Start()` (`ExpeditionSession.cs:54`) — 默认目录 `Application.persistentDataPath/ExpeditionAnew`。
-- `Change(Func<bool>)` (`:157`) — 唯一的「改模型→保存→刷新」路径；`Apply(Func<bool>)` (`:32`) 供 UI 调用。
-- `Update()` (`:167`)、`AdvanceDailyView()` (`:180`) — 暂停/失焦感知的推进；`Checkpoint()` (`:208`) 与 `OnApplicationPause/Focus/Quit/OnDisable` (`:196`、`:201`、`:206`、`:207`)。
-- `Save()` (`:217`)、`ShowError(Exception)` (`:223`) — 自动存档与阻塞态错误恢复（重试保存 / 恢复备份）。
-- `Refresh()` (`:237`) — 面板切换、进度、仪表、可负担性，再调用 UI 绘制。
-- `ExpeditionItemCatalog.LoadRules(TextAsset)` (`ExpeditionItemCatalog.cs:13`) — 由 SO 目录 + JSON 合成规则。
-- `bootstrap/` 独立程序集与 `Assets/Scripts/Bootstrap/` 目录：**未实现**（目标态见 repo/asmdefs.md）。
+- `GameBootstrapper` (`GameBootstrapper.cs`) — 序列化引用：`rulesConfiguration` (`:25`) TextAsset、`catalog` (`:26`)、`p1`/`p2`/`p3` (`:29`–`:31`)、`pager` (`:32`)、`itemSheet`/`compareSheet`/`settlementSheet` (`:35`–`:37`)、`rootGroup` (`:40` CanvasGroup)。`LocalClock` (`:58`) 可注入，便于测试。
+- `Awake()` (`:62`) 初始化，`Start()` (`:85`) 走 `Wire()` (`:120`) 绑定分页与点击；缺失的序列化引用逐个 `Warn` (`:413`) 并 `DisableInput()` (`:419`)。
+- `Update()` (`:159`) → `TickFormal()` (`:182`) / `TickTutorial()` (`:189`)：正式模式每秒 `TryAdvanceDaily` (`:195`)，教程模式按 `Time.deltaTime` 调 `ExpeditionGame.Advance`。
+- `Change(Func<bool>)` (`:347`) — 统一「改模型→保存→刷新」；`Save()` (`:366`) 走 ProfileStore，`Checkpoint()` (`:399`) 由 `OnApplicationPause/Focus/Quit` (`:387`、`:392`、`:397`) 触发。
+- `Refresh(bool force)` (`:222`) — 用 `Capture()` (`:424`) 的 17 字段 `Signature` 与上一帧比对；无变化不重绘。`CheckSettlements()` (`:201`) 根据 `RunResult` / `ExpeditionDay.returned` 弹结算表。
+- 事件路由：`OnPageChanged` (`:261`)、`OnItemSelected` (`:268`)、`OnGearClicked` (`:274`)、`OnSlotClicked` (`:286`)、`OnAttributeClicked` (`:311`)、`OnFacilityClicked` (`:313`)、三个偏好回调 (`:315`、`:321`、`:327`)、结算回调 (`:333`、`:340`)。
+- `SnapshotMapper` (`SnapshotMapper.cs:13`) — `BuildP1` (`:15`)、`BuildP2` (`:56`)、`Items` (`:73`)、`Mobs` (`:86`)、`TutorialSettlement` (`:101`)、`DaySettlement` (`:108`)；纯静态，不持平衡数值。
 
 ## 依赖关系
-- 上游: 全部运行时层（core/data/gameplay/ui）+ repo/ThirdParty（XTween.Runtime）。
-- 下游: tests/PlayMode（真实场景加载）。
+- 上游: core/data/gameplay/ui 四层 + Unity.ugui；`XTween.Runtime` 仅由 UI 的 `Common/UiTween.cs` 触达。
+- 下游: tests/PlayMode（真实场景加载，迁移中）。
 
 ## 数据与配置
-- `configuration` TextAsset → `ExpeditionRules.json`；存档目录可由测试注入临时路径。
-- 场景序列化引用清单见 bootstrap/scene.md。
+- `rulesConfiguration` TextAsset → `ExpeditionItemCatalog.LoadRules` → `ExpeditionRules`；存档目录默认 `Application.persistentDataPath/ExpeditionAnew`。
+- 视图只读 `SnapshotMapper` 生成的快照，不回写模型。
 
 ## 已知约束 / 坑
-- `blocked` 状态在存档失败后阻断所有输入，直到用户重试或恢复备份。
-- `Refresh` 依赖场景已填充 `statValues`、`upgradeButtons`、`upgradeLabels` 等序列化数组。
-- `ExpeditionSession` 目前待在 `Assets/Scripts/UI/` 且属于 `Expedition.Navigation` 程序集；拆出 Bootstrap 层前，Core/Data/Gameplay 的命名空间分离检查不成立。
-- 本页列出的 `Bootstrap` 目录与 asmdef **未实现**，不得当作已存在代码引用。
+- Gameplay 不暴露变更事件，因此靠 `Signature` 逐帧比对检测变化；新增会影响 UI 的字段必须加进 `Capture()` (`:424`) 的签名，否则界面不刷新。
+- 每个序列化引用独立告警并停用对应子系统；接线缺失时不要假设功能可用。
+- Legacy UI（`ExpeditionSession` 等）仍绑定在场景中，与新组合根并存，删除前注意不要重复绑定同一输入。
+- `ExpeditionSession.cs:75` 的 `File.Exists` 违反 UI 规则，属待删除的过渡态（见 repo/layout.md「已知债务」）。
+- PlayMode 测试正按新 UI 迁移，尚未通过；本节 wiring 由实现与静态编译验证，端到端场景行为未由 PlayMode 覆盖。
 
 ## Links
 - Parent: INDEX.md

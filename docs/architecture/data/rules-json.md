@@ -1,6 +1,6 @@
 # Rules JSON
 
-> last-verified: 9492b47 + 未提交迁移 @ 2026-12-02
+> last-verified: f5b892f @ 2026-12-02
 
 ## 职责范围
 记录唯一数值来源的章节结构，标明每类数值该改在哪里。不负责解析代码（见 core/rules-model.md），不负责物品资产注册（见 data/item-catalog.md）。
@@ -30,7 +30,7 @@
 - 房间数量数组 `{2,2,3,3,1}` 与升级材料对在 `Parse` 中硬编码，改变文件结构须同步改代码。
 - 所有掉落 id 必须在 SO 物品目录中存在，否则 `Parse` 抛错。
 - delta「设计稿 v2 补齐闭环」已并入：撤离判定唯一在关卡之间（X-5 Boss 结算后），`ForceRetreatBeforeBoss` 已删除，改用 `HpRetreatThreshold`（v2 §3.1.5.0、§3.2.4）。文档核对过，JSON 是否已经同步该字段**未验证**（当前 `daily.presets` 用 `healthLine`，没有 `HpRetreatThreshold` 字段）。
-- 文件从 `Assets/Game/Data/` 迁到 `Assets/Data/Rules/`，尚未首次编译验证。
+- 文件从 `Assets/Game/Data/` 迁到 `Assets/Data/Rules/`，已随各程序集编译通过；平衡常量硬编码债务见 repo/layout.md「已知债务」。
 
 ## Links
 - Parent: INDEX.md

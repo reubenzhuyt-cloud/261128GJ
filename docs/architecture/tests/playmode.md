@@ -1,6 +1,6 @@
 # PlayMode Tests
 
-> last-verified: 9492b47 + 未提交迁移 @ 2026-12-02
+> last-verified: f5b892f @ 2026-12-02
 
 ## 职责范围
 对真实 `ExpeditionPreview` 场景做端到端覆盖：按钮、指针拖拽、偏好持久化、装备与日循环流程。驱动真实 uGUI 事件处理器，不直接调方法。
@@ -10,7 +10,7 @@
 - `261128GJ/Assets/Tests/PlayMode/Expedition.Navigation.PlayModeTests.asmdef`
 
 ## 核心符号
-- `Expedition.Navigation.PlayModeTests` asmdef (`Expedition.Navigation.PlayModeTests.asmdef:2`) — 无平台限制，引用 `Expedition.Navigation`、`Expedition.Core`、`Unity.ugui`。
+- `Expedition.Navigation.PlayModeTests` asmdef (`Expedition.Navigation.PlayModeTests.asmdef:2`) — 名称沿用旧值、无平台限制，引用已更新为 Core/Data/Gameplay/UI/Unity.ugui。
 - `LoadIsolatedPreview` / `UnloadPreview` — 按精确路径加载/卸载 `Assets/Scenes/ExpeditionPreview.unity`。
 - `ExpeditionPreviewRoutesButtonsAndPointerDrags` — 页签与 `PageScrollRect` 轴裁决。
 - `EnterLeaveAndAcknowledgeThroughSceneButtons` — 进入→撤离→确认往返。
@@ -31,7 +31,8 @@
 - 使用 `[UnityTest]` 协程，需要真实帧循环，不能放进 Editor-only 的 EditMode 程序集。
 - 场景按精确路径加载；改名或移动会打断全部用例。
 - CJK 字体覆盖依赖宿主 OS；`PortraitSafeArea` 断言字体含「远」。
-- delta #2 / #4 报告的 6 / 7 项通过是迁移前结果；路径迁移与 asmdef 拆分后**必须重跑**，本页未记录新的验证。
+- **PlayMode 测试正按新 UI 迁移，尚未通过**；上述用例按 legacy UI 编写，断言的按钮文本/页签与新视图未必一致。不得声称 PlayMode 全绿。
+- delta #2 / #4 报告的 6 / 7 项通过是迁移前结果，已被本轮迁移取代。
 
 ## Links
 - Parent: INDEX.md

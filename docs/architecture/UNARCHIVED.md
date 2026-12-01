@@ -5,12 +5,6 @@
 >
 > 追加 delta 的格式见 `AGENTS.md` 的 `## 架构文档维护格式约定`。
 
-## Delta: asmdef 拆分与 Bootstrap 目录落地（仍在飞行中）
-- Task/source: 迁移交接；另一 agent 正在执行，尚未完成。
-- Affected paths: 261128GJ/Assets/Scripts/Core, 261128GJ/Assets/Scripts/Data, 261128GJ/Assets/Scripts/Gameplay, 261128GJ/Assets/Scripts/UI, 261128GJ/Assets/Scripts/Bootstrap, 261128GJ/Assets/Tests/EditMode, 261128GJ/Assets/Tests/PlayMode
-- Change: 目标程序集为 Expedition.Core / .Data / .Gameplay / .UI / .Bootstrap，命名空间分离为 ExpeditionAnew.Core/.Data/.Gameplay/.UI；ExpeditionSession 迁入 Bootstrap。当前磁盘上仅有 Expedition.Core 与 Expedition.Navigation 两个运行时 asmdef，根命名空间仍共用 ExpeditionAnew，ExpeditionItemAsset/ExpeditionItemCatalog 仍在 UI 目录。
-- Verification: 未验证——拆分层未完成、未提交、未首次编译；待编译通过并核对 asmdef references 后再归档到 repo/asmdefs.md、repo/layout.md、bootstrap/composition-root.md 与各叶子文档。
-
 ## Delta: Core/Data/Gameplay/UI/Bootstrap 程序集与命名空间分离落地
 - Task/source: 迁移交接（结构重构）；本条取代上一条「仍在飞行中」的占位 delta。
 - Affected paths: 261128GJ/Assets/Scripts/Core/{Expedition.Core.asmdef,ExpeditionMath.cs,PlayerProfile.cs,ExpeditionRules.cs,DailyExpeditionRules.cs,DailyExpeditionState.cs}, 261128GJ/Assets/Scripts/Data/{Expedition.Data.asmdef,ExpeditionItemAsset.cs,ExpeditionItemCatalog.cs}, 261128GJ/Assets/Scripts/Gameplay/{Expedition.Gameplay.asmdef,ExpeditionGame.cs,DailyExpedition.cs,ProfileStore.cs}, 261128GJ/Assets/Scripts/UI/{Expedition.UI.asmdef,ExpeditionSession.cs,ExpeditionChoices.cs,DailyExpeditionControls.cs,LootGrid.cs,CombatPortrait.cs,PageNavigator.cs,PageScrollRect.cs,PortraitSafeArea.cs}, 261128GJ/Assets/Scripts/Bootstrap/Expedition.Bootstrap.asmdef, 261128GJ/Assets/Tests/EditMode/Expedition.Navigation.EditModeTests.asmdef, 261128GJ/Assets/Tests/PlayMode/Expedition.Navigation.PlayModeTests.asmdef
@@ -41,3 +35,9 @@
 - Affected paths: 261128GJ/Assets/Scripts/Bootstrap/GameBootstrapper.cs, 261128GJ/Assets/Scripts/Bootstrap/SnapshotMapper.cs
 - Change: Expedition.Bootstrap 首批脚本。GameBootstrapper 为唯一组合根：经 ExpeditionItemCatalog.LoadRules 与 ProfileStore 载入规则与存档，构造 ExpeditionGame；按 PagePager.PageChanged 切换 P1/P2/P3 可见性，P1 网格与 P2 装备/槽位点击转发到 ItemDetailSheet 与 CompareSheet，结算表由 RunResult 与 ExpeditionDay.returned 驱动，OnApplicationPause/OnApplicationFocus/OnApplicationQuit 走 Checkpoint 存档；每个序列化引用单独告警并停用对应子系统。SnapshotMapper 为纯静态映射（P1View.P1Snapshot、P2Snapshot、SettlementData），不持有平衡数值。Gameplay 未暴露事件，改用 Refresh 前 17 字段 Signature 比对做变更检测：正式模式每 1s 调用 AdvanceDaily，教程模式按 Time.deltaTime 调用 Advance。
 - Verification: 未验证：等待 Unity 编译
+
+## Delta: 平衡常量从 Gameplay 抽取到 ExpeditionRules.json
+- Task/source: AGENTS.md §代码规范 3「数值不写死在代码里」审计整改；数值来源 docs/architecture/gameplay/daily-loop.md 与 rules-json.md。
+- Affected paths: 261128GJ/Assets/Data/Rules/ExpeditionRules.json, 261128GJ/Assets/Scripts/Core/DailyExpeditionRules.cs, 261128GJ/Assets/Scripts/Core/ExpeditionMath.cs, 261128GJ/Assets/Scripts/Gameplay/DailyExpedition.cs, 261128GJ/Assets/Scripts/Gameplay/ExpeditionGame.cs
+- Change: daily 节新增 policy/combat/drop/rating/loot 五个分组（共 26 个字段），DTO 侧新增 PolicyLimits/CombatTuning/DropTuning/RatingTuning/LootTuning 五类且类内默认值与抽取前字面量逐个相等，DailyExpeditionRules.ApplyDefaults 在 Validate 与解析时补齐缺失段。抽取点：ChangePolicy 的 depth/health/pickup/spare 上下界改读 policy；UpdateCombatStats 攻速上限改读 combat.attackSpeedCap；DescendAtGate 深度上限改读 combat.depthLimit；DefeatEnemy 掉落率与王国币改读 drop；RetreatReason 的 potionHpDivisor/difficultyDivisor/hpWeight/ratingWeight 改读 rating；FloorDifficulty 的 floorDivisor/minFloorDifficulty 改读 rating；RememberMoment 上限改读 loot.maxMoments；PickupValue 偏好倍率改读 loot.preferenceMultiplier；Enter 起始补给改读 combat.startSupply；Damage 的最小伤害/百分比刻度改读 combat。ExpeditionMath 保持纯函数，CritMultiplier 与 WholeDamage 的 percentScale/minimum 改为带默认值的入参，由调用方传 rules 值。所有字面量原值不变，纯机械抽取。
+- Verification: 未验证：等待 Unity 编译与测试。已用 ConvertFrom-Json 校验 ExpeditionRules.json 解析成功且五个分组字段值与抽取前一致；已用 Unity 自带的 Library/Bee rsp 引用集离线编译 Core/Data/Gameplay/UI/Bootstrap/EditMode/PlayMode 七个程序集全部 0 error；未运行 Unity Editor，EditMode/PlayMode 未实际执行。

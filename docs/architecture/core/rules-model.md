@@ -1,6 +1,6 @@
 # Rules Model
 
-> last-verified: 9492b47 + 未提交迁移 @ 2026-12-02
+> last-verified: f5b892f @ 2026-12-02
 
 ## 职责范围
 把规则 JSON 文本解析为 DTO 并做结构校验；物品目录由外部传入。不读文件、不访问 UnityEngine、不决定玩法数值。
@@ -30,7 +30,7 @@
 - 房间数量数组 `{2,2,3,3,1}` 和升级材料对硬编码在 `Parse`（`:42`、`:70`）——改变结构必须改代码，不是纯配置。
 - `catalog` 为 `[JsonIgnore]`，只能由 `Parse` 参数注入；直接 `DeserializeObject` 不会得到可用规则。
 - `daily` 为必填（`:74`）；旧版无 `daily` 的 JSON 会被拒绝。
-- 数值改动只改 JSON，不要在本层硬编码；本层从旧路径迁来，尚未首次编译验证。
+- 数值改动只改 JSON，不要在本层硬编码；本层从旧路径迁来，已编译通过（审计 0 error）。`Newtonsoft.Json`（`ExpeditionRules.cs:4`）属 AGENTS.md 允许的 Core 例外。
 
 ## Links
 - Parent: INDEX.md

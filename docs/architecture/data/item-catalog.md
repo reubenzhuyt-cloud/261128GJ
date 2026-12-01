@@ -1,6 +1,6 @@
 # Item Catalog
 
-> last-verified: 9492b47 + 未提交迁移 @ 2026-12-02
+> last-verified: f5b892f @ 2026-12-02
 
 ## 职责范围
 以 ScriptableObject 注册物品/装备定义并合成 `ExpeditionRules`。不定义数值平衡（数值写在 SO 或 JSON），不写存档。
@@ -26,10 +26,10 @@
 - 展示字形、稀有度、类型、描述、价值与属性在各自 `.asset` 中；房间/掉落/升级数值仍在 `ExpeditionRules.json`。
 
 ## 已知约束 / 坑
-- `ExpeditionItemAsset.cs` 与 `ExpeditionItemCatalog.cs` **当前仍在 `Assets/Scripts/UI/`**，按目标边界应属 Data 层； asmdef 拆分未完成时 `Expedition.Core` 与 UI 同程序集，拆分后这两文件必须移入 Data 程序集，否则引用方向倒挂。
+- `ExpeditionItemAsset.cs` 与 `ExpeditionItemCatalog.cs` 已迁入 `Assets/Scripts/Data/`，属于 `Expedition.Data`（→ Core）；不得移回 UI 层。
 - `LoadRules` 对空引用、空 ID、重复 ID 一律抛 `InvalidDataException`；`.asset` 丢失 GUID 会导致目录出现空引用。
 - 当前 20 个 `.asset` 已核对存在；SO 内字段取值未逐一复核。
-- delta「P1 场景页签与物品目录资产」已并入：18 原型物品 + 装备由 SO 注册，ID 与存档格式兼容；其 32 项 EditMode / 6 项 PlayMode 通过是迁移前的验证，迁移后**需重跑**。
+- delta「P1 场景页签与物品目录资产」已并入：18 原型物品 + 装备由 SO 注册，ID 与存档格式兼容；当前 35/35 EditMode 通过，PlayMode 正按新 UI 迁移，尚未通过。
 
 ## Links
 - Parent: INDEX.md

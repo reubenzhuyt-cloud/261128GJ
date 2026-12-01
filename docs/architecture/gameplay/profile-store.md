@@ -1,6 +1,6 @@
 # Profile Store
 
-> last-verified: 9492b47 + 未提交迁移 @ 2026-12-02
+> last-verified: f5b892f @ 2026-12-02
 
 ## 职责范围
 拥有唯一本地存档文件的读写与备份生命周期，不做规则计算。本层是 Gameplay 中唯一允许文件 I/O 的模块。
@@ -9,12 +9,12 @@
 - `261128GJ/Assets/Scripts/Gameplay/ProfileStore.cs` — 整个类
 
 ## 核心符号
-- `ProfileStore` (`ProfileStore.cs:8`) — 构造时需目录与 `ExpeditionRules`；`PathName` 为 `<目录>/expedition-v1.json`。
-- `Load()` (`:20`) — 文件/目录缺失返回新档；解析或校验失败把原文件复制为 `.corrupt` 后抛用户可见错误。
-- `Read(string)` (`:36`) — 反序列化 + 校验的内部路径。
-- `Save(PlayerProfile)` (`:46`) — 以 `<path>.bak` 为备份目标调用 `Write`。
-- `RestoreBackup()` (`:44`) — 读取并重新校验 `.bak`，写回正式档。
-- `Write(PlayerProfile, string)` (`:48`) — UTF-8 序列化，写 GUID 命名 `.tmp`，`File.Replace`/`File.Move`，`finally` 删临时文件。
+- `ProfileStore` (`ProfileStore.cs:9`) — 构造 (`:15`) 需目录与 `ExpeditionRules`；`PathName` 为 `<目录>/expedition-v1.json`。
+- `Load()` (`:21`) — 文件/目录缺失返回新档；解析或校验失败把原文件复制为 `.corrupt` 后抛用户可见错误。
+- `Read(string)` (`:37`) — 反序列化 + 校验的内部路径。
+- `Save(PlayerProfile)` (`:47`) — 以 `<path>.bak` 为备份目标调用 `Write`。
+- `RestoreBackup()` (`:45`) — 读取并重新校验 `.bak`，写回正式档。
+- `Write(PlayerProfile, string)` (`:49`) — UTF-8 序列化，写 GUID 命名 `.tmp`，`File.Replace`/`File.Move`，`finally` 删临时文件。
 
 ## 依赖关系
 - 上游: core/domain-types.md（`PlayerProfile.Validate`）、core/rules-model.md。
@@ -27,7 +27,7 @@
 ## 已知约束 / 坑
 - `.corrupt` 从不自动删除；`.bak` 仅在写入成功时替换。
 - `Load` 不会静默恢复；调用方必须捕获 `InvalidDataException`。
-- 从 `Assets/Game/Scripts/Expedition/` 迁到 `Assets/Scripts/Gameplay/`，尚未首次编译验证。
+- 类已从 `Assets/Game/Scripts/Expedition/` 迁到 `Assets/Scripts/Gameplay/`；审计确认原子写仍有效、编译 0 error。上述 `file:line` 已按当前源码校正。
 
 ## Links
 - Parent: INDEX.md

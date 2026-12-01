@@ -1,6 +1,6 @@
 # Run Simulation
 
-> last-verified: 9492b47 + 未提交迁移 @ 2026-12-02
+> last-verified: f5b892f @ 2026-12-02
 
 ## 职责范围
 拥有单趟远征模拟：进入、事件时间战斗、掉落与房间推进、Boss 门、撤离结算、段间成长。纯规则执行，不读写磁盘。
@@ -28,7 +28,7 @@
 - `Advance` 拒绝非正/无限 seconds；层深上限 100000。
 - 同时命中的歧义按事件时间解决，不按调用帧时序。
 - 段间成长操作在 `run` 或 `result` 存在时被拒绝。
-- 本模块从 `Assets/Game/Scripts/Expedition/` 迁到 `Assets/Scripts/Gameplay/`，尚未首次编译验证。
+- 本模块从 `Assets/Game/Scripts/Expedition/` 迁到 `Assets/Scripts/Gameplay/`，已编译通过（审计 0 error）；硬编码常量债务见 repo/layout.md「已知债务」。
 
 ## Links
 - Parent: INDEX.md

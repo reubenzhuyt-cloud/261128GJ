@@ -1,6 +1,6 @@
 # Ignore Rules
 
-> last-verified: 9492b47 @ 2026-12-02
+> last-verified: f5b892f @ 2026-12-02
 
 ## 职责范围
 维护仓库根 `.gitignore` 的嵌套工程重锚定，以及哪些 Unity 产物必须提交。不负责资产语义或目录布局（见 repo/layout.md）。

@@ -1,6 +1,6 @@
 # EditMode Tests
 
-> last-verified: 9492b47 + 未提交迁移 @ 2026-12-02
+> last-verified: f5b892f @ 2026-12-02
 
 ## 职责范围
 对纯 C# 核心与导航数学做无场景快速覆盖。不加载场景；模型直接用临时目录构造。
@@ -8,7 +8,7 @@
 ## 关键路径
 - `261128GJ/Assets/Tests/EditMode/ExpeditionFlowTests.cs`
 - `261128GJ/Assets/Tests/EditMode/ExpeditionNavigationTests.cs`
-- `261128GJ/Assets/Tests/EditMode/Expedition.Navigation.EditModeTests.asmdef`
+- `261128GJ/Assets/Tests/EditMode/Expedition.Navigation.EditModeTests.asmdef`（名称沿用旧值，引用已更新）
 
 ## 核心符号
 - `Expedition.Navigation.EditModeTests` asmdef (`Expedition.Navigation.EditModeTests.asmdef:2`) — `includePlatforms: ["Editor"]`，引用 `Expedition.Navigation`、`Expedition.Core`、`Unity.ugui`。
@@ -28,8 +28,8 @@
 ## 已知约束 / 坑
 - 这些测试不碰场景；需要场景的覆盖放 PlayMode。
 - `ExtractionRequiresBossGate` 按房间数参数化；改变房间配置要同步 `ExpeditionRules.Parse` 与测试。
-- delta #2 与 #4 报告的 32 / 35 项通过均是迁移前结果；目录搬迁与 asmdef 拆分后**必须重跑**，本页未记录新的验证。
-- 测试 asmdef 名称仍为 `Expedition.Navigation.*Tests`，拆层后需按目标程序集重命名引用，否则编译失败。
+- 当前实测 35/35 EditMode 通过（审计数据）；delta #2 / #4 的旧结果已被取代。
+- 测试 asmdef 名称仍沿用 `Expedition.Navigation.EditModeTests`，但引用已更新为 Core/Data/Gameplay/UI/Unity.ugui，编译通过。
 
 ## Links
 - Parent: INDEX.md

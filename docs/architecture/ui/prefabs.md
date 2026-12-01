@@ -1,34 +1,44 @@
 # UI Prefabs
 
-> last-verified: 9492b47 + 未提交迁移 @ 2026-12-02
+> last-verified: f5b892f @ 2026-12-02
 
 ## 职责范围
-定义四类可复用 UI 预制体的契约：仓库格、物品详情表、穿戴对比表、结算表。只写契约与复用边界，不实现各页业务逻辑。
+登记 `Assets/Prefabs/UI/` 下 13 个可复用预制体及其根组件，供 P1/P2/P3 引用。只写清单与复用边界，不重复视图脚本职责（见 ui/p1-expedition.md 等）。
 
 ## 关键路径
-- `261128GJ/Assets/Prefabs/UI/` — 目标目录（**当前为空，0 个预制体**）
-- `261128GJ/Assets/Scripts/UI/LootGrid.cs` — 仓库格现有运行时实现
-- `docs/ui/expedition-anew-ui-mockup.html` — 四类面板的视觉稿
+- `261128GJ/Assets/Prefabs/UI/` — 13 个 `.prefab`，每个都有 `.meta`（GUID 必须提交并保持稳定）
+- `261128GJ/Assets/Scripts/UI/Common/UiTween.cs` — 唯一允许直接调用 XTween 的适配层（多数预制体挂此组件）
+- `docs/specs/ui-rebuild-spec.md` — UI 构建规范，本页只引用不复制
 
 ## 核心符号
-- 仓库格契约 — 输入 `Dictionary<string,int>` + `ExpeditionRules`，输出点选 `OnItem(id, qty)`；现由 `LootGrid.Show` (`LootGrid.cs:60`) 实现，`OccupiedCount` (`:31`)。
-- 物品详情表契约 — `#itemSheet` (`expedition-anew-ui-mockup.html:829`)：图标/稀有度/属性表/描述/关闭；现由 `ExpeditionChoices.ShowItem` (`ExpeditionChoices.cs:181`) 运行时搭建。
-- 穿戴对比表契约 — `#cmpSheet` (`expedition-anew-ui-mockup.html:842`)：当前/候选两侧属性、战力差、放弃/穿戴；现由 `ExpeditionChoices.Compare` (`:215`) 搭建。
-- 结算表契约 — `#sheet` (`expedition-anew-ui-mockup.html:815`)：结果标题、说明、战利品列表、回家/重开；现由会话控制器结果面板处理。
-- `docs/specs/ui-rebuild-spec.md` — 另一 agent 正在编写的 UI 构建规范，本页只引用不复制。
+- `CompareSheet.prefab` — 根组件 `CompareSheet`：穿戴对比（当前/候选、战力差、放弃/穿戴）。
+- `EquipSlot.prefab` — 根组件 `EquipSlotView`：单个装备槽按钮。
+- `FloatingText.prefab` — 根组件 `FloatingTextView`：战斗飘字。
+- `HeroUnit.prefab` — 根组件 `HeroUnitView`：英雄立绘与武器动画部件。
+- `ItemDetailSheet.prefab` — 根组件 `ItemDetailSheet`：物品详情（图标/稀有度/属性/描述/关闭）。
+- `MobUnit.prefab` — 根组件 `MobUnitView`：怪物单位与血条。
+- `ResourcePill.prefab` — 根组件 `ResourcePillView`：顶部资源胶囊。
+- `RoomChip.prefab` — 根组件 `RoomChipView`：房间进度 chip。
+- `SettingRow.prefab` — 根组件 `SettingRowView`：P3 设置行（Range/Switch/Text/Button）。
+- `SettlementSheet.prefab` — 根组件 `SettlementSheet`：结算表（战利品、回家/重开）。
+- `StorageCell.prefab` — 根组件 `StorageCellView`：仓库格。
+- `StorageGrid.prefab` — 根组件 `StorageGridView`：6 列仓库网格（由 `StorageCell` 组成）。
+- `UpgradeCard.prefab` — 根组件 `UpgradeCardView`：属性/设施升级卡。
+- 根组件名已按预制体脚本 GUID 对照 `.meta` 核实；`UiTween` 为附加组件，不是根组件。
 
 ## 依赖关系
 - 上游: core/domain-types.md、data/item-catalog.md、ui/Visuals。
-- 下游: ui/P1Expedition、ui/P2Character、ui/P3Settings、tests/PlayMode。
+- 下游: ui/P1Expedition、ui/P2Character、ui/P3Settings、bootstrap/CompositionRoot、tests/PlayMode。
 
 ## 数据与配置
-- 预制体应只依赖注入的数据与规则，不持有游戏状态；`.meta` GUID 需提交且保持稳定。
+- 预制体只依赖注入的快照数据（如 `P1Snapshot`、`P2Snapshot`、`SettlementData`），不持有游戏状态。
+- 序列化引用由场景/视图绑定；改名或改 GUID 会造成引用丢失。
 
 ## 已知约束 / 坑
-- 四类预制体**未实现**；目录已存在但为空。不得为不存在的资产编造 GUID 或 `file:line` 锚点。
-- 当前功能由代码运行时搭建（`ExpeditionChoices` 的 `Sheet`/`Label`/`ButtonAt` 辅助方法，`:171`、`:239`、`:246`），迁移到预制体时需保持 PlayMode 测试依赖的按钮文本。
-- 只有本页描述预制体契约；P1/P2/P3 只描述组合与状态，避免双写。
-- 目录已落到磁盘但未提交、未编译验证。
+- 13 个预制体均已落盘并编译通过；旧契约「四类预制体未实现」已作废。
+- 可复用块不得在代码里拼装；新预制体必须放本目录并挂对应 `*View` 组件。
+- 只有本页登记预制体清单；P1/P2/P3 只描述组合与状态，避免双写。
+- PlayMode 测试仍按 legacy UI 编写，正在迁移；预制体接线后的端到端行为尚未由 PlayMode 覆盖。
 
 ## Links
 - Parent: INDEX.md

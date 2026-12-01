@@ -33,7 +33,7 @@ namespace ExpeditionAnew.Gameplay
         public bool Enter()
         {
             if (IsFormal || Profile.run != null || Profile.result != null) return false;
-            StartRun(3);
+            StartRun(Rules.daily.combat.startSupply);
             return true;
         }
 
@@ -85,8 +85,8 @@ namespace ExpeditionAnew.Gameplay
                     run.untilPlayer = 1 / CombatSpeed;
                     bool critical = !IsFormal && Roll(run) < Profile.critPercent;
                     int hit = IsFormal
-                        ? ExpeditionMath.WholeDamage(Day.attack * ExpeditionMath.CritMultiplier(Day), ref run.attackRemainder)
-                        : Damage(Attack, Enemy.defense, critical ? Profile.critDamagePercent : 100);
+                        ? ExpeditionMath.WholeDamage(Day.attack * ExpeditionMath.CritMultiplier(Day, Rules.daily.combat.percentScale), ref run.attackRemainder)
+                        : Damage(Attack, Enemy.defense, critical ? Profile.critDamagePercent : Rules.daily.combat.normalDamagePercent);
                     run.enemyHealth = Math.Max(0, run.enemyHealth - hit);
                     Feedback = critical ? $"暴击  −{hit}" : $"命中  −{hit}";
                     if (run.enemyHealth == 0)
@@ -101,8 +101,8 @@ namespace ExpeditionAnew.Gameplay
                     run.untilEnemy = 1;
                     int hit = IsFormal
                         ? ExpeditionMath.WholeDamage(ExpeditionMath.ScaledAttack(Rules, run.depth, run.room) * Rules.daily.defenseConstant /
-                            (Day.defense + Rules.daily.defenseConstant), ref run.damageRemainder)
-                        : Damage(checked(Enemy.attack * run.depth), Defense, 100);
+                            (Day.defense + Rules.daily.defenseConstant), ref run.damageRemainder, Rules.daily.combat.minDamage)
+                        : Damage(checked(Enemy.attack * run.depth), Defense, Rules.daily.combat.normalDamagePercent);
                     run.health = Math.Max(0, run.health - hit);
                     Feedback = step > 0 && run.untilPlayer == 1 / CombatSpeed
                         ? $"{Feedback}   ·   受击  −{hit}" : $"受击  −{hit}";
@@ -113,9 +113,10 @@ namespace ExpeditionAnew.Gameplay
             return changed;
         }
 
-        // Prototype rule: subtract defense, then apply critical multiplier. Minimum 1 damage.
-        private static int Damage(int attack, int defense, int percent) =>
-            (int)Math.Min(int.MaxValue, Math.Max(1L, ((long)attack - defense) * percent / 100));
+        // Prototype rule: subtract defense, then apply critical multiplier. Minimum damage comes from rules.
+        private int Damage(int attack, int defense, int percent) =>
+            (int)Math.Min(int.MaxValue,
+                Math.Max(Rules.daily.combat.minDamage, ((long)attack - defense) * percent / Rules.daily.combat.percentScale));
 
         private static uint Roll(RunState run) => NextRandom(ref run.random) % 100;
 
@@ -131,8 +132,14 @@ namespace ExpeditionAnew.Gameplay
 
         private void DefeatEnemy(RunState run)
         {
-            int coins = (IsFormal ? 3 : 1 + (int)(Roll(run) % 5)) + run.depth;
-            int chance = run.room == 4 ? 100 : Math.Min(100, 55 + run.depth * 10);
+            int coins = (IsFormal
+                ? Rules.daily.drop.coinBase
+                : Rules.daily.drop.coinTutorialBase + (int)(Roll(run) % Rules.daily.drop.coinTutorialRoll))
+                + run.depth;
+            int chance = run.room == 4
+                ? Rules.daily.drop.bossChancePercent
+                : Math.Min(Rules.daily.drop.maxChancePercent,
+                    Rules.daily.drop.baseChancePercent + run.depth * Rules.daily.drop.chancePerDepthPercent);
             Feedback = $"+王国币 ×{coins}";
             if (IsFormal)
             {
@@ -189,7 +196,7 @@ namespace ExpeditionAnew.Gameplay
         private bool DescendAtGate()
         {
             var run = Profile.run;
-            if (run?.atGate != true || run.depth >= 100000) return false;
+            if (run?.atGate != true || run.depth >= Rules.daily.combat.depthLimit) return false;
             run.depth++;
             run.room = run.enemyIndex = 0;
             run.atGate = false;

@@ -1,33 +1,35 @@
 # P2 Character
 
-> last-verified: 9492b47 + 未提交迁移 @ 2026-12-02
+> last-verified: f5b892f @ 2026-12-02
 
 ## 职责范围
-负责角色页：装备槽位、装备对比/穿戴、属性加点、藏身处设施。只发起 `ExpeditionGame` 的成长操作，不自行改模型或写存档。
+负责角色页：装备槽/娃娃、属性与设施升级卡、仓库装备格。只读 `P2Snapshot`，点击经 Bootstrap 转发到 Gameplay，不自行改模型。
 
 ## 关键路径
-- `261128GJ/Assets/Scripts/UI/ExpeditionChoices.cs` — 装备格、对比与穿戴
-- `261128GJ/Assets/Scripts/UI/DailyExpeditionControls.cs` — 正式模式策略/设施控件
+- `261128GJ/Assets/Scripts/UI/P2/` — `P2View.cs`、`EquipDollView.cs`、`EquipSlotView.cs`、`UpgradeCardView.cs`、`UpgradeGridView.cs`
+- `261128GJ/Assets/Scripts/UI/Storage/{StorageGridView,StorageCellView}.cs` — P2 复用的仓库格
 - `docs/ui/expedition-anew-ui-mockup.html` — 布局权威稿（`#p2`、`.equip-panel`、`#attrGrid`、`#facGrid`）
 
 ## 核心符号
-- `ExpeditionChoices.BuildGear()` (`ExpeditionChoices.cs:151`) — 装备槽与仓库装备格，按 `slot`/`value` 排序。
-- `ExpeditionChoices.ShowItem(string,int)` (`:181`)、`Compare(string)` (`:215`)、`Sheet(string,int)` (`:171`)、`Close()` (`:180`) — 物品详情与穿戴对比覆盖层。
-- `DailyExpeditionControls.OpenPolicy()` (`DailyExpeditionControls.cs:69`)、`OpenReports()` (`:125`)、`ShowReports(int,bool)` (`:127`) — 正式模式策略与战报。
-- 视觉稿槽位 `SLOTS` (`expedition-anew-ui-mockup.html:967`)：weapon/head/chest/legs/feet；`EQUIP` (`:1435`)、对比表 `#cmpSheet` (`:842`)。
+- `P2View` (`P2/P2View.cs`) — `P2Snapshot`；`gearGrid` 绑定 `StorageGridView + Common/ItemEntry`（`StorageGridMode.Ware`）；`LabelsCollide` 在 summary/count 指向同一 Text 时折叠文案；`ApplyTextColors()` 在 Awake/OnEnable/Refresh 三次写色。
+- `EquipDollView` / `EquipSlotView` (`P2/`) — 五个槽位（weapon/head/chest/legs/feet）与点选。
+- `UpgradeCardView` / `UpgradeGridView` (`P2/`) — 升级卡两列手工布局（gap 8）、`UpgradeLabels.Display` 把英文 id 映射为中文、`Lacks(have,need)` 判定材料不足。
+- `SettingRowView.SettingKind` (`P3/SettingRowView.cs`) — Range/Switch/Text/Button 枚举，P3 与 P2 共用。
+- `SnapshotMapper.BuildP2` (`Bootstrap/SnapshotMapper.cs:56`) — P2 快照构造；槽位/装备/属性/设施分别由 `Slots` (`:137`)、`Gear` (`:152`)、`Attributes` (`:176`)、`Facilities` (`:197`) 生成。
+- 视觉稿槽位 `SLOTS` (`expedition-anew-ui-mockup.html:967`) — weapon/head/chest/legs/feet；早期 `off/护手` 笔误已修为 `weapon/武器`。
 
 ## 依赖关系
-- 上游: core/domain-types.md、core/rules-model.md、data/item-catalog.md、gameplay/RunSimulation、gameplay/DailyLoop、ui/Navigation、ui/Prefabs。
-- 下游: bootstrap/CompositionRoot、tests/PlayMode。
+- 上游: core/domain-types.md、data/item-catalog.md、ui/Storage、ui/Prefabs、bootstrap/SnapshotMapper。
+- 下游: bootstrap/CompositionRoot（点击转发到 `game.Upgrade` / `game.Build` / 装备）、tests/PlayMode（迁移中）。
 
 ## 数据与配置
-- 装备槽与属性来自 SO 目录与 `ExpeditionRules`；正式设施/加点口径见 v2 设计稿 §3.2。
+- 装备/属性/设施定义来自 SO 目录与 `ExpeditionRules.json`；文案映射集中在 `UpgradeCardView.UpgradeLabels`。
 
 ## 已知约束 / 坑
-- 视觉稿早期 `off/护手` 笔误已修为 `weapon/武器`（SLOTS、EQUIP、GEAR g8/g9 同步，新增新手短剑 g9）；**以 v2 设计稿与当前 HTML 为准**。
-- 原 `ExpeditionChoices` 把 P1/P2/P3 控件混在一个类里；独立 P2 单元**未实现**，当前是 partial 拆分过渡态。
-- PlayMode 测试按生成按钮文本定位（如「雾行头盔  120」「穿戴」），改文案会打断测试。
-- 本页文件从旧 UI 路径迁来，尚未首次编译验证。
+- `gearCountLabel` 与 `gearSummaryLabel` 在场景中指向同一 Text（已由 `LabelsCollide` 兜底），建议拆成两个 Text。
+- 新增视图字段若由场景绑定，必须同步更新预制体/场景；序列化字段缺失会静默为 null。
+- Legacy `ExpeditionChoices`/`DailyExpeditionControls` 仍绑定在场景中，待删除（见 repo/layout.md「已知债务」）。
+- PlayMode 测试按 legacy UI 编写，正在迁移，尚未通过。
 
 ## Links
 - Parent: INDEX.md

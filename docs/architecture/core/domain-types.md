@@ -1,6 +1,6 @@
 # Domain Types
 
-> last-verified: 9492b47 + 未提交迁移 @ 2026-12-02
+> last-verified: f5b892f @ 2026-12-02
 
 ## 职责范围
 定义可序列化的玩家/单趟/日循环 DTO 及不变量校验，是 Gameplay 与 UI 共用的数据形状。不做规则计算，不读写磁盘。
@@ -32,7 +32,7 @@
 - `version` 非 1 直接拒绝；新增字段必须 `[JsonProperty(Required = Required.Default)]` 且带字段初始化值，否则旧档加载失败。
 - `run` 与 `result` 互斥；`atGate` 意味着 room 4 且敌人血量为 0。
 - 日循环字段的合法值依赖 `ExpeditionRules.daily`；单独构造 DTO 时须先经 `DailyExpeditionState.Validate`。
-- 本层从 `Assets/Game/Scripts/Expedition/` 迁到 `Assets/Scripts/Core/`，尚未首次编译验证。
+- 本层从 `Assets/Game/Scripts/Expedition/` 迁到 `Assets/Scripts/Core/`，已编译通过（审计 0 error）；Core 允许 `Newtonsoft.Json` 仅用于序列化特性，`UnityEngine.*` 仍禁止。
 
 ## Links
 - Parent: INDEX.md

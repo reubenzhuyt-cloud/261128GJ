@@ -72,8 +72,12 @@ namespace ExpeditionAnew.Gameplay
 
         public bool ChangePolicy(int depth, int retreat, int medicine, int pickup, int spare, DateTimeOffset now)
         {
-            if (!IsFormal || depth < 1 || depth > 20 || retreat < 10 || retreat > 90 ||
-                medicine < 10 || medicine > 90 || pickup < 0 || pickup > 4 || spare < 0 || spare > 5)
+            var policy = Rules.daily.policy;
+            if (!IsFormal || depth < 1 || depth > policy.maxDepth ||
+                retreat < policy.minHealth || retreat > policy.maxHealth ||
+                medicine < policy.minHealth || medicine > policy.maxHealth ||
+                pickup < 0 || pickup > policy.maxPickupPriority ||
+                spare < 0 || spare > policy.maxSpareGear)
                 return false;
             AdvanceDaily(now);
             var state = Profile.daily;
@@ -240,7 +244,7 @@ namespace ExpeditionAnew.Gameplay
             Day.maxHealth = ExpeditionMath.Whole((Day.baseHealth + gear.Sum(item => (double)item.hp)) * Day.trainingMultiplier);
             Day.attack = ExpeditionMath.Whole((Day.baseAttack + gear.Sum(item => (double)item.atk)) * Day.trainingMultiplier);
             Day.defense = ExpeditionMath.Whole((Day.baseDefense + gear.Sum(item => (double)item.def)) * Day.trainingMultiplier, 0);
-            Day.attackSpeed = Math.Min(3, Day.baseSpeed * (1 + gear.Sum(item => item.speed)) * Day.trainingMultiplier);
+            Day.attackSpeed = Math.Min(Rules.daily.combat.attackSpeedCap, Day.baseSpeed * (1 + gear.Sum(item => item.speed)) * Day.trainingMultiplier);
         }
 
         private void StartFormalRun()
@@ -332,13 +336,14 @@ namespace ExpeditionAnew.Gameplay
             if (hp * 100 < RetreatHealth) return $"撤离 · 血量低于 {RetreatHealth}%";
             if (run.depth >= TargetDepth) return $"撤离 · 已到达第 {TargetDepth} 层";
             int potions = run.bag.GetValueOrDefault("potion");
-            double rating = Day.attack * Day.attackSpeed * ExpeditionMath.CritMultiplier(Day) *
-                (Day.maxHealth + (double)potions * Rules.catalog["potion"].healing) / 1000;
+            var ratingTuning = Rules.daily.rating;
+            double rating = Day.attack * Day.attackSpeed * ExpeditionMath.CritMultiplier(Day, Rules.daily.combat.percentScale) *
+                (Day.maxHealth + (double)potions * Rules.catalog["potion"].healing) / ratingTuning.potionHpDivisor;
             double demand = FloorDifficulty(run.depth + 1);
-            double difficulty = Math.Min(1, demand / rating / 2);
+            double difficulty = Math.Min(1, demand / rating / ratingTuning.difficultyDivisor);
             double value = Math.Min(1, run.bag.Sum(x => (double)Rules.catalog[x.Key].value * x.Value) /
                 (Day.bagCapacity * Rules.daily.averageItemValue));
-            double condition = 1 - (0.6 * hp + 0.4 * Math.Min(1, rating / demand));
+            double condition = 1 - (ratingTuning.hpWeight * hp + ratingTuning.ratingWeight * Math.Min(1, rating / demand));
             double supplies = Profile.daily.potionsAtStart == 0 ? (potions > 0 ? 0 : 1) :
                 1 - Math.Min(1, potions / (double)Profile.daily.potionsAtStart);
             double risk = Preset.difficulty * difficulty + Preset.value * value +
@@ -356,10 +361,10 @@ namespace ExpeditionAnew.Gameplay
             {
                 int count = Rules.rooms[i].count;
                 double room = (double)ExpeditionMath.ScaledHealth(Rules, depth, i) *
-                    ExpeditionMath.ScaledAttack(Rules, depth, i) * count * count * count / 1000;
+                    ExpeditionMath.ScaledAttack(Rules, depth, i) * count * count * count / Rules.daily.rating.floorDivisor;
                 total += i == Rules.rooms.Length - 1 ? room * Rules.daily.bossWeight : room;
             }
-            return Math.Max(0.01, total);
+            return Math.Max(Rules.daily.rating.minFloorDifficulty, total);
         }
 
         private int ExpectedDrop(string id, int hundredths)
@@ -383,7 +388,7 @@ namespace ExpeditionAnew.Gameplay
 
         private void RememberMoment(string message)
         {
-            if (Day.reports.Count == 0 && Profile.run.moments.Count < 24) Profile.run.moments.Add(message);
+            if (Day.reports.Count == 0 && Profile.run.moments.Count < Rules.daily.loot.maxMoments) Profile.run.moments.Add(message);
         }
 
         private void AppendDiscard((string id, int count) discarded)
@@ -416,7 +421,7 @@ namespace ExpeditionAnew.Gameplay
             var item = Rules.catalog[id];
             bool preferred = priority == 2 && item.type == "材料" ||
                 priority == 3 && item.slot != null || priority == 4 && item.type == "收集品";
-            return (double)item.value * count * (preferred ? 2 : 1);
+            return (double)item.value * count * (preferred ? Rules.daily.loot.preferenceMultiplier : 1);
         }
 
         private static void Take(Dictionary<string, int> items, string id, int count)

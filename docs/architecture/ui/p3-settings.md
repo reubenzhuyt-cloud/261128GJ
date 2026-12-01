@@ -1,32 +1,33 @@
 # P3 Settings
 
-> last-verified: 9492b47 + 未提交迁移 @ 2026-12-02
+> last-verified: f5b892f @ 2026-12-02
 
 ## 职责范围
-负责设置页：音乐音量、音效/震动开关、存档状态与清档按钮展示。只通过会话控制器的 `Apply` 写偏好，不直接写存档。
+负责设置页：音乐音量、音效/震动开关、存档状态与清档按钮展示。只把变更交给 Bootstrap 的 `Change`，不直接写存档。
 
 ## 关键路径
-- `261128GJ/Assets/Scripts/UI/ExpeditionChoices.cs` — `SetupSettings`
-- `261128GJ/Assets/Scripts/UI/ExpeditionSession.cs` — `SetVolume` / `Apply`
-- `docs/ui/expedition-anew-ui-mockup.html` — 布局权威稿（`#p3`、`.set-row`）
+- `261128GJ/Assets/Scripts/UI/P3/{P3View.cs,SettingRowView.cs}` — 设置页与设置行
+- `261128GJ/Assets/Prefabs/UI/SettingRow.prefab` — `SettingRowView` 预制体
+- `261128GJ/Assets/Scripts/Bootstrap/GameBootstrapper.cs` — 三个偏好回调
 
 ## 核心符号
-- `ExpeditionChoices.SetupSettings()` (`ExpeditionChoices.cs:110`) — 音乐 `Slider` → `view.SetVolume`，音效/震动开关 → `view.Apply`。
-- `ExpeditionSession.SetVolume(float)` (`ExpeditionSession.cs:41`)、`ToggleSound()` (`:149`)、`Apply(Func<bool>)` (`:32`) — 偏好写入统一走 `Change`→保存→刷新。
-- 偏好字段 `musicVolume` / `soundEffects` / `vibration` (`PlayerProfile.cs:43`、`:44`、`:45`)，无独立设置文件。
-- 视觉稿设置行 (`expedition-anew-ui-mockup.html:781`–`:802`)：音乐、音效、震动、存档、清除存档（仅开发构建可用，原型中按钮 disabled）。
+- `P3View` (`P3/P3View.cs`) — `Bind` 同时写页头与页脚版本（`headerVersionText`）。
+- `SettingRowView` (`P3/SettingRowView.cs`) — `public enum SettingKind { Range, Switch, Text, Button }`；`SetSwitch` 同步轨道色/滑块位移/滑块色；`SetRange` 的 `RefreshSliderVisual` 按 direction/reverse 写 `slider.fillRect` 与 `handleRect` 的 anchor 并清零 offset。
+- `GameBootstrapper.OnMusicChanged` (`:315`)、`OnSoundEffectsChanged` (`:321`)、`OnVibrationChanged` (`:327`) — 偏好变更统一走 `Change` (`:347`) → 保存 → 刷新。
+- 偏好字段 `musicVolume` / `soundEffects` / `vibration` (`PlayerProfile.cs:43`–`:45`)，无独立设置文件。
 
 ## 依赖关系
-- 上游: core/domain-types.md（偏好字段）、bootstrap/CompositionRoot（保存路径）、ui/Navigation。
-- 下游: tests/PlayMode（音量与开关持久化）。
+- 上游: core/domain-types.md（偏好字段）、bootstrap/CompositionRoot、ui/Navigation。
+- 下游: tests/PlayMode（迁移中）。
 
 ## 数据与配置
-- 偏好存放在 `PlayerProfile`，由 gameplay/ProfileStore 随主档保存；音量保存有 0.35s 防抖。
+- 偏好存放在 `PlayerProfile`，由 gameplay/ProfileStore 随主档保存。
 
 ## 已知约束 / 坑
+- `SettingRow` 预制体的 `slider` 必须有 `fillRect`/`handleRect`，否则填充与滑块不显示。
 - 「清除存档」按钮在原型中 disabled，正式实现**未实现**；不得假定已可用。
-- 独立 P3 单元尚未从 `ExpeditionChoices` 拆出。
-- 本页文件从旧 UI 路径迁来，尚未首次编译验证。
+- Legacy `ExpeditionChoices` 的设置逻辑仍绑定在场景中，待删除（见 repo/layout.md「已知债务」）。
+- PlayMode 测试按 legacy UI 编写，正在迁移，尚未通过。
 
 ## Links
 - Parent: INDEX.md
