@@ -37,7 +37,7 @@ namespace ExpeditionAnew.UI
         [SerializeField] private Image switchKnobImage;
 
         private bool wired;
-        private SettingKind kind = SettingKind.Text;
+        [SerializeField] private SettingKind kind = SettingKind.Text;
 
         public event Action<float> SliderChanged;
         public event Action<bool> ToggleChanged;
@@ -47,8 +47,19 @@ namespace ExpeditionAnew.UI
 
         private void Awake()
         {
+            InferKindFromRoots();
             Wire();
             if (toggle) ApplySwitchVisual(toggle.isOn);
+        }
+
+        // 只读推断：kind 仍为默认 Text 且另有变体根处于激活态时，按其反推 kind。
+        // 只用 activeSelf 读取预制体手工编排的显隐，绝不调用 SetActive 改动任何激活状态。
+        private void InferKindFromRoots()
+        {
+            if (kind != SettingKind.Text) return;
+            if (rangeRoot && rangeRoot.activeSelf) kind = SettingKind.Range;
+            else if (switchRoot && switchRoot.activeSelf) kind = SettingKind.Switch;
+            else if (buttonRoot && buttonRoot.activeSelf) kind = SettingKind.Button;
         }
 
         private void OnEnable() => Wire();

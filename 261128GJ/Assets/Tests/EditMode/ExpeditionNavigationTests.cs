@@ -2,34 +2,32 @@ using ExpeditionAnew.UI;
 using NUnit.Framework;
 using UnityEngine;
 
+/// <summary>
+/// PagePager 的轴仲裁与翻页边界。只调用公开方法，不依赖场景：
+/// 未接线 track 时 GoTo 只改状态、不触碰布局，因此可以在 EditMode 下安全运行。
+/// </summary>
 public sealed class ExpeditionNavigationTests
 {
-    [TestCase(-120, 10, 1, 1)]
-    [TestCase(120, 10, 1, -1)]
-    [TestCase(100, 85, 1, 0)]
-    [TestCase(40, 110, 1, 0)]
-    [TestCase(-52, 0, 1, 0)]
-    [TestCase(-120, 10, 2, 0)]
-    public void SwipeDirectionUsesCanvasDistance(float x, float y, float scale, int expected)
+    // IsHorizontalGesture: |x|/scale > MinDrag(12) 且 |x|/scale > |y|/scale * AxisRatio(1.4)
+    [TestCase(13f, 0f, true)]
+    [TestCase(-52f, 0f, true)]
+    [TestCase(12f, 0f, false)]   // 恰好 12px，未超过阈值
+    [TestCase(-12f, 0f, false)]
+    [TestCase(100f, 85f, false)] // 近乎对角：100 不大于 85 * 1.4
+    [TestCase(40f, 110f, false)] // 竖向为主
+    [TestCase(20f, 14f, true)]   // 20 / 14 = 1.43，刚过 1.4
+    [TestCase(20f, 15f, false)]  // 20 / 15 = 1.33，不足 1.4
+    [TestCase(17f, 12f, true)]   // 17 / 12 = 1.417，压线通过
+    [TestCase(18f, 13f, false)]  // 18 / 13 = 1.385，压线失败
+    [TestCase(0f, 0f, false)]
+    [TestCase(0f, 200f, false)]
+    public void IsHorizontalGestureArbitratesAxisAtThresholds(float x, float y, bool expected)
     {
-        Assert.That(PageNavigator.SwipePageOffset(new Vector2(x, y), scale), Is.EqualTo(expected));
-    }
-
-    [TestCase(1, 2, true)]
-    [TestCase(0, 9, true)]
-    [TestCase(2, -9, true)]
-    [TestCase(0, 0, false)]
-    [TestCase(2, 2, false)]
-    public void PageSelectionStaysWithinBounds(int start, int request, bool changes)
-    {
-        var root = new GameObject("Navigation");
+        var root = new GameObject("Pager", typeof(RectTransform));
         try
         {
-            var navigator = root.AddComponent<PageNavigator>();
-            Assert.That(navigator.CurrentPage, Is.Zero);
-            navigator.SelectPage(start);
-            Assert.That(navigator.SelectPage(request), Is.EqualTo(changes));
-            Assert.That(navigator.CurrentPage, Is.EqualTo(Mathf.Clamp(request, 0, 2)));
+            var pager = root.AddComponent<PagePager>();
+            Assert.That(pager.IsHorizontalGesture(new Vector2(x, y)), Is.EqualTo(expected));
         }
         finally
         {
@@ -37,17 +35,57 @@ public sealed class ExpeditionNavigationTests
         }
     }
 
-    [TestCase(1080, 1920, 24, 90, 40)]
-    [TestCase(1080, 2340, 0, 116, 58)]
-    [TestCase(768, 1024, 0, 32, 25)]
-    public void PortraitPanelFitsWithinSafeArea(int width, int height, int insetX, int top, int bottom)
+    [TestCase(-4, 0, false)]
+    [TestCase(0, 0, false)]
+    [TestCase(1, 1, true)]
+    [TestCase(2, 2, true)]
+    [TestCase(3, 2, true)]
+    [TestCase(99, 2, true)]
+    [TestCase(-99, 0, false)]
+    public void GoToClampsToThreePages(int request, int expected, bool moved)
     {
-        var safe = new Rect(insetX, bottom, width - 2 * insetX, height - top - bottom);
-        var anchors = PortraitSafeArea.CalculateAnchors(safe, new Vector2(width, height));
-        Assert.That(anchors.xMin * width, Is.GreaterThanOrEqualTo(safe.xMin - 0.01f));
-        Assert.That(anchors.xMax * width, Is.LessThanOrEqualTo(safe.xMax + 0.01f));
-        Assert.That(anchors.yMin, Is.EqualTo(safe.yMin / height).Within(0.0001f));
-        Assert.That(anchors.yMax, Is.EqualTo(safe.yMax / height).Within(0.0001f));
-        Assert.That(anchors.width * width, Is.LessThanOrEqualTo(safe.height * 0.70f + 0.01f));
+        var root = new GameObject("Pager", typeof(RectTransform));
+        try
+        {
+            var pager = root.AddComponent<PagePager>();
+            Assert.That(pager.CurrentPage, Is.Zero, "初始页必须是第一页。");
+
+            int changes = 0;
+            pager.PageChanged += _ => changes++;
+
+            pager.GoTo(request, false);
+
+            Assert.That(pager.CurrentPage, Is.EqualTo(expected), "越界请求必须被钳制到 0..2。");
+            Assert.That(changes, Is.EqualTo(moved ? 1 : 0), "只有真正换页才触发 PageChanged。");
+        }
+        finally
+        {
+            Object.DestroyImmediate(root);
+        }
+    }
+
+    [Test]
+    public void ConsecutiveGoToRequestsReportEachChangeOnce()
+    {
+        var root = new GameObject("Pager", typeof(RectTransform));
+        try
+        {
+            var pager = root.AddComponent<PagePager>();
+            var visited = new System.Collections.Generic.List<int>();
+            pager.PageChanged += index => visited.Add(index);
+
+            pager.GoTo(1, false);
+            pager.GoTo(1, false);
+            pager.GoTo(2, false);
+            pager.GoTo(0, false);
+            pager.GoTo(-3, false);
+
+            Assert.That(pager.CurrentPage, Is.Zero);
+            Assert.That(visited, Is.EqualTo(new[] { 1, 2, 0 }), "重复请求同一页不应重复派发。");
+        }
+        finally
+        {
+            Object.DestroyImmediate(root);
+        }
     }
 }

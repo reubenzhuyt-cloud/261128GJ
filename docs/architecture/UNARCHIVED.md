@@ -41,3 +41,15 @@
 - Affected paths: 261128GJ/Assets/Data/Rules/ExpeditionRules.json, 261128GJ/Assets/Scripts/Core/DailyExpeditionRules.cs, 261128GJ/Assets/Scripts/Core/ExpeditionMath.cs, 261128GJ/Assets/Scripts/Gameplay/DailyExpedition.cs, 261128GJ/Assets/Scripts/Gameplay/ExpeditionGame.cs
 - Change: daily 节新增 policy/combat/drop/rating/loot 五个分组（共 26 个字段），DTO 侧新增 PolicyLimits/CombatTuning/DropTuning/RatingTuning/LootTuning 五类且类内默认值与抽取前字面量逐个相等，DailyExpeditionRules.ApplyDefaults 在 Validate 与解析时补齐缺失段。抽取点：ChangePolicy 的 depth/health/pickup/spare 上下界改读 policy；UpdateCombatStats 攻速上限改读 combat.attackSpeedCap；DescendAtGate 深度上限改读 combat.depthLimit；DefeatEnemy 掉落率与王国币改读 drop；RetreatReason 的 potionHpDivisor/difficultyDivisor/hpWeight/ratingWeight 改读 rating；FloorDifficulty 的 floorDivisor/minFloorDifficulty 改读 rating；RememberMoment 上限改读 loot.maxMoments；PickupValue 偏好倍率改读 loot.preferenceMultiplier；Enter 起始补给改读 combat.startSupply；Damage 的最小伤害/百分比刻度改读 combat。ExpeditionMath 保持纯函数，CritMultiplier 与 WholeDamage 的 percentScale/minimum 改为带默认值的入参，由调用方传 rules 值。所有字面量原值不变，纯机械抽取。
 - Verification: 未验证：等待 Unity 编译与测试。已用 ConvertFrom-Json 校验 ExpeditionRules.json 解析成功且五个分组字段值与抽取前一致；已用 Unity 自带的 Library/Bee rsp 引用集离线编译 Core/Data/Gameplay/UI/Bootstrap/EditMode/PlayMode 七个程序集全部 0 error；未运行 Unity Editor，EditMode/PlayMode 未实际执行。
+
+## Delta: SettingRowView 序列化 kind 并加只读推断
+- Task/source: 健壮性修复，SettingRowView 内 `kind` 未序列化导致 `Kind` 恒为 Text
+- Affected paths: 261128GJ/Assets/Scripts/UI/P3/SettingRowView.cs
+- Change: `SettingRowView.cs:40` `kind` 改为 `[SerializeField]`，保留预制体手动编排值；`Awake`（`:48`）先调用新增 `InferKindFromRoots()`（`:55`），仅当 `kind` 为默认 `Text` 时按 `rangeRoot`→`switchRoot`→`buttonRoot` 的 `activeSelf` 反推真实 kind，全程只读、不调用 `SetActive`，`textRoot` 由默认值兜底；选 `Awake` 而非 `OnEnable`，因后者每次激活都会重跑并可能覆盖 `BindKind` 结果；`BindKind`（`:93`）仍为权威赋值入口，`Kind => kind`（`:46`）未改。`ApplySwitchVisual`/`SetSwitch`（`:151`/`:163`）不依赖 `kind`，未变。
+- Verification: 未验证，等待 Unity 编译；已 grep 确认 `Assets` 内无 `BindKind` 调用方，仅 `P3View.cs:132/137` 通过 `GetComponentInParent` 解析行。
+
+## Delta: PlayMode 测试改打新版三页 UI
+- Task/source: 重写 Assets/Tests/PlayMode 以匹配 Game UI 新页面（旧运行期拼装 UI 已停用）
+- Affected paths: 261128GJ/Assets/Tests/PlayMode/ExpeditionPreviewTests.cs, 261128GJ/Assets/Tests/PlayMode/Expedition.Navigation.PlayModeTests.asmdef
+- Change: ExpeditionPreviewTests 全量重写为 8 个 UnityTest，只驱动新公开 API：GameBootstrapper（规则/目录/Profile）、P1View.RefreshFromState + SetVisible、P2View/P3View.SetVisible + Bind、PagePager.GoTo/CurrentPage/PageChanged、StorageGridView.SetItems/Mode/ItemCount/VisibleRowCount、ItemDetailSheet.Open/Close/IsOpen/Current、SettlementSheet.Open/Data/HomeClicked、PlayerHudView HP 文案、ExpeditionGame.Enter/Advance。删除对 ExpeditionSession/ExpeditionChoices/LootGrid/PageNavigator/Portrait Canvas 的全部引用，也删掉 SendMessage("OnApplicationFocus") 触发方式（该调用即旧 OnApplicationFocus no receiver 报错源）。场景改用 SceneManager.LoadSceneAsync(Additive) 附加载入 + UnityTearDown 卸载；真实存档目录 Application.persistentDataPath/ExpeditionAnew 在 SetUp 整体改名为 .testbak、TearDown 还原，保证测试首帧为全新档且不写坏开发者档。asmdef 增加 Expedition.Bootstrap 引用（测试需要直接读 GameBootstrapper）。
+- Verification: 未验证：等待 Unity 测试运行
