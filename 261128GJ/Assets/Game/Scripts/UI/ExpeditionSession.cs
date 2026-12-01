@@ -33,6 +33,9 @@ namespace ExpeditionAnew
         private ProfileStore store;
         private bool waitingToContinue, paused, unfocused, blocked;
         private bool writePending;
+        private float nextDailyUpdate;
+        private bool clockWarning;
+        public Func<DateTimeOffset> LocalClock { get; set; } = () => DateTimeOffset.Now;
         private bool volumeChanged;
         private float volumeSaveTime;
         public void SetVolume(float volume)
@@ -62,8 +65,12 @@ namespace ExpeditionAnew
                 var rules = itemCatalog.LoadRules(configuration);
                 store = new ProfileStore(directory, rules);
                 game = new ExpeditionGame(store.Load(), rules);
-                if (!File.Exists(store.PathName)) store.Save(game.Profile);
-                waitingToContinue = Profile.run != null;
+                int previousReports = Profile.daily?.day?.reports.Count ?? 0;
+                int previousDate = Profile.daily?.day?.date ?? 0;
+                bool previousReturn = Profile.daily?.day?.returned ?? false;
+                bool dailyChanged = game.AdvanceDaily(LocalClock());
+                if (dailyChanged || !File.Exists(store.PathName)) store.Save(game.Profile);
+                waitingToContinue = !game.IsFormal && Profile.run != null;
                 heroPortrait = CombatPortrait.Attach(heroLabel, false);
                 enemyPortrait = CombatPortrait.Attach(enemyLabel, true);
                 for (int i = 0; i < targets.Length; i++)
@@ -80,7 +87,12 @@ namespace ExpeditionAnew
                     music.volume = Mathf.Clamp01(Profile.musicVolume);
                     music.Play();
                 }
+                if (game.IsFormal && Profile.run != null) choices.OpenBag();
                 Refresh();
+                var day = Profile.daily?.day;
+                if (dailyChanged && day != null && day.reports.Count > 0 &&
+                    (day.date != previousDate || day.reports.Count > previousReports || day.returned && !previousReturn))
+                    choices.OpenReports();
             }
             catch (Exception ex) { ShowError(ex); }
         }
@@ -104,7 +116,7 @@ namespace ExpeditionAnew
 
         public void EnterOrContinue()
         {
-            if (blocked) return;
+            if (blocked || game.IsFormal) return;
             choices.OpenBag();
             if (waitingToContinue)
             {
@@ -144,15 +156,43 @@ namespace ExpeditionAnew
 
         private void Change(Func<bool> action)
         {
-            if (blocked || game == null || !action()) return;
-            if (Save()) Refresh();
+            if (blocked || game == null) return;
+            try
+            {
+                bool advanced = game.AdvanceDaily(LocalClock());
+                if ((action() || advanced) && Save()) Refresh();
+            }
+            catch (Exception ex) { ShowError(ex); }
         }
         private void Update()
         {
             if (!blocked && volumeChanged && Time.unscaledTime >= volumeSaveTime) Save();
-            if (blocked || paused || unfocused || waitingToContinue || game?.Profile.run == null) return;
-            if (game.Advance(Time.deltaTime) && Save()) Refresh();
+            if (blocked || paused || unfocused || game == null) return;
+            if (game.IsFormal)
+            {
+                if (Time.unscaledTime < nextDailyUpdate) return;
+                nextDailyUpdate = Time.unscaledTime + 1f;
+                AdvanceDailyView();
+                return;
+            }
+            if (!waitingToContinue && game.Profile.run != null && game.Advance(Time.deltaTime) && Save()) Refresh();
         }
+        private void AdvanceDailyView()
+        {
+            try
+            {
+                var now = LocalClock();
+                bool warning = game.ClockWentBack(now);
+                if (game.AdvanceDaily(now))
+                {
+                    if (Save()) Refresh();
+                }
+                else if (warning != clockWarning) Refresh();
+                clockWarning = warning;
+            }
+            catch (Exception ex) { ShowError(ex); }
+        }
+
         private void OnApplicationPause(bool pause)
         {
             paused = pause;
@@ -167,7 +207,12 @@ namespace ExpeditionAnew
         private void OnDisable() => Checkpoint();
         private void Checkpoint()
         {
-            if (!blocked && (volumeChanged || game?.Profile.run != null)) Save();
+            if (!blocked && game?.IsFormal == true)
+            {
+                AdvanceDailyView();
+                if (volumeChanged && !blocked) Save();
+            }
+            else if (!blocked && (volumeChanged || game?.Profile.run != null)) Save();
         }
         private bool Save()
         {
@@ -198,6 +243,7 @@ namespace ExpeditionAnew
             entryPanel.SetActive(result == null && !fighting);
             combatPanel.SetActive(fighting);
             resultPanel.SetActive(result != null);
+            enter.gameObject.SetActive(!game.IsFormal);
             enter.interactable = true;
             enter.GetComponentInChildren<Text>().text = waitingToContinue ? "继续本趟远征" : "进入远征";
             if (run != null)
@@ -210,12 +256,14 @@ namespace ExpeditionAnew
                 var stages = Enumerable.Range(0, game.Rules.rooms.Length).Select(i =>
                     (i < run.room || run.atGate ? "✓" : i == run.room ? "●" : "○") + $"{run.depth}-{i+1}");
                 roomLabel.text = string.Join("   ", stages);
-                heroLabel.text = $"破雾者    {run.health}/{profile.maxHealth}";
+                heroLabel.text = $"破雾者    {run.health}/{game.CombatHealth}";
                 string sequence = run.room == 4 ? "首领" : $"{run.enemyIndex + 1}/{enemy.count}";
-                enemyLabel.text = $"{sequence}  {enemy.name}    {run.enemyHealth}/{enemy.health*run.depth}";
-                Meter(heroMeter, run.health, profile.maxHealth);
-                Meter(enemyMeter, run.enemyHealth, enemy.health*run.depth);
-                feedback.text = game.Feedback;
+                enemyLabel.text = $"{sequence}  {game.EnemyName}    {run.enemyHealth}/{game.EnemyMaxHealth}";
+                Meter(heroMeter, run.health, game.CombatHealth);
+                Meter(enemyMeter, run.enemyHealth, game.EnemyMaxHealth);
+                feedback.text = game.IsFormal
+                    ? $"{game.Feedback}\n{profile.daily.decision ?? "逐房间推进"}"
+                    : game.Feedback;
             }
             if (result != null)
             {
@@ -233,14 +281,14 @@ namespace ExpeditionAnew
             {
                 var offer = Array.Find(game.Rules.upgrades, o => o.target == targets[i]);
                 upgradeButtons[i].interactable = game.CanBuy(offer);
-                upgradeLabels[i].text = offer == null ? "未开放" : run != null ? "远征中锁定" :
+                upgradeLabels[i].text = offer == null ? "未开放" : run != null && !game.IsFormal ? "远征中锁定" :
                     $"{game.Rules.ItemName(offer.material)} {profile.inventory.GetValueOrDefault(offer.material)}/{offer.cost}   +{offer.amount}";
             }
             facilityStatus.text = buildingButtons.Count == 0 ? "设施尚未开放" : "藏身处设施";
             foreach (var pair in buildingButtons)
             {
                 var offer = game.Rules.facilities[pair.Key];
-                pair.Value.interactable = game.CanBuy(offer);
+                pair.Value.interactable = game.CanBuy(offer) && !game.AtFacilityLimit(pair.Key);
                 pair.Value.GetComponentInChildren<Text>().text = $"{offer.target} Lv.{profile.facilities.GetValueOrDefault(pair.Key)}   {game.Rules.ItemName(offer.material)} ×{offer.cost}";
             }
             sound.interactable = music && music.clip;

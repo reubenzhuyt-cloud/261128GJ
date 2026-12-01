@@ -12,5 +12,39 @@
     { "target": "defense", "material": "crystal", "cost": 1, "amount": 1 },
     { "target": "health", "material": "eternity", "cost": 1, "amount": 10 }
   ],
-  "facilities": {}
+  "facilities": {
+    "bag": { "target": "背包扩容", "material": "wood", "cost": 1, "amount": 1 },
+    "warehouse": { "target": "远征仓库扩建", "material": "ore", "cost": 1, "amount": 1 },
+    "training": { "target": "训练场", "material": "crystal", "cost": 2, "amount": 1 }
+  },
+  "daily": {
+    "bagCapacity": 12, "warehouseCapacity": 20, "bagPerLevel": 2, "warehousePerLevel": 10,
+    "capacityLevelLimit": 10, "trainingLevelLimit": 20, "initialSupplyLimit": 12,
+    "potionsPerRun": 3, "potionPrice": 15,
+    "trainingBonus": 0.01, "defenseConstant": 100, "floorGrowth": 0.08, "bossWeight": 3,
+    "averageItemValue": 12, "roomScale": [1.0, 1.1, 1.2, 1.3, 1.6],
+    "bossName": "棘冠兽",
+    "enemyPools": [
+      ["雾泥", "哥布林拾荒者", "虫族掘地者"],
+      ["雾泥", "腐囊", "虫族翅卫"],
+      ["哥布林鼓手", "虫族掘地者", "影从"],
+      ["腐囊", "雾行者", "虫族翅卫"]
+    ],
+    "secondaryDrops": [
+      { "room": 0, "item": "potion", "chance": 10 },
+      { "room": 1, "item": "wood", "chance": 25 },
+      { "room": 2, "item": "grass", "chance": 25 },
+      { "room": 3, "item": "ore", "chance": 25 },
+      { "room": 4, "item": "g1", "chance": 10 },
+      { "room": 4, "item": "g3", "chance": 5 }
+    ],
+    "presets": [
+      { "name": "保守", "difficulty": 0.40, "value": 0.35, "condition": 0.15, "supplies": 0.10, "threshold": 0.35,
+        "healthLine": 45, "medicineLine": 65, "maxDepth": 3, "spareGear": 1, "lossPercent": 0 },
+      { "name": "均衡", "difficulty": 0.30, "value": 0.30, "condition": 0.25, "supplies": 0.15, "threshold": 0.50,
+        "healthLine": 35, "medicineLine": 50, "maxDepth": 5, "spareGear": 2, "lossPercent": 10 },
+      { "name": "激进", "difficulty": 0.20, "value": 0.15, "condition": 0.45, "supplies": 0.20, "threshold": 0.70,
+        "healthLine": 20, "medicineLine": 35, "maxDepth": 7, "spareGear": 3, "lossPercent": 20 }
+    ]
+  }
 }

@@ -14,13 +14,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
   id: g8
   definition:
-    name: "“永恒”护手"
-    glyph: "手"
+    name: "“永恒”长剑"
+    glyph: "剑"
     rarity: "legend"
     type: "装备"
-    description: "传说结晶打磨的护手，握持时耳边有低鸣。"
+    description: "传说结晶打磨的长剑，握持时耳边有低鸣。"
     value: 560
     atk: 9
     def: 6
-    slot: "off"
+    slot: "weapon"
+    hp: 150
+    speed: 0.1
     starter: 1

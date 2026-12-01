@@ -26,13 +26,15 @@ namespace ExpeditionAnew
         public sealed class Item
         {
             public string name, glyph, rarity, type, description, slot;
-            public int value, atk, def, healing;
+            public int value, atk, def, healing, hp;
+            public double speed;
             public bool starter;
         }
         [JsonIgnore] public Dictionary<string, Item> catalog { get; private set; }
         public Encounter[] rooms;
         public Purchase[] upgrades;
         public Dictionary<string, Purchase> facilities;
+        public DailyExpeditionRules daily;
 
         public static ExpeditionRules Parse(string json, Dictionary<string, Item> catalog)
         {
@@ -45,7 +47,7 @@ namespace ExpeditionAnew
             {
                 var item = pair.Value;
                 if (item == null || string.IsNullOrWhiteSpace(item.name) || item.value < 0 ||
-                    item.atk < 0 || item.def < 0 || item.healing < 0 || string.IsNullOrWhiteSpace(pair.Key))
+                    item.atk < 0 || item.def < 0 || item.healing < 0 || item.hp < 0 || !(item.speed >= 0 && item.speed <= 3) || string.IsNullOrWhiteSpace(pair.Key))
                     throw new InvalidDataException($"物品配置无效：{pair.Key}");
             }
             foreach (string id in new[] { "coin", "potion" })
@@ -69,6 +71,8 @@ namespace ExpeditionAnew
                     throw new InvalidDataException("材料和目标属性的配置无效");
             }
             foreach (var facility in rules.facilities.Values) rules.ValidatePurchase(facility);
+            if (rules.daily == null) throw new InvalidDataException("缺少正式远征规则。");
+            rules.daily.Validate(counts.Length, catalog);
             return rules;
         }
 

@@ -14,8 +14,11 @@ namespace ExpeditionAnew
         public string id;
         public int room, enemyIndex, enemyHealth, health;
         public double untilPlayer, untilEnemy;
+        [JsonProperty(Required = Required.Default)] public double attackRemainder, damageRemainder;
         public uint random;
         public Dictionary<string, int> bag = new();
+        [JsonProperty(Required = Required.Default)] public List<string> bagOrder = new();
+        [JsonProperty(Required = Required.Default)] public List<string> moments = new();
     }
 
     [JsonObject(ItemRequired = Required.Always)]
@@ -30,6 +33,8 @@ namespace ExpeditionAnew
     {
         [JsonProperty(Required = Required.Default)] public Dictionary<string,string> equipped = new();
         [JsonProperty(Required = Required.Default)] public bool outfitted;
+        [JsonProperty(Required = Required.Default)] public DailyExpeditionState daily;
+        [JsonProperty(Required = Required.Default)] public bool starterSwordIssued;
         public int version = 1;
         public int maxHealth = 1000, attack = 10, defense = 10;
         public int critPercent = 5, critDamagePercent = 120;
@@ -45,6 +50,13 @@ namespace ExpeditionAnew
 
         public void Validate(ExpeditionRules rules)
         {
+            if (equipped != null && inventory != null && rules.catalog.TryGetValue("g8", out var legacy) &&
+                legacy.slot == "weapon" && equipped.TryGetValue("off", out var itemId) && itemId == "g8")
+            {
+                if (!equipped.TryAdd("weapon", itemId))
+                    inventory[itemId] = checked(inventory.GetValueOrDefault(itemId) + 1);
+                equipped.Remove("off");
+            }
             if (version != 1 || maxHealth <= 0 || attack <= 0 || defense < 0 || critPercent < 0 || critPercent > 100 ||
                 critDamagePercent < 100 || !(attackSpeed > 0 && attackSpeed <= 100) || (run != null && result != null))
                 throw new InvalidDataException("角色属性、版本或远征状态无效");
@@ -58,15 +70,28 @@ namespace ExpeditionAnew
                     throw new InvalidDataException("结算记录无效");
                 ValidateCounts(result.items);
             }
+            daily?.Validate(rules, run);
             if (run == null) return;
             if (!Guid.TryParse(run.id, out _) || run.room < 0 || run.room >= rules.rooms.Length)
                 throw new InvalidDataException("进行中的远征编号无效");
             var room = rules.rooms[run.room];
-            if (run.enemyIndex < 0 || run.enemyIndex >= room.count || run.health <= 0 || run.health > maxHealth ||
-                run.depth < 1 || (run.atGate ? run.room != 4 || run.enemyHealth != 0 : run.enemyHealth <= 0) || run.enemyHealth > (long)room.health * run.depth || run.random == 0 ||
-                !(run.untilPlayer > 0 && run.untilPlayer <= 1 / attackSpeed) || !(run.untilEnemy >= (run.atGate ? 0 : double.Epsilon) && run.untilEnemy <= 1))
+            var day = daily?.day;
+            int healthLimit = day?.maxHealth ?? maxHealth;
+            double speed = day?.attackSpeed ?? attackSpeed;
+            long enemyLimit = day == null ? (long)room.health * run.depth :
+                ExpeditionGame.ScaledHealth(rules, run.depth, run.room);
+            if (run.enemyIndex < 0 || run.enemyIndex >= room.count || run.health <= 0 || run.health > healthLimit ||
+                run.depth < 1 || (day != null && run.depth > 20) || (run.atGate ? run.room != 4 || run.enemyHealth != 0 : run.enemyHealth <= 0) || run.enemyHealth > enemyLimit || run.random == 0 ||
+                !(run.untilPlayer > 0 && run.untilPlayer <= 1 / speed) || !(run.untilEnemy >= (run.atGate ? 0 : double.Epsilon) && run.untilEnemy <= 1))
                 throw new InvalidDataException("远征血量或计时无效");
+            if (!(run.attackRemainder >= 0 && run.attackRemainder < 1 &&
+                run.damageRemainder >= 0 && run.damageRemainder < 1))
+                throw new InvalidDataException("远征期望伤害记录无效");
             ValidateCounts(run.bag);
+            if (day != null && (run.bagOrder == null || run.moments == null ||
+                run.bagOrder.Count != run.bag.Count || !run.bagOrder.ToHashSet().SetEquals(run.bag.Keys) ||
+                run.bag.Count > day.bagCapacity || run.bag.Any(x => x.Value == 0 || !rules.catalog.ContainsKey(x.Key))))
+                throw new InvalidDataException("正式远征背包无效。");
         }
 
         private static void ValidateCounts(Dictionary<string, int> entries)

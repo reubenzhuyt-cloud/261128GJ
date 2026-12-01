@@ -23,3 +23,9 @@
 - Affected paths: docs/Expedition Anew(明日远征)-261128GJ-v2.md, docs/ui/expedition-anew-ui-mockup.html
 - Change: 新增 v2 副本并把原稿留作对照。补全 3.1.4 战力/难度公式（Expect 层 + Show 层）、3.1.5 四维归一化与「单趟内角色自动决策、玩家只能改下一趟策略」、2.3 补算（整趟粒度、期望值、事件溯源、1 天窗口、时间回退）、3.1.7 三容器定名与失败装备损失（2 档 10%/3 档 20%，最多 1 件，无保底）、3.1.6.1 拾取规则、2.1.1 日节奏、3.2.4 策略参数集与 A/B/C 三方案、5.1/5.2 装备与设施口径、6.2 分场景 SFX、7.4/7.5 缺失页面与状态、8.1.1 层段—主题—怪物池对照、9 待定项。UI 稿装备槽 `off/护手` 改为 `weapon/武器`（SLOTS、EQUIP、GEAR g8/g9 同步，新增新手短剑）。后续按用户澄清修正：撤离判定点唯一固定在关卡之间（X-5 Boss 结算后），层内房间之间与 Boss 前均不可撤离，删除 `ForceRetreatBeforeBoss` 改为 `HpRetreatThreshold`（3.1.5.0）。
 - Verification: 文档 UTF-8 无 BOM、无替换字符；`grep` 确认无空标题与残留 `护手`/`当天物资箱` 命名；UI 稿仅改槽位 id 与装备注册，未运行浏览器校验。
+
+## Delta: 正式远征日循环和离线结算
+- Task/source: 飞书《明日远征》§2–3、§7 和 GitHub v2 修订 001aa73，按用户确认的飞书策略生效口径。
+- Affected paths: 261128GJ/Assets/Game/Scripts/Expedition/ExpeditionGame.cs, 261128GJ/Assets/Game/Scripts/Expedition/DailyExpedition.cs, 261128GJ/Assets/Game/Scripts/Expedition/DailyExpeditionState.cs, 261128GJ/Assets/Game/Scripts/UI/ExpeditionSession.cs, 261128GJ/Assets/Game/Scripts/UI/DailyExpeditionControls.cs, 261128GJ/Assets/Game/Data/ExpeditionRules.json
+- Change: 教程完成后自动进入按当地时间 08:00–18:00 推进的正式模式。当前趟策略即时更新，在线和同日补算共享战斗与结算，结束时将已撤离物资从远征仓库自动转入藏身处仓库。增加三容器容量、有限补给、战报、装备损失和次日整备快照，读旧档时迁移武器槽。18:00 将当前未撤离的一趟标记为归途截止。
+- Verification: Unity 6000.5.11f1 EditMode 35 项和 PlayMode 7 项通过，覆盖当前趟改策略、离线与在线一致性、结算幂等和场景流程。

@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace ExpeditionAnew
 {
-    public sealed class ExpeditionGame
+    public sealed partial class ExpeditionGame
     {
         public PlayerProfile Profile { get; }
         public ExpeditionRules Rules { get; }
@@ -21,30 +21,53 @@ namespace ExpeditionAnew
                 foreach (var item in rules.catalog.Where(p => p.Value.slot != null && p.Value.starter)) Add(profile.inventory, item.Key, 1);
                 profile.outfitted = true;
             }
+            if (!profile.starterSwordIssued && rules.catalog.ContainsKey("g9"))
+            {
+                if (profile.inventory.GetValueOrDefault("g9") == 0 && !profile.equipped.ContainsValue("g9"))
+                    Add(profile.inventory, "g9", 1);
+                profile.starterSwordIssued = true;
+            }
         }
 
         public bool Enter()
         {
-            if (Profile.run != null || Profile.result != null) return false;
+            if (IsFormal || Profile.run != null || Profile.result != null) return false;
+            StartRun(3);
+            return true;
+        }
+
+        private void StartRun(int potions)
+        {
             var guid = Guid.NewGuid();
             Profile.run = new RunState {
-                id = guid.ToString("N"), health = Profile.maxHealth, untilPlayer = 1 / Profile.attackSpeed,
+                id = guid.ToString("N"), health = CombatHealth, untilPlayer = 1 / CombatSpeed,
                 random = BitConverter.ToUInt32(guid.ToByteArray(), 0) | 1u
             };
-            Profile.run.bag["potion"] = 3;
+            if (potions > 0)
+            {
+                Profile.run.bag["potion"] = potions;
+                Profile.run.bagOrder.Add("potion");
+            }
+            if (IsFormal) RememberMoment($"满血出发 · 生命泉 {potions} 瓶");
             Spawn();
             Feedback = "进入裂隙";
-            return true;
         }
 
         private void Spawn()
         {
-            Profile.run.enemyHealth = checked(Enemy.health * Profile.run.depth);
+            Profile.run.enemyHealth = EnemyMaxHealth;
             Profile.run.untilEnemy = 1;
+            if (IsFormal && Profile.run.enemyIndex == 0)
+                RememberMoment($"{Profile.run.depth}-{Profile.run.room + 1} · 遭遇{EnemyName}");
         }
 
         // Attack clocks use event time so frame rate never changes the order of hits.
         public bool Advance(double seconds)
+        {
+            return !IsFormal && AdvanceCombat(ref seconds);
+        }
+
+        private bool AdvanceCombat(ref double seconds)
         {
             if (!(seconds > 0) || double.IsInfinity(seconds)) return false;
             bool changed = false;
@@ -58,9 +81,11 @@ namespace ExpeditionAnew
                 if (run.untilPlayer <= 0)
                 {
                     changed = true;
-                    run.untilPlayer = 1 / Profile.attackSpeed;
-                    bool critical = Roll(run) < Profile.critPercent;
-                    int hit = Damage(Attack, Enemy.defense, critical ? Profile.critDamagePercent : 100);
+                    run.untilPlayer = 1 / CombatSpeed;
+                    bool critical = !IsFormal && Roll(run) < Profile.critPercent;
+                    int hit = IsFormal
+                        ? WholeDamage(Day.attack * CritMultiplier(Day), ref run.attackRemainder)
+                        : Damage(Attack, Enemy.defense, critical ? Profile.critDamagePercent : 100);
                     run.enemyHealth = Math.Max(0, run.enemyHealth - hit);
                     Feedback = critical ? $"暴击  −{hit}" : $"命中  −{hit}";
                     if (run.enemyHealth == 0)
@@ -73,11 +98,15 @@ namespace ExpeditionAnew
                 {
                     changed = true;
                     run.untilEnemy = 1;
-                    int hit = Damage(checked(Enemy.attack * run.depth), Defense, 100);
+                    int hit = IsFormal
+                        ? WholeDamage(ScaledAttack(run.depth, run.room) * Rules.daily.defenseConstant /
+                            (Day.defense + Rules.daily.defenseConstant), ref run.damageRemainder)
+                        : Damage(checked(Enemy.attack * run.depth), Defense, 100);
                     run.health = Math.Max(0, run.health - hit);
-                    Feedback = step > 0 && run.untilPlayer == 1 / Profile.attackSpeed
+                    Feedback = step > 0 && run.untilPlayer == 1 / CombatSpeed
                         ? $"{Feedback}   ·   受击  −{hit}" : $"受击  −{hit}";
-                    if (run.health == 0) Settle("defeat");
+                    if (run.health == 0 && !IsFormal) Settle("defeat");
+                    if (run.health == 0) break;
                 }
             }
             return changed;
@@ -87,25 +116,46 @@ namespace ExpeditionAnew
         private static int Damage(int attack, int defense, int percent) =>
             (int)Math.Min(int.MaxValue, Math.Max(1L, ((long)attack - defense) * percent / 100));
 
-        private static uint Roll(RunState run)
+        private static uint Roll(RunState run) => NextRandom(ref run.random) % 100;
+
+        private static uint NextRandom(ref uint state)
         {
-            uint x = run.random;
+            uint x = state;
             x ^= x << 13;
             x ^= x >> 17;
             x ^= x << 5;
-            run.random = x;
-            return x % 100;
+            state = x;
+            return x;
         }
 
         private void DefeatEnemy(RunState run)
         {
-            int coins = 1 + (int)(Roll(run) % 5) + run.depth;
-            Add(run.bag, "coin", coins);
-            bool material = run.room == 4 || Roll(run) < Math.Min(100, 55 + run.depth * 10);
-            if (material) Add(run.bag, Enemy.drop, Enemy.quantity);
-            Feedback = $"+王国币 ×{coins}" + (material ? $"   +{Rules.ItemName(Enemy.drop)} ×{Enemy.quantity}" : "");
+            int coins = (IsFormal ? 3 : 1 + (int)(Roll(run) % 5)) + run.depth;
+            int chance = run.room == 4 ? 100 : Math.Min(100, 55 + run.depth * 10);
+            Feedback = $"+王国币 ×{coins}";
+            if (IsFormal)
+            {
+                AppendDiscard(Put(run.bag, run.bagOrder, Day.bagCapacity, "coin", coins, Profile.daily.pickupPriority));
+                int count = ExpectedDrop(Enemy.drop, Enemy.quantity * chance);
+                if (count > 0)
+                {
+                    Feedback += $"   +{Rules.ItemName(Enemy.drop)} ×{count}";
+                    AppendDiscard(Put(run.bag, run.bagOrder, Day.bagCapacity, Enemy.drop, count, Profile.daily.pickupPriority));
+                }
+                ApplySecondaryDrops(run);
+            }
+            else
+            {
+                Add(run.bag, "coin", coins);
+                if (run.room == Rules.rooms.Length - 1 || Roll(run) < chance)
+                {
+                    Add(run.bag, Enemy.drop, Enemy.quantity);
+                    Feedback += $"   +{Rules.ItemName(Enemy.drop)} ×{Enemy.quantity}";
+                }
+            }
             if (++run.enemyIndex == Enemy.count)
             {
+                if (IsFormal) RememberMoment($"{run.depth}-{run.room + 1} 通关 · 剩余生命 {run.health}");
                 run.enemyIndex = 0;
                 if (run.room == Rules.rooms.Length - 1)
                 {
@@ -122,14 +172,20 @@ namespace ExpeditionAnew
         private void HealBeforeRoom()
         {
             var run = Profile.run;
-            while (run.health < Profile.maxHealth && run.bag.GetValueOrDefault("potion") > 0)
+            int line = IsFormal ? MedicineHealth : 100;
+            while ((long)run.health * 100 < (long)CombatHealth * line &&
+                run.bag.GetValueOrDefault("potion") > 0)
             {
-                run.bag["potion"]--;
-                run.health += Math.Min(Profile.maxHealth - run.health, Rules.catalog["potion"].healing);
+                Take(run.bag, "potion", 1);
+                if (IsFormal && !run.bag.ContainsKey("potion")) run.bagOrder.Remove("potion");
+                run.health += Math.Min(CombatHealth - run.health, Rules.catalog["potion"].healing);
                 Feedback += $"   ·   自动使用{Rules.ItemName("potion")}";
+                if (IsFormal) RememberMoment($"使用生命泉 · 生命恢复至 {run.health}");
             }
         }
-        public bool Descend()
+        public bool Descend() => !IsFormal && DescendAtGate();
+
+        private bool DescendAtGate()
         {
             var run = Profile.run;
             if (run?.atGate != true || run.depth >= 100000) return false;
@@ -145,16 +201,16 @@ namespace ExpeditionAnew
         public int Defense => Profile.defense + Profile.equipped.Values.Sum(id => Rules.catalog[id].def);
         public bool Equip(string id)
         {
-            if (Profile.run != null || Profile.result != null || !Rules.catalog.TryGetValue(id, out var item) ||
-                item.slot == null || Profile.inventory.GetValueOrDefault(id) <= 0) return false;
+            if (!CanPrepare || !Rules.catalog.TryGetValue(id, out var item) ||
+                item.slot == null || AvailableInventory(id) <= 0) return false;
             Unequip(item.slot);
             Profile.equipped[item.slot] = id;
-            Profile.inventory[id]--;
+            Take(Profile.inventory, id, 1);
             return true;
         }
         public bool Unequip(string slot)
         {
-            if (Profile.run != null || Profile.result != null || !Profile.equipped.TryGetValue(slot, out var id)) return false;
+            if (!CanPrepare || !Profile.equipped.TryGetValue(slot, out var id)) return false;
             Add(Profile.inventory,id,1);
             return Profile.equipped.Remove(slot);
         }
@@ -167,7 +223,7 @@ namespace ExpeditionAnew
 
         public bool Extract()
         {
-            if (Profile.run?.atGate != true) return false;
+            if (IsFormal || Profile.run?.atGate != true) return false;
             Settle("extracted");
             return true;
         }
@@ -193,7 +249,7 @@ namespace ExpeditionAnew
 
         public bool CanBuy(Purchase offer)
         {
-            return Profile.run == null && Profile.result == null && offer != null &&
+            return CanPrepare && offer != null &&
                 Profile.inventory.TryGetValue(offer.material, out int held) && held >= offer.cost;
         }
 
@@ -214,7 +270,7 @@ namespace ExpeditionAnew
 
         public bool Build(string id)
         {
-            if (!Rules.facilities.TryGetValue(id, out var offer) || !CanBuy(offer)) return false;
+            if (!Rules.facilities.TryGetValue(id, out var offer) || !CanBuy(offer) || AtFacilityLimit(id)) return false;
             Add(Profile.facilities, id, offer.amount);
             Profile.inventory[offer.material] -= offer.cost;
             return true;

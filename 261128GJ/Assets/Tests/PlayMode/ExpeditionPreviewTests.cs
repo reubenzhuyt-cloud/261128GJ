@@ -221,6 +221,37 @@ public sealed class ExpeditionPreviewTests
         yield return null;
     }
 
+
+    [UnityTest]
+    public IEnumerator TutorialSwitchesToFormalExpeditionAndShowsReturnReport()
+    {
+        var now = new System.DateTimeOffset(2026, 12, 1, 17, 59, 50, System.TimeSpan.FromHours(8));
+        session.LocalClock = () => now;
+        session.SendMessage("OnApplicationFocus", true);
+        session.navigation.ShowExpedition();
+
+        FindButton(session.entryPanel, "完成教程").onClick.Invoke();
+        var safe = session.transform.parent.gameObject;
+        FindButton(safe, "进入正式远征").onClick.Invoke();
+        Assert.That(session.Profile.daily, Is.Not.Null);
+        Assert.That(session.combatPanel.activeInHierarchy, Is.True);
+        Assert.That(session.extract.gameObject.activeSelf, Is.False);
+
+        FindButton(session.combatPanel, "远征策略").onClick.Invoke();
+        FindButton(safe, "激进").onClick.Invoke();
+        Assert.That(session.Profile.daily.preset, Is.EqualTo(2));
+        var run = session.Profile.run;
+        now = now.AddSeconds(10);
+        yield return new WaitForSecondsRealtime(1.2f);
+
+        Assert.That(session.Profile.run, Is.Null);
+        Assert.That(session.Profile.daily.day.returned, Is.True);
+        Assert.That(session.Profile.daily.day.reports[0].kind, Is.EqualTo("cutoff"));
+        Assert.That(run.health, Is.GreaterThan(0));
+        FindButton(session.entryPanel, "远征战报").onClick.Invoke();
+        Assert.That(safe.transform.Find("详情遮罩/远征战报").gameObject.activeInHierarchy, Is.True);
+    }
+
     private static Button FindButton(GameObject root, string name) =>
         System.Array.Find(root.GetComponentsInChildren<Button>(true), button => button.name == name);
 

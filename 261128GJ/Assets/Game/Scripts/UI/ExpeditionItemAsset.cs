@@ -22,6 +22,8 @@ namespace ExpeditionAnew
             value = definition.value,
             atk = definition.atk,
             def = definition.def,
+            hp = definition.hp,
+            speed = definition.speed,
             healing = definition.healing,
             starter = definition.starter
         };

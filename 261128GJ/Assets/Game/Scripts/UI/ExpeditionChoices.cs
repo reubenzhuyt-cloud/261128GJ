@@ -6,7 +6,7 @@ using UnityEngine.UI;
 
 namespace ExpeditionAnew
 {
-    public sealed class ExpeditionChoices : MonoBehaviour
+    public sealed partial class ExpeditionChoices : MonoBehaviour
     {
         private ExpeditionSession view;
         private ExpeditionGame game;
@@ -20,8 +20,8 @@ namespace ExpeditionAnew
         private string gearSignature;
         private static readonly Color Paper = new(.96f,.94f,.89f), Card = new(.99f,.98f,.95f),
             Ink = new(.17f,.15f,.13f), Gold = new(.73f,.59f,.32f), Night = new(.11f,.12f,.14f);
-        private static readonly string[] Slots = {"head","chest","legs","feet","off"};
-        private static readonly string[] Names = {"头盔","胸甲","腿甲","靴子","护手"};
+        private static readonly string[] Slots = {"head","chest","legs","feet","weapon"};
+        private static readonly string[] Names = {"头盔","胸甲","腿甲","靴子","武器"};
 
         public void Setup(ExpeditionSession session, ExpeditionGame model, Text clock, Button descend,
             Button backpack, Button warehouse, Text backpackLabel, Text warehouseLabel)
@@ -61,6 +61,7 @@ namespace ExpeditionAnew
             var rect=(RectTransform)dialog;rect.anchorMin=Vector2.zero;rect.anchorMax=Vector2.one;
             rect.offsetMin=rect.offsetMax=Vector2.zero;dialog.gameObject.SetActive(false);
             view.loot.OnItem=ShowItem;
+            SetupDailyControls();
         }
         private void SelectTab(bool warehouse)
         {
@@ -74,23 +75,30 @@ namespace ExpeditionAnew
         public void Draw()
         {
             var profile=game.Profile; var run=profile.run;
-            deeper.gameObject.SetActive(run?.atGate==true);
-            view.extract.gameObject.SetActive(run?.atGate==true);
+            deeper.gameObject.SetActive(!game.IsFormal && run?.atGate == true);
+            view.extract.gameObject.SetActive(!game.IsFormal && run?.atGate == true);
             if(run!=null) deeper.GetComponentInChildren<Text>().text=$"进入 {run.depth+1}-1";
             restart.gameObject.SetActive(profile.result!=null);
             UpdateClock();
             entryTitle.text=$"破雾者   HP {profile.maxHealth}   攻 {game.Attack}   防 {game.Defense}";
             if(!string.IsNullOrEmpty(profile.lastOutcome)) entryTitle.text+="\n上趟远征  "+profile.lastOutcome;
             entryTitle.fontSize=20;
+            DrawDailyControls();
             SetTabStyle(bagTab, bagTabLabel, !inWarehouse);
             SetTabStyle(warehouseTab, warehouseTabLabel, inWarehouse);
-            var bag=inWarehouse?profile.inventory:run?.bag??profile.result?.items??new Dictionary<string,int>();
+            var day = profile.daily?.day;
+            bool inDailyWarehouse = game.IsFormal && day != null && !day.returned;
+            warehouseTabLabel.text = game.IsFormal && !inDailyWarehouse ? "藏身处仓库" : "远征仓库";
+            var bag = inWarehouse ? (inDailyWarehouse ? day.warehouse : profile.inventory) :
+                run?.bag ?? profile.result?.items ?? EmptyInventory;
             long value=bag.Sum(p=>(long)p.Value*(game.Rules.catalog.TryGetValue(p.Key,out var item)?item.value:0));
             view.lootTitle.text = $"{bag.Values.Sum()} 件 · 价值 {value}";
             view.loot.Show(bag,game.Rules,inWarehouse?"仓库暂无物品":"本趟暂无战利品");
             view.stock.text=run==null?$"王国币  {profile.inventory.GetValueOrDefault("coin")}    黑晶矿  {profile.inventory.GetValueOrDefault("ore")}":
                 $"本次收益  +{run.bag.Where(p=>p.Key!="potion").Sum(p=>(long)p.Value*(game.Rules.catalog.TryGetValue(p.Key,out var item)?item.value:0))}";
-            var signature=string.Join(",",profile.equipped.Values)+"|"+string.Join(",",profile.inventory.Where(p=>game.Rules.catalog.TryGetValue(p.Key,out var i)&&i.slot!=null).Select(p=>p.Key+":"+p.Value));
+            if (game.IsFormal && run != null)
+                view.stock.text += $"  ·  补给 {run.bag.GetValueOrDefault("potion")} 瓶";
+            var signature=string.Join(",",profile.equipped.Values) + (game.IsFormal ? "|正式|" : "|教程|") +"|"+string.Join(",",profile.inventory.Where(p=>game.Rules.catalog.TryGetValue(p.Key,out var i)&&i.slot!=null).Select(p=>p.Key+":"+p.Value));
             if(signature!=gearSignature){gearSignature=signature;BuildGear();}
         }
         private static void SetTabStyle(Button tab, Text label, bool active)
@@ -160,11 +168,11 @@ namespace ExpeditionAnew
                 Keep(ButtonAt(gear,game.Rules.ItemName(id)+"  "+game.Rules.catalog[id].value,col*.50f,(col+1)*.50f,232+n/2*48,44,()=>Compare(id)));n++;
             }
         }
-        private Transform Sheet(string title)
+        private Transform Sheet(string title, int height = 350)
         {
             foreach(Transform child in dialog){child.gameObject.SetActive(false);Destroy(child.gameObject);}
             dialog.gameObject.SetActive(true);dialog.SetAsLastSibling();
-            var panel=Panel(dialog,title,Card,.05f,.95f,0,350);
+            var panel=Panel(dialog,title,Card,.05f,.95f,0,height);
             var r=(RectTransform)panel;r.anchorMin=new Vector2(.05f,.5f);r.anchorMax=new Vector2(.95f,.5f);r.anchoredPosition=Vector2.zero;
             Label(panel,title,0,1,8,52,26);
             return panel;
@@ -192,7 +200,16 @@ namespace ExpeditionAnew
             Field("类型",i.type,2,0); Field("总价值",((long)i.value*quantity).ToString(),2,1);
             var description = i.healing > 0 ? $"{i.description} 恢复 {i.healing} 点生命。" : i.description;
             Label(p,description,.04f,.96f,241,38,16).color=Paper;
-            ButtonAt(p,"关闭",.18f,.82f,282,49,Close);
+            if (game.IsFormal && inWarehouse && game.Profile.daily.day?.returned != false &&
+                id != "coin" && game.AvailableInventory(id) > 0)
+            {
+                ButtonAt(p,$"卖出 1 件 · {i.value} 币",.04f,.55f,282,49,() => {
+                    view.Apply(() => game.Sell(id));
+                    Close();
+                });
+                ButtonAt(p,"关闭",.57f,.96f,282,49,Close);
+            }
+            else ButtonAt(p,"关闭",.18f,.82f,282,49,Close);
         }
         private static string Rarity(string id)=>id switch {"rare"=>"稀有","uncommon"=>"精良","epic"=>"史诗","legend"=>"传说",_=>"普通"};
         private void Compare(string id)
@@ -207,7 +224,7 @@ namespace ExpeditionAnew
             var left=ButtonAt(p,gain<0?"不换了":"放弃",0,.49f,275,55,Close);
             var wear=ButtonAt(p,old==null?"穿戴":"替换穿戴",.50f,1,275,55,()=>{view.Apply(()=>game.Equip(id));Close();});
             (gain<0?wear:left).image.color=Paper;
-            wear.interactable=game.Profile.run==null && game.Profile.result==null;
+            wear.interactable = game.CanPrepare && game.AvailableInventory(id) > 0;
         }
         private static void SetRect(Transform t,float left,float right,float top,float height)
         {

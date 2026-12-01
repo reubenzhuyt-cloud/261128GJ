@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.IO;
 using ExpeditionAnew;
 using NUnit.Framework;
@@ -190,5 +191,70 @@ public class ExpeditionFlowTests
         Assert.That(game.Profile.inventory["g1"],Is.EqualTo(1));
         Assert.That(game.Unequip("head"));
         Assert.That(game.Power,Is.Zero);
+    }
+
+    [Test] public void FormalPolicyAffectsTheCurrentRunAtItsNextDecision()
+    {
+        var now = new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.FromHours(8));
+        Assert.That(game.FinishTutorial(now), Is.True);
+        var run = game.Profile.run;
+        run.depth = 2;
+        run.room = 4;
+        run.atGate = true;
+        run.enemyHealth = 0;
+        run.bag["coin"] = 4;
+        run.bagOrder.Add("coin");
+
+        Assert.That(game.ChangePolicy(2, 10, 50, 0, 0, now), Is.True);
+        Assert.That(game.Profile.run, Is.SameAs(run));
+        game.AdvanceDaily(now.AddSeconds(1));
+        Assert.That(game.Profile.daily.day.reports[0].reason, Does.Contain("第 2 层"));
+        Assert.That(game.Profile.daily.day.warehouse["coin"], Is.EqualTo(4));
+        Assert.That(game.Profile.run, Is.Not.SameAs(run));
+    }
+
+    [Test] public void CutoffTransfersOnlyStagedRewardsAndCannotCreditTwice()
+    {
+        var end = new DateTimeOffset(2026, 12, 1, 18, 0, 0, TimeSpan.FromHours(8));
+        Assert.That(game.FinishTutorial(end.AddMilliseconds(-10)), Is.True);
+        var day = game.Profile.daily.day;
+        day.warehouse["coin"] = 12;
+        day.warehouseOrder.Add("coin");
+        game.Profile.run.room = 4;
+        game.Profile.run.bag["coin"] = 99;
+
+        Assert.That(game.AdvanceDaily(end), Is.True);
+        Assert.That(day.reports.Single().kind, Is.EqualTo("cutoff"));
+        Assert.That(game.Profile.inventory["coin"], Is.EqualTo(12));
+        Assert.That(game.Profile.run, Is.Null);
+        store.Save(game.Profile);
+
+        var resumed = new ExpeditionGame(store.Load(), rules);
+        Assert.That(resumed.AdvanceDaily(end.AddHours(1)), Is.False);
+        Assert.That(resumed.AdvanceDaily(end.AddMinutes(-1)), Is.False);
+        Assert.That(resumed.Profile.inventory["coin"], Is.EqualTo(12));
+        Assert.That(resumed.Profile.daily.day.received["coin"], Is.EqualTo(12));
+    }
+
+    [Test] public void CatchUpUsesTheSameResultsAsOnlineTicksAndSkipsPreviousDays()
+    {
+        var morning = new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.FromHours(8));
+        game.FinishTutorial(morning);
+        game.ChangePreset(0, morning);
+        store.Save(game.Profile);
+        var resumed = new ExpeditionGame(store.Load(), rules);
+
+        for (int i = 1; i <= 300; i++) game.AdvanceDaily(morning.AddSeconds(i));
+        resumed.AdvanceDaily(morning.AddSeconds(300));
+        Assert.That(resumed.Profile.daily.day.reports.Select(x => x.kind),
+            Is.EqualTo(game.Profile.daily.day.reports.Select(x => x.kind)));
+        Assert.That(resumed.Profile.daily.day.warehouse, Is.EquivalentTo(game.Profile.daily.day.warehouse));
+        Assert.That(resumed.Profile.run.health, Is.EqualTo(game.Profile.run.health));
+
+        var today = morning.AddDays(3).AddSeconds(10);
+        resumed.AdvanceDaily(today);
+        Assert.That(resumed.Profile.daily.day.date, Is.EqualTo(20261204));
+        Assert.That(resumed.Profile.daily.day.reports, Is.Empty);
+        Assert.That(resumed.Profile.run.depth, Is.EqualTo(1));
     }
 }
