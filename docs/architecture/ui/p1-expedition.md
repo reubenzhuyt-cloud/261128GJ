@@ -1,6 +1,6 @@
 # P1 Expedition
 
-> last-verified: f5b892f @ 2026-12-02
+> last-verified: b6f66dd @ 2026-12-02
 
 ## 职责范围
 负责远征页：场景化战斗画面、血条/房间覆盖层、背包/仓库格与撤离入口。只呈现 `P1Snapshot`，不做规则计算、不碰存档文件。
@@ -20,16 +20,17 @@
 
 ## 依赖关系
 - 上游: core/domain-types.md、data/item-catalog.md、gameplay/RunSimulation、gameplay/DailyLoop、ui/Navigation、ui/Prefabs、bootstrap/SnapshotMapper。
-- 下游: bootstrap/CompositionRoot、tests/PlayMode（迁移中）。
+- 下游: bootstrap/CompositionRoot、tests/PlayMode（8/8 通过，含 `SceneBootsRulesAndShowsOnlyP1`、`GameplayAdvancesAndP1ReflectsState`、`BagGridLaysOutSixColumnsWithRarityColor`）。
 
 ## 数据与配置
 - 展示数据全部来自 `P1Snapshot`（由 Bootstrap 构造）；视觉稿 `SLOTS`/`GEAR`/`RARITY` 是原型占位，正式值以 SO 为准。
 
 ## 已知约束 / 坑
-- delta「P1 战斗区重绘」已并入：250px 侧视战斗背景、左角色右怪物、血条/房间 chip 覆盖层及挥剑/斩击/冲撞动画；其证据是 HTML 原型，Unity 端表现未在 PlayMode 验证。
-- 动画只经 `IUiTween`；XTween 只允许在 `Common/UiTween.cs` 直接调用。
-- Legacy UI（`ExpeditionSession` 等）仍绑定在场景中，待删除（见 repo/layout.md「已知债务」）。
-- PlayMode 测试按 legacy UI 编写，正在迁移，尚未通过；P1 视图的端到端行为未由 PlayMode 覆盖。
+- delta「P1 战斗区重绘」已并入：250px 侧视战斗背景、左角色右怪物、血条/房间 chip 覆盖层及挥剑/斩击/冲撞动画；`UiTween.FadeIn` 实测为渐进动画（alpha 0 → 0.898 over ~2s），非跳变。
+- 动画只经 `IUiTween`；XTween 只允许在 `Common/UiTween.cs` 直接调用；场景必须保留 `XTween Manager`（见 repo/third-party.md）。
+- Legacy UI 已全部删除，场景 `missingScripts = 0`。
+- `P1Snapshot.Mobs`/`BagItems`/`WarehouseItems` 为 `[NonSerialized]` 运行期 DTO，新增列表字段时仍须按此处理，否则 Unity 序列化报错。
+- PlayMode 8/8 通过，P1 视图的启动、分页与状态反射已有端到端覆盖。
 
 ## Links
 - Parent: INDEX.md

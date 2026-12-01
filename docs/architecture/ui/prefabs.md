@@ -1,6 +1,6 @@
 # UI Prefabs
 
-> last-verified: f5b892f @ 2026-12-02
+> last-verified: b6f66dd @ 2026-12-02
 
 ## 职责范围
 登记 `Assets/Prefabs/UI/` 下 13 个可复用预制体及其根组件，供 P1/P2/P3 引用。只写清单与复用边界，不重复视图脚本职责（见 ui/p1-expedition.md 等）。
@@ -35,10 +35,11 @@
 - 序列化引用由场景/视图绑定；改名或改 GUID 会造成引用丢失。
 
 ## 已知约束 / 坑
-- 13 个预制体均已落盘并编译通过；旧契约「四类预制体未实现」已作废。
+- 本轮复核 `261128GJ/Assets/Prefabs/UI/` 仍为上述 13 个 `.prefab`（每个带 `.meta`），清单无增减。
 - 可复用块不得在代码里拼装；新预制体必须放本目录并挂对应 `*View` 组件。
 - 只有本页登记预制体清单；P1/P2/P3 只描述组合与状态，避免双写。
-- PlayMode 测试仍按 legacy UI 编写，正在迁移；预制体接线后的端到端行为尚未由 PlayMode 覆盖。
+- 多数预制体挂 `UiTween` 组件，依赖场景中的 `XTween Manager`；缺失时动画静默完成（见 repo/third-party.md）。
+- PlayMode 8/8 通过，已覆盖仓库格、物品详情表与结算表的端到端行为。
 
 ## Links
 - Parent: INDEX.md

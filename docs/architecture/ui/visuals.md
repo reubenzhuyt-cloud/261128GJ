@@ -1,34 +1,33 @@
-# Visual Adaptors
+# Visual Assets
 
-> last-verified: f5b892f @ 2026-12-02
+> last-verified: b6f66dd @ 2026-12-02
 
 ## 职责范围
-负责表现层适配：安全区/竖屏锚定与像素肖像渲染，以及 UI 贴图目录。既不触碰游戏状态，也不定义游戏规则。
+管理 UI 贴图目录与视觉资源约定。原来的安全区锚定与像素肖像组件（`PortraitSafeArea` / `CombatPortrait`）已随 legacy UI 删除；本页不再描述已不存在的类。
 
 ## 关键路径
-- `261128GJ/Assets/Scripts/UI/PortraitSafeArea.cs` — 锚定与字体选择
-- `261128GJ/Assets/Scripts/UI/CombatPortrait.cs` — `MaskableGraphic` 像素画
-- `261128GJ/Assets/Textures/UI/` — UI 贴图目录
+- `261128GJ/Assets/Textures/UI/` — UI 贴图目录（新增贴图需带 `.meta`）
+- `261128GJ/Assets/Scripts/UI/Common/UiTheme.cs` — 当前视觉令牌与稀有度映射的唯一来源
+- `261128GJ/Assets/Prefabs/UI/` — 视图预制体（清单见 ui/prefabs.md）
 
 ## 核心符号
-- `PortraitSafeArea` (`PortraitSafeArea.cs:7`) — `Awake` (`:14`)、`LateUpdate` (`:27`)、`UpdateAnchors` (`:45`)；从 `Screen.safeArea` 重算锚点，面板宽度上限为安全区高度的 70%。
-- `CalculateAnchors(Rect, Vector2)` (`PortraitSafeArea.cs:35`) — 纯函数，返回归一化锚点。
-- `CombatPortrait` (`CombatPortrait.cs:7`) — `Traveler` (`:9`) / `Shadow` (`:13`) 9×9 字符图。
-- `CombatPortrait.Attach(Text,bool)` (`CombatPortrait.cs:20`) — 给标签挂 36×36 图形；`Flash()` (`:36`) — 0.16s 非缩放白闪；`OnPopulateMesh` 直接生成 quad 保证小数缩放清晰。
+- `UiTheme` (`Common/UiTheme.cs`) — 颜色、稀有度 1..5 映射、圆角与字号，数值取自 `docs/ui/expedition-anew-ui-mockup.html`；含高对比令牌 `TextOnLight` (#2c2721)、`TextMutedOnLight` (#6b6154)、`TextFaintOnLight` (#8a7f6d，仅大字可用)。
+- 对比度实测（WCAG 相对亮度，#fffdf8 底）：14.56:1 / 5.97:1 / 3.87:1。
+- 已删除：`PortraitSafeArea.CalculateAnchors`、`CombatPortrait.Attach/Flash`；不得再引用这些符号或 `Portrait Canvas`。
 
 ## 依赖关系
-- 上游: UnityEngine.UI、宿主 OS 字体；不引用 core/ 任何类型。
-- 下游: ui/P1Expedition（肖像挂载）、tests/EditMode（锚点数学）、tests/PlayMode（场景字体校验）。
+- 上游: 视觉稿 `docs/ui/expedition-anew-ui-mockup.html`；不引用 core/ 任何类型。
+- 下游: ui/P1Expedition、ui/P2Character、ui/P3Settings、ui/Prefabs。
 
 ## 数据与配置
-- 字体候选：Microsoft YaHei、PingFang SC、Noto Sans CJK SC、Noto Sans SC、Arial（`PortraitSafeArea.cs:17`）。
-- UI 贴图放在 `261128GJ/Assets/Textures/UI/`；新贴图需保留 `.meta` GUID。
+- 新增颜色/字号令牌只加在 `UiTheme`，不要散落在视图脚本里。
+- UI 贴图放在 `261128GJ/Assets/Textures/UI/`；`.meta` GUID 必须提交并保持稳定。
 
 ## 已知约束 / 坑
-- CJK 字形覆盖依赖宿主 OS；PlayMode 断言解析出的字体含「远」字。
-- 面板宽度封顶为安全区高度 70%，宽屏设备仍保持竖屏比例。
 - XTween 由 `Common/UiTween.cs` 统一门面；本模块不直接引用第三方程序集。
-- 本页文件从旧 UI 路径迁来，已随 `Expedition.UI` 编译通过；PlayMode 测试仍在迁移中。
+- `Portrait Canvas` 已删除（连同 91 个对象）；不要再写依赖它的锚定逻辑。
+- 颜色改动的对比度需按 WCAG 复算；`TextFaintOnLight` 只能用于大字。
+- 最终状态 0 error / 0 warning、PlayMode 8/8 通过。
 
 ## Links
 - Parent: INDEX.md

@@ -1,6 +1,6 @@
 # Item Catalog
 
-> last-verified: f5b892f @ 2026-12-02
+> last-verified: b6f66dd @ 2026-12-02
 
 ## 职责范围
 以 ScriptableObject 注册物品/装备定义并合成 `ExpeditionRules`。不定义数值平衡（数值写在 SO 或 JSON），不写存档。
@@ -29,7 +29,7 @@
 - `ExpeditionItemAsset.cs` 与 `ExpeditionItemCatalog.cs` 已迁入 `Assets/Scripts/Data/`，属于 `Expedition.Data`（→ Core）；不得移回 UI 层。
 - `LoadRules` 对空引用、空 ID、重复 ID 一律抛 `InvalidDataException`；`.asset` 丢失 GUID 会导致目录出现空引用。
 - 当前 20 个 `.asset` 已核对存在；SO 内字段取值未逐一复核。
-- delta「P1 场景页签与物品目录资产」已并入：18 原型物品 + 装备由 SO 注册，ID 与存档格式兼容；当前 35/35 EditMode 通过，PlayMode 正按新 UI 迁移，尚未通过。
+- delta「P1 场景页签与物品目录资产」已并入：18 原型物品 + 装备由 SO 注册，ID 与存档格式兼容；最终实测 EditMode 41/41、PlayMode 8/8 通过。
 
 ## Links
 - Parent: INDEX.md

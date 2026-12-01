@@ -1,6 +1,6 @@
 # Profile Store
 
-> last-verified: f5b892f @ 2026-12-02
+> last-verified: b6f66dd @ 2026-12-02
 
 ## 职责范围
 拥有唯一本地存档文件的读写与备份生命周期，不做规则计算。本层是 Gameplay 中唯一允许文件 I/O 的模块。

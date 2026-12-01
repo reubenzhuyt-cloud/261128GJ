@@ -1,6 +1,6 @@
 # Rules JSON
 
-> last-verified: f5b892f @ 2026-12-02
+> last-verified: b6f66dd @ 2026-12-02
 
 ## 职责范围
 记录唯一数值来源的章节结构，标明每类数值该改在哪里。不负责解析代码（见 core/rules-model.md），不负责物品资产注册（见 data/item-catalog.md）。
@@ -15,7 +15,7 @@
 - `rooms` (`ExpeditionRules.json:3`) — 5 个房间，怪物数 `2,2,3,3,1`；末间为 80 HP Boss 掉落 `eternity`。
 - `upgrades` (`:10`) — 3 组固定配对：attack/mushroom、defense/crystal、health/eternity。
 - `facilities` (`:15`) — `bag`、`warehouse`、`training`（正式设施口径见 v2 设计稿）。
-- `daily` (`:20`) — 正式远征：三容器容量、有限补给、战力常量、层段成长、怪物池、次级掉落、A/B/C 预设与损失比例。
+- `daily` (`:20`) — 正式远征：三容器容量、有限补给、战力常量、层段成长、怪物池、次级掉落、A/B/C 预设与损失比例；本次新增五个调参分组：`policy` (`:24`，策略上下界)、`combat` (`:27`，攻速上限/深度上限/伤害刻度/起始补给)、`drop` (`:29`，掉落概率)、`rating` (`:31`，撤离评估权重与除数)、`loot` (`:33`，`maxMoments`/`preferenceMultiplier`)。DTO 侧对应 `PolicyLimits`/`CombatTuning`/`DropTuning`/`RatingTuning`/`LootTuning`，`DailyExpeditionRules.ApplyDefaults` 补齐缺失段。
 - 物品定义已迁移到 ScriptableObject（见 data/item-catalog.md）；JSON 中的 `catalog`/`items` 段不再承担物品注册。
 
 ## 依赖关系
@@ -29,8 +29,9 @@
 ## 已知约束 / 坑
 - 房间数量数组 `{2,2,3,3,1}` 与升级材料对在 `Parse` 中硬编码，改变文件结构须同步改代码。
 - 所有掉落 id 必须在 SO 物品目录中存在，否则 `Parse` 抛错。
-- delta「设计稿 v2 补齐闭环」已并入：撤离判定唯一在关卡之间（X-5 Boss 结算后），`ForceRetreatBeforeBoss` 已删除，改用 `HpRetreatThreshold`（v2 §3.1.5.0、§3.2.4）。文档核对过，JSON 是否已经同步该字段**未验证**（当前 `daily.presets` 用 `healthLine`，没有 `HpRetreatThreshold` 字段）。
-- 文件从 `Assets/Game/Data/` 迁到 `Assets/Data/Rules/`，已随各程序集编译通过；平衡常量硬编码债务见 repo/layout.md「已知债务」。
+- delta「设计稿 v2 补齐闭环」已并入：撤离判定唯一在关卡之间（X-5 Boss 结算后），`ForceRetreatBeforeBoss` 已删除改用 `HpRetreatThreshold`（v2 §3.1.5.0、§3.2.4）；当前 `daily.presets` 用 `healthLine`，设计稿字段名与 JSON 的对齐**仍未验证**。
+- 平衡常量硬编码债务**已解决**：`DailyExpedition.cs` / `ExpeditionGame.cs` / `ExpeditionMath.cs` 的字面量已机械抽取到 `daily` 五分组，DTO 默认值与抽取前一致，`ExpeditionMath` 仍为纯函数（值由参数传入），行为不变。
+- 文件从 `Assets/Game/Data/` 迁到 `Assets/Data/Rules/`，最终状态 0 error / 0 warning、EditMode 41/41、PlayMode 8/8。
 
 ## Links
 - Parent: INDEX.md

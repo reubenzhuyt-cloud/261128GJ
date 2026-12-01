@@ -1,6 +1,6 @@
 # Composition Root
 
-> last-verified: f5b892f @ 2026-12-02
+> last-verified: b6f66dd @ 2026-12-02
 
 ## 职责范围
 唯一组合根：把规则、存档、三个视图、分页器与三张弹层接起来，驱动推进与自动存档。不实现游戏规则（在 Gameplay）也不实现视图内部（在 UI）。
@@ -23,7 +23,7 @@
 
 ## 依赖关系
 - 上游: core/data/gameplay/ui 四层 + Unity.ugui；`XTween.Runtime` 仅由 UI 的 `Common/UiTween.cs` 触达。
-- 下游: tests/PlayMode（真实场景加载，迁移中）。
+- 下游: tests/PlayMode（真实场景加载，8/8 通过；直接引用 `GameBootstrapper`）。
 
 ## 数据与配置
 - `rulesConfiguration` TextAsset → `ExpeditionItemCatalog.LoadRules` → `ExpeditionRules`；存档目录默认 `Application.persistentDataPath/ExpeditionAnew`。
@@ -32,9 +32,9 @@
 ## 已知约束 / 坑
 - Gameplay 不暴露变更事件，因此靠 `Signature` 逐帧比对检测变化；新增会影响 UI 的字段必须加进 `Capture()` (`:424`) 的签名，否则界面不刷新。
 - 每个序列化引用独立告警并停用对应子系统；接线缺失时不要假设功能可用。
-- Legacy UI（`ExpeditionSession` 等）仍绑定在场景中，与新组合根并存，删除前注意不要重复绑定同一输入。
-- `ExpeditionSession.cs:75` 的 `File.Exists` 违反 UI 规则，属待删除的过渡态（见 repo/layout.md「已知债务」）。
-- PlayMode 测试正按新 UI 迁移，尚未通过；本节 wiring 由实现与静态编译验证，端到端场景行为未由 PlayMode 覆盖。
+- Legacy UI（`ExpeditionSession` 等）已全部删除，场景 `missingScripts = 0`；组合根是唯一的启动入口。
+- 本类持有 `File.*` 是合规的（Bootstrap 层允许），UI 层禁止；不要把这些保存逻辑下移到视图脚本。
+- PlayMode 8/8 通过，已覆盖启动装配、分页、弹层、设置与战斗推进；最终状态 0 error / 0 warning。
 
 ## Links
 - Parent: INDEX.md

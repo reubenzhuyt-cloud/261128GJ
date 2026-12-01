@@ -1,6 +1,6 @@
 # Rules Model
 
-> last-verified: f5b892f @ 2026-12-02
+> last-verified: b6f66dd @ 2026-12-02
 
 ## 职责范围
 把规则 JSON 文本解析为 DTO 并做结构校验；物品目录由外部传入。不读文件、不访问 UnityEngine、不决定玩法数值。

@@ -1,6 +1,6 @@
 # Assembly Definitions
 
-> last-verified: f5b892f @ 2026-12-02
+> last-verified: b6f66dd @ 2026-12-02
 
 ## 职责范围
 记录运行时与测试程序集的名称、引用边与平台限制，用于校验单向依赖。不负责目录路径语义（见 repo/layout.md），不负责第三方程序集（见 repo/third-party.md）。
@@ -34,11 +34,12 @@
 - 测试程序集可引用所有运行时层，运行时层不得引用测试。
 
 ## 已知约束 / 坑
-- 五个 asmdef 已编译通过；审计实测 0 compile error / 0 warning、35/35 EditMode 通过。PlayMode 测试按 legacy UI 编写，正在迁移，尚未通过。
+- 七个程序集（五个运行时 + 两个测试）全部编译通过；最终实测 0 error / 0 warning、EditMode 41/41、PlayMode 8/8。
 - Core 使用 `Newtonsoft.Json`（`ExpeditionRules.cs:4`、`PlayerProfile.cs:5`）；AGENTS.md 已显式允许，其他外部包仍禁止。
 - `Expedition.UI` 对 `XTween.Runtime` 的引用已生效，但只有 `Common/UiTween.cs` 允许直接调用 XTween。
 - 新增 `.cs` 必须落在上述 asmdef 目录内，否则编译进默认程序集、绕过层检查。
-- 旧程序集名 `Expedition.Navigation` 已作废；不要恢复它，UI 程序集现为 `Expedition.UI`。
+- 旧程序集名 `Expedition.Navigation` 已作废（测试 asmdef 仅文件名沿用）；不要恢复它，UI 程序集现为 `Expedition.UI`。
+- 两个测试 asmdef 均引用 Core/Data/Gameplay/UI；PlayModeTests 另引用 `Expedition.Bootstrap`（直接读 `GameBootstrapper`）。
 
 ## Links
 - Parent: INDEX.md

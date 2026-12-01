@@ -1,6 +1,6 @@
 # Daily Loop
 
-> last-verified: f5b892f @ 2026-12-02
+> last-verified: b6f66dd @ 2026-12-02
 
 ## 职责范围
 拥有教程后的正式远征日循环：按本地时间 08:00–18:00 推进、同日离线补算、策略预设与整趟结算。不负责场景展示，不直接读写存档。
@@ -24,16 +24,17 @@
 - 下游: ui/P1Expedition、ui/P2Character（策略/战报控件）、bootstrap/CompositionRoot、tests/EditMode、tests/PlayMode。
 
 ## 数据与配置
-- 容量、补给上限、层段成长、怪物池、次级掉落与 A/B/C 预设在 `ExpeditionRules.json` 的 `daily` 段。
+- 容量、补给上限、层段成长、怪物池、次级掉落与 A/B/C 预设在 `ExpeditionRules.json` 的 `daily` 段；本次新增 `policy`/`combat`/`drop`/`rating`/`loot` 五分组（26 字段，见 data/rules-json.md）。
+- 抽取后的读取点：`ChangePolicy` 策略上下界读 `policy`；`UpdateCombatStats` 攻速上限读 `combat.attackSpeedCap`；`DescendAtGate` 深度上限读 `combat.depthLimit`；`DefeatEnemy` 掉落率读 `drop`；`RetreatReason` 与 `FloorDifficulty` 的除数/权重读 `rating`；`RememberMoment` 上限读 `loot.maxMoments`；`PickupValue` 偏好倍率读 `loot.preferenceMultiplier`；`Enter` 起始补给读 `combat.startSupply`。
 - 设计口径来自 `docs/Expedition Anew(明日远征)-261128GJ-v2.md` §2.3、§3.1.5、§3.2.4。
 
 ## 已知约束 / 坑
 - 在线与补算必须共用同一战斗/结算路径，任何分叉会破坏在线-离线一致性。
 - `AdvanceDaily` 必须与 `ExpeditionGame.Advance` 配合；单独调用不会推进当前趟战斗。
-- delta「正式远征日循环和离线结算」已并入：三容器、有限补给、战报、装备损失、次日整备快照、旧档武器槽迁移、18:00 归途截止。当前 35/35 EditMode 通过；PlayMode 正按新 UI 迁移，尚未通过。
-- 设计稿把撤离判定唯一固定在关卡之间（X-5 Boss 结算后），`ForceRetreatBeforeBoss` 已删除改用 `HpRetreatThreshold`；代码当前使用预设字段 `healthLine`，与设计稿字段名的对齐**未验证**。
-- 已知债务：平衡常量仍硬编码在本文件（`:75`、`:76`、`:192`、`:203`、`:243`、`:336`–`:341`、`:359`–`:362`、`:386`、`:419`），应移入 `ExpeditionRules.json`（见 repo/layout.md「已知债务」）。
-- 模块已迁到 `Assets/Scripts/Gameplay/`，审计确认编译 0 error；上述锚点已按当前源码校正。
+- delta「正式远征日循环和离线结算」已并入：三容器、有限补给、战报、装备损失、次日整备快照、旧档武器槽迁移、18:00 归途截止。最终实测 EditMode 41/41（含新增 `FormalPolicyAffectsTheCurrentRunAtItsNextDecision`、`CutoffTransfersOnlyStagedRewardsAndCannotCreditTwice`、`CatchUpUsesTheSameResultsAsOnlineTicksAndSkipsPreviousDays`）、PlayMode 8/8。
+- 设计稿把撤离判定唯一固定在关卡之间（X-5 Boss 结算后），`ForceRetreatBeforeBoss` 已删除改用 `HpRetreatThreshold`；代码当前使用预设字段 `healthLine`，与设计稿字段名的对齐**仍未验证**。
+- 平衡常量硬编码债务**已解决**：原 `:75`–`:76`、`:192`、`:203`、`:243`、`:336`–`:341`、`:359`–`:362`、`:386`、`:419` 的字面量已机械抽取到 JSON `daily` 五分组，行为不变。
+- 模块已迁到 `Assets/Scripts/Gameplay/`，最终状态 0 error / 0 warning；上述锚点已按当前源码校正。
 
 ## Links
 - Parent: INDEX.md

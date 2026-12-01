@@ -1,6 +1,6 @@
 # P2 Character
 
-> last-verified: f5b892f @ 2026-12-02
+> last-verified: b6f66dd @ 2026-12-02
 
 ## 职责范围
 负责角色页：装备槽/娃娃、属性与设施升级卡、仓库装备格。只读 `P2Snapshot`，点击经 Bootstrap 转发到 Gameplay，不自行改模型。
@@ -20,16 +20,16 @@
 
 ## 依赖关系
 - 上游: core/domain-types.md、data/item-catalog.md、ui/Storage、ui/Prefabs、bootstrap/SnapshotMapper。
-- 下游: bootstrap/CompositionRoot（点击转发到 `game.Upgrade` / `game.Build` / 装备）、tests/PlayMode（迁移中）。
+- 下游: bootstrap/CompositionRoot（点击转发到 `game.Upgrade` / `game.Build` / 装备）、tests/PlayMode（8/8 通过）。
 
 ## 数据与配置
 - 装备/属性/设施定义来自 SO 目录与 `ExpeditionRules.json`；文案映射集中在 `UpgradeCardView.UpgradeLabels`。
 
 ## 已知约束 / 坑
 - `gearCountLabel` 与 `gearSummaryLabel` 在场景中指向同一 Text（已由 `LabelsCollide` 兜底），建议拆成两个 Text。
-- 新增视图字段若由场景绑定，必须同步更新预制体/场景；序列化字段缺失会静默为 null。
-- Legacy `ExpeditionChoices`/`DailyExpeditionControls` 仍绑定在场景中，待删除（见 repo/layout.md「已知债务」）。
-- PlayMode 测试按 legacy UI 编写，正在迁移，尚未通过。
+- `UpgradeCardView.iconGlyph` 在无 Sprite 时显示金色半透明块 + 首字占位；`UpgradeLabels.Display` 是英文 id → 中文的唯一映射，新增升级项必须登记。
+- 新增视图字段若由场景/预制体绑定，必须同步更新资产；序列化字段缺失会静默为 null。
+- Legacy `ExpeditionChoices`/`DailyExpeditionControls` 已删除；PlayMode 8/8 通过，装备/升级流程已有端到端覆盖。
 
 ## Links
 - Parent: INDEX.md
