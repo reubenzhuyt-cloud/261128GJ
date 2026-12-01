@@ -1,0 +1,5 @@
+{
+    "name": "Expedition.Data",
+    "rootNamespace": "ExpeditionAnew.Data",
+    "references": ["Expedition.Core"]
+}

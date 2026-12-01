@@ -1,32 +1,33 @@
 # Ignore Rules
 
-> last-verified: be64573 @ 2026-12-01
+> last-verified: 9492b47 @ 2026-12-02
 
 ## 职责范围
-One root `.gitignore` (Unity template) that was re-anchored for the nested project. It decides which generated files never enter git and which Unity artifacts (notably `.meta`) must always be committed.
+维护仓库根 `.gitignore` 的嵌套工程重锚定，以及哪些 Unity 产物必须提交。不负责资产语义或目录布局（见 repo/layout.md）。
 
 ## 关键路径
-- `E:\261128GJ\.gitignore` — the only ignore file; `docs/.gitignore` was deleted in favour of it
-- `261128GJ/ProjectSettings/` — tracked
-- `261128GJ/Library/`, `261128GJ/Temp/`, `261128GJ/Logs/`, `261128GJ/Build/`, `261128GJ/UserSettings/` — ignored
+- `.gitignore` — 唯一忽略文件（`docs/.gitignore` 已删除）
+- `261128GJ/ProjectSettings/` — 已跟踪
+- `261128GJ/Library/`、`261128GJ/Temp/`、`261128GJ/Logs/`、`261128GJ/Build/`、`261128GJ/UserSettings/` — 忽略
 
 ## 核心符号
-- Unity-project-root-anchored patterns were prefixed with `261128GJ/` (21 patterns) so `Library/` at the git root does not accidentally match.
-- `*.slnx` was added to the generated solution/project ignores alongside `*.csproj`, `*.sln`, `*.user`.
-- Non-anchored extension rules (`*.log`, `*.blend1`, `*.apk`, `*.unitypackage`, …) stay as-is and apply repo-wide.
+- 锚定规则 — 21 条 Unity 工程根规则加了 `261128GJ/` 前缀，避免误匹配 git 根同名目录。
+- 扩展名规则 — `*.log`、`*.blend1`、`*.apk`、`*.unitypackage` 等保持全局生效。
+- `*.slnx` — 与 `*.csproj`、`*.sln`、`*.user` 一并忽略。
 
 ## 依赖关系
-- 上游: none.
-- 下游: every commit — a wrong pattern either commits build junk or silently drops a Unity asset.
+- 上游: 无。
+- 下游: 每次提交；错误规则要么提交构建垃圾，要么漏掉 Unity 资产。
 
 ## 数据与配置
-- `.meta` files are **not** ignored and must be committed: they carry the GUID that scene and prefab references depend on.
-- `_audio_backup/` is tracked (it holds a source FLAC), so deleting it shows up as a normal working-tree change.
+- `.meta` 文件**不被忽略且必须提交**：承载场景/预制体引用的 GUID。
+- `_audio_backup/` 已跟踪，含源 FLAC，删除会显示为普通工作树改动。
+- `261128GJ/Assets/ThirdParty/XTween/` 内置源码与 LICENSE 必须完整提交，不得忽略。
 
 ## 已知约束 / 坑
-- Adding an anchored rule requires the `261128GJ/` prefix; an unprefixed `/Library/` would point at the git root and do nothing.
-- Never add `*.meta` to the ignore list — Unity would regenerate GUIDs and break every serialized reference.
-- If a new generated directory appears under the Unity project, check whether it needs the prefix before assuming the template covers it.
+- 新增锚定规则必须带 `261128GJ/` 前缀；裸 `/Library/` 指向 git 根而失效。
+- 不要将 `*.meta` 加入忽略列表——Unity 会重新生成 GUID，打断所有序列化引用。
+- 目录下移后检查旧锚定规则是否覆盖新目录（如 `Assets/Prefabs`、`Assets/ThirdParty`）。
 
 ## Links
 - Parent: INDEX.md

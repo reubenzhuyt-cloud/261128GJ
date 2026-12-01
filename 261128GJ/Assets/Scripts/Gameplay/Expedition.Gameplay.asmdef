@@ -1,0 +1,5 @@
+{
+    "name": "Expedition.Gameplay",
+    "rootNamespace": "ExpeditionAnew.Gameplay",
+    "references": ["Expedition.Core", "Expedition.Data"]
+}

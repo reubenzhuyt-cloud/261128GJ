@@ -1,11 +1,13 @@
 # Architecture Index
 
-> Router only. Open the area folder you need; never read this as content.
+> Router only. 顶层路由；按层打开对应领域目录，不在这里读实现细节。
 
-| Area | Covers | Folder |
-|------|--------|--------|
-| expedition | Pure C# core: combat simulation, profile model, rules parsing, local save | expedition/INDEX.md |
-| ui | uGUI presentation: session controller, runtime-built panels, paging, visuals | ui/INDEX.md |
-| data | Rules JSON and the default preview scene / build settings | data/INDEX.md |
-| tests | EditMode and PlayMode test assemblies | tests/INDEX.md |
-| repo | Nested Unity layout, assembly definitions, .gitignore re-anchoring | repo/INDEX.md |
+| Module | Covers | Doc |
+|--------|--------|-----|
+| repo | Git/Unity 嵌套布局、程序集边界、忽略规则、第三方 XTween | repo/INDEX.md |
+| core | 纯 C# 领域类型与规则解析，无 UnityEngine 依赖 | core/INDEX.md |
+| data | 平衡 JSON、物品 ScriptableObject 目录 | data/INDEX.md |
+| gameplay | 单趟模拟、正式日循环、本地存档 | gameplay/INDEX.md |
+| ui | P1/P2/P3 独立 UI 单元、预制体契约、视觉适配 | ui/INDEX.md |
+| bootstrap | 组合根、场景与构建设置 | bootstrap/INDEX.md |
+| tests | EditMode 与 PlayMode 测试程序集 | tests/INDEX.md |

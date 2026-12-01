@@ -1,7 +1,10 @@
 using System;
 using System.Linq;
 using System.IO;
-using ExpeditionAnew;
+using ExpeditionAnew.Core;
+using ExpeditionAnew.Data;
+using ExpeditionAnew.Gameplay;
+using ExpeditionAnew.UI;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;

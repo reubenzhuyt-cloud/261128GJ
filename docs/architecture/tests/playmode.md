@@ -1,35 +1,37 @@
 # PlayMode Tests
 
-> last-verified: be64573 @ 2026-12-01
+> last-verified: 9492b47 + 未提交迁移 @ 2026-12-02
 
 ## 职责范围
-End-to-end coverage against the real `ExpeditionPreview` scene: buttons, pointer drags, settings persistence, and the gear/shopping flows. Tests drive actual uGUI event handlers rather than calling methods directly.
+对真实 `ExpeditionPreview` 场景做端到端覆盖：按钮、指针拖拽、偏好持久化、装备与日循环流程。驱动真实 uGUI 事件处理器，不直接调方法。
 
 ## 关键路径
-- `261128GJ/Assets/Tests/PlayMode/ExpeditionPreviewTests.cs` — 241 lines, 8 coroutines
-- `261128GJ/Assets/Tests/PlayMode/Expedition.Navigation.PlayModeTests.asmdef` — references `Expedition.Navigation`, `Expedition.Core`, `Unity.ugui`; no `includePlatforms` (runs on device and in Editor)
+- `261128GJ/Assets/Tests/PlayMode/ExpeditionPreviewTests.cs`
+- `261128GJ/Assets/Tests/PlayMode/Expedition.Navigation.PlayModeTests.asmdef`
 
 ## 核心符号
-- `LoadIsolatedPreview` / `UnloadPreview` — additively load and unload `Assets/Game/Scenes/ExpeditionPreview.unity`.
-- `ExpeditionPreviewRoutesButtonsAndPointerDrags` — page tabs, `PageScrollRect` axis arbitration.
-- `EnterLeaveAndAcknowledgeThroughSceneButtons` — entry → 撤离 → 确认并返回 round trip.
-- `ResumeTheSameFightThenBeatBossAndUpgrade` — reload determinism plus the boss reward and upgrade purchase.
-- `BackpackTabScrollsLongLootListBackToTop` — 80 items, `LootGrid.OccupiedCount`, tab-to-top reset.
-- `CompareEquipAndRemoveWithPlayerButtons` — gear compare overlay and equip/unequip via generated button text.
-- `SettingsStoreVolumeAndBothPreferences` — music volume, 音效 and 震动 toggles persist across reload.
+- `Expedition.Navigation.PlayModeTests` asmdef (`Expedition.Navigation.PlayModeTests.asmdef:2`) — 无平台限制，引用 `Expedition.Navigation`、`Expedition.Core`、`Unity.ugui`。
+- `LoadIsolatedPreview` / `UnloadPreview` — 按精确路径加载/卸载 `Assets/Scenes/ExpeditionPreview.unity`。
+- `ExpeditionPreviewRoutesButtonsAndPointerDrags` — 页签与 `PageScrollRect` 轴裁决。
+- `EnterLeaveAndAcknowledgeThroughSceneButtons` — 进入→撤离→确认往返。
+- `ResumeTheSameFightThenBeatBossAndUpgrade` — 重载确定性、Boss 奖励与升级购买。
+- `BackpackTabScrollsLongLootListBackToTop` — 80 物品、格数统计、页签回到顶部。
+- `CompareEquipAndRemoveWithPlayerButtons` — 对比覆盖层与穿戴/卸下。
+- `SettingsStoreVolumeAndBothPreferences` — 音量与音效/震动开关持久化。
 
 ## 依赖关系
-- 上游: data/preview-scene (the scene path), ui/Session, ui/Choices, ui/LootGrid, ui/Paging.
-- 下游: none.
+- 上游: bootstrap/Scene（场景路径）、bootstrap/CompositionRoot、ui/*、gameplay/*。
+- 下游: 无。
 
 ## 数据与配置
-- Uses `Application.persistentDataPath/ExpeditionAnew`; tests isolate by deleting the file between cases.
-- Locates controls by their generated names (`雾行头盔  120`, `穿戴`), so renaming UI text breaks tests.
+- 使用 `Application.persistentDataPath/ExpeditionAnew`，用例间删档隔离。
+- 按生成的按钮文本定位控件（如「雾行头盔  120」「穿戴」），文案变更会打断测试。
 
 ## 已知约束 / 坑
-- These are coroutines with `[UnityTest]`; they need a real frame loop and cannot run in the Editor-only EditMode assembly.
-- The scene is loaded additively by exact path — renaming or moving it breaks every test here.
-- CJK font coverage depends on the host OS; `PortraitSafeArea` asserts the resolved font contains `远`.
+- 使用 `[UnityTest]` 协程，需要真实帧循环，不能放进 Editor-only 的 EditMode 程序集。
+- 场景按精确路径加载；改名或移动会打断全部用例。
+- CJK 字体覆盖依赖宿主 OS；`PortraitSafeArea` 断言字体含「远」。
+- delta #2 / #4 报告的 6 / 7 项通过是迁移前结果；路径迁移与 asmdef 拆分后**必须重跑**，本页未记录新的验证。
 
 ## Links
 - Parent: INDEX.md

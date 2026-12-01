@@ -1,7 +1,10 @@
 #if UNITY_EDITOR
 using System.Collections;
 using System.IO;
-using ExpeditionAnew;
+using ExpeditionAnew.Core;
+using ExpeditionAnew.Data;
+using ExpeditionAnew.Gameplay;
+using ExpeditionAnew.UI;
 using NUnit.Framework;
 using UnityEditor.SceneManagement;
 using UnityEngine;

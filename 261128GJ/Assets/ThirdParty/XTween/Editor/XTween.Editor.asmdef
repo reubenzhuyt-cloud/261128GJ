@@ -1,0 +1,20 @@
+{
+    "name": "XTween.Editor",
+    "rootNamespace": "SevenStrikeModules.XTween.Editor",
+    "references": [
+        "XTween.Runtime",
+        "UnityEditor.UI",
+        "Unity.TextMeshPro"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

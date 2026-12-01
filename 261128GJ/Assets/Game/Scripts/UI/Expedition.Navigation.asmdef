@@ -1,5 +1,0 @@
-{
-    "name": "Expedition.Navigation",
-    "rootNamespace": "ExpeditionAnew",
-    "references": ["Unity.ugui", "Expedition.Core"]
-}

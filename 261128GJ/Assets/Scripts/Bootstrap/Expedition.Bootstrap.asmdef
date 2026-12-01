@@ -1,0 +1,5 @@
+{
+    "name": "Expedition.Bootstrap",
+    "rootNamespace": "ExpeditionAnew.Bootstrap",
+    "references": ["Expedition.Core", "Expedition.Data", "Expedition.Gameplay", "Expedition.UI", "Unity.ugui"]
+}
