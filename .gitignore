@@ -125,3 +125,8 @@ opencode.json
 
 # UI acceptance harness logs (tools/ui-check.ps1) - build artifacts, not sources
 docs/evidence/ui/logs/
+
+# Agent temp probe scripts (not tracked)
+AgentScripts/
+261128GJ/AgentScripts/
+
