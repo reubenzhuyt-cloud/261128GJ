@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "com.unity.2d.animation": "15.1.0",
+    "com.unity.2d.aseprite": "5.0.3",
     "com.unity.2d.pixel-perfect": "6.0.0",
     "com.unity.2d.spriteshape": "15.0.3",
     "com.unity.ai.navigation": "2.0.14",
