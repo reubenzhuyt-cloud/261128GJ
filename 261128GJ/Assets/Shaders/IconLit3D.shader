@@ -26,6 +26,8 @@ Shader "Expedition/IconLit3D"
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 0
         [Enum(Off, 0, On, 1)] _ZWrite ("ZWrite", Float) = 1
         _ShadowCutoff ("Shadow Caster Alpha Cutoff", Range(0, 1)) = 0.5
+        // Cull Off 时物体翻到背面，贴图会左右镜像；开启后按面朝向翻转 U 补偿。
+        [Toggle] _BackfaceFlip ("背面翻转 UV", Float) = 1
     }
 
     SubShader
@@ -63,6 +65,7 @@ Shader "Expedition/IconLit3D"
             half   _Cull;
             half   _ZWrite;
             half   _ShadowCutoff;
+            half   _BackfaceFlip;
         CBUFFER_END
 
         half SampleMask(float2 uv)
@@ -74,6 +77,15 @@ Shader "Expedition/IconLit3D"
             else if (_MaskChannel < 2.5) v = m.b;
             else                         v = m.a;
             return lerp(half(1.0), v, _MaskStrength);
+        }
+
+        // 用面朝向补偿 UV.x：Cull Off 的平面翻到背面时，顶点 UV 没有镜像，
+        // 但观察者看到的是「翻转后的几何」，因此贴图看起来左右颠倒。
+        // 翻 U 之后正反两面看到的是同一张正方向的图。_ST 必须在翻转之后再应用。
+        float2 ApplyBackfaceFlipUV(float2 rawUV, float faceSign, float4 st)
+        {
+            float u = faceSign > 0.0 ? rawUV.x : 1.0 - rawUV.x;
+            return float2(u * st.x + st.z, rawUV.y * st.y + st.w);
         }
         ENDHLSL
 
@@ -98,8 +110,11 @@ Shader "Expedition/IconLit3D"
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_instancing
+            #pragma shader_feature_local_fragment _BACKFACEFLIP_ON
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+
+            // 注意 2D 贴图 UV 的竖轴方向随 _MainTex_ST 走；翻转只用 v 面的 UV 原始值。
 
             struct Attributes
             {
@@ -120,6 +135,13 @@ Shader "Expedition/IconLit3D"
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
+            // FRONT_FACE_SEMANTIC 只能出现在像素着色器输入上，因此单独包一层。
+            struct FragInput
+            {
+                Varyings interpolated;
+                FRONT_FACE_TYPE facing : FRONT_FACE_SEMANTIC;
+            };
+
             Varyings Vert(Attributes input)
             {
                 Varyings o = (Varyings)0;
@@ -133,7 +155,8 @@ Shader "Expedition/IconLit3D"
                 o.positionWS  = pos.positionWS;
                 o.normalWS    = nrm.normalWS;
                 o.viewDirWS   = GetWorldSpaceViewDir(pos.positionWS);
-                o.uv          = TRANSFORM_TEX(input.uv, _MainTex);
+                // _ST 延后到 frag 里翻转之后再应用，避免 offset 被二次偏移。
+                o.uv          = input.uv;
                 o.shadowCoord = GetShadowCoord(pos);
                 return o;
             }
@@ -154,22 +177,29 @@ Shader "Expedition/IconLit3D"
                 return normalize(lerp(n, relief, _ReliefStrength));
             }
 
-            half4 Frag(Varyings input) : SV_Target
+            half4 Frag(FragInput fin) : SV_Target
             {
+                Varyings input = fin.interpolated;
                 UNITY_SETUP_INSTANCE_ID(input);
 
-                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);
-                half  mask = SampleMask(TRANSFORM_TEX(input.uv, _MaskTex));
+                // 背面（Cull Off 时物体转了 180°）翻转 U，让正反两面看到同一方向的图。
+                // _BackfaceFlip == 0 时把符号钉成 +1，退化为原行为，便于对比调试。
+                float faceSign = lerp(1.0, IS_FRONT_VFACE(fin.facing, 1.0, -1.0), _BackfaceFlip);
+                float2 uv = ApplyBackfaceFlipUV(input.uv, faceSign, _MainTex_ST);
+
+                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv);
+                // 遮罩用同一套面朝向翻转，保证挖洞位置跟着贴图走。
+                half  mask = SampleMask(ApplyBackfaceFlipUV(input.uv, faceSign, _MaskTex_ST));
 
                 clip(tex.a - _Cutoff);
                 clip(mask - _MaskCutoff);
 
                 half flip = dot(normalize(input.normalWS), normalize(input.viewDirWS)) < 0.0 ? -1.0 : 1.0;
                 float3 geomN = normalize(input.normalWS) * flip;
-                float3 N = BuildReliefNormal(input.uv, geomN);
+                float3 N = BuildReliefNormal(uv, geomN);
                 float3 V = normalize(input.viewDirWS);
 
-                float2 c = input.uv * 2.0 - 1.0;
+                float2 c = uv * 2.0 - 1.0;
                 float r2 = saturate(dot(c, c));
 
                 float3 albedo = tex.rgb * _BaseColor.rgb;
