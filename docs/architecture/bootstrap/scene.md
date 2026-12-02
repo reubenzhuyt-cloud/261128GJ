@@ -13,7 +13,7 @@
 
 ## 核心符号
 - `EditorBuildSettings.m_Scenes` (`EditorBuildSettings.asset:7`) — `ExpeditionPreview` index 0 (`:8`)、`SampleScene` index 1 (`:11`)。
-- **四个场景根**：`Background Camera`、`EventSystem`、`Game UI`、`XTween Manager`；`missingScripts = 0`。另建议挂 `WorldScenePresenter`（世界层，见 ui/world.md）。具体 fileID 随最近几次场景改动漂移，引用时以编辑器实际层级为准。
+- **四个场景根**：`Background Camera`、`EventSystem`、`Game UI`、`XTween Manager`；`missingScripts = 0`。世界层改由 `GameManager`（`[System.Obsolete]` 的 `WorldScenePresenter` 已被取代）驱动，见 ui/world.md。具体 fileID 随最近几次场景改动漂移，引用时以编辑器实际层级为准。
 - `Game UI` Canvas — `Pages/Track/{P1,P2,P3}`、`Pages/Pager`、`Overlays`（挂 ItemDetailSheet/CompareSheet/SettlementSheet）、`Bootstrapper`；分页绑定用 `PagePager` 的 `PageBinding[]`（见 ui/navigation.md）。
 - `XTween Manager` — `XTween_Manager` 单例节点，`DontDestroyOnLoad`、`[DefaultExecutionOrder(-100)]`；所有 UI tween 的前置条件（见 repo/third-party.md）。
 - `Portrait Canvas` 已删除；旧 `PageNavigator`/`PageScrollRect` 类型引用为 0。
