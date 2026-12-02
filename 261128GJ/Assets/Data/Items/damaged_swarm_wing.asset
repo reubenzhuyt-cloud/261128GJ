@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0e33e0b1ae8d4c6cb21188cbc24866e2, type: 3}
+  m_Name: damaged_swarm_wing
+  m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
+  id: damaged_swarm_wing
+  icon: {fileID: 21300000, guid: ea961f9eeff615d4180b0946dc389203, type: 3}
+  iconThumb: {fileID: 21300000, guid: d1ab868386d19b64786829997119b438, type: 3}
+  definition:
+    name: "\u635F\u574F\u7684\u866B\u65CF\u9798\u7FC5"
+    glyph: ""
+    rarity: uncommon
+    type: "\u6536\u96C6\u54C1"
+    description: "[\u5360\u4F4D] \u5F85\u7B56\u5212\u6848\u6570\u503C"
+    slot: 
+    value: 0
+    atk: 0
+    def: 0
+    healing: 0
+    hp: 0
+    speed: 0
+    starter: 0

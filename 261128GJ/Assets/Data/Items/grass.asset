@@ -13,6 +13,8 @@ MonoBehaviour:
   m_Name: grass
   m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
   id: grass
+  icon: {fileID: 21300000, guid: d74cf365faa94144da740c9edb7a61d2, type: 3}
+  iconThumb: {fileID: 21300000, guid: 0396c00173d09cc4fb971fe49b1bc716, type: 3}
   definition:
     name: "\u9ED1\u68D8\u6E90\u8349"
     glyph: "\u8349"

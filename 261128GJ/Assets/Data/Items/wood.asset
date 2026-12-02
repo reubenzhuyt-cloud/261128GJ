@@ -13,6 +13,8 @@ MonoBehaviour:
   m_Name: wood
   m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
   id: wood
+  icon: {fileID: 21300000, guid: a80a706d99a33164fac918bdf37851c6, type: 3}
+  iconThumb: {fileID: 21300000, guid: e95373784e9f74e419c09f649810a3a6, type: 3}
   definition:
     name: "\u6D3B\u6728"
     glyph: "\u6728"

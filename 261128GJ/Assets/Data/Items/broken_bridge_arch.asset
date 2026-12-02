@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0e33e0b1ae8d4c6cb21188cbc24866e2, type: 3}
+  m_Name: broken_bridge_arch
+  m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
+  id: broken_bridge_arch
+  icon: {fileID: 21300000, guid: b2cfd703fadbd454ba6b931ed8e0947c, type: 3}
+  iconThumb: {fileID: 21300000, guid: dcb6e4a305574e34fb14c38ac02624f9, type: 3}
+  definition:
+    name: "\u65AD\u88C2\u77F3\u6865\u7684\u62F1\u77F3"
+    glyph: ""
+    rarity: epic
+    type: "\u6536\u96C6\u54C1"
+    description: "[\u5360\u4F4D] \u5F85\u7B56\u5212\u6848\u6570\u503C"
+    slot: 
+    value: 0
+    atk: 0
+    def: 0
+    healing: 0
+    hp: 0
+    speed: 0
+    starter: 0

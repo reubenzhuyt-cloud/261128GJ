@@ -22,6 +22,7 @@ namespace ExpeditionAnew.Data
                 if (!definitions.TryAdd(item.Id, item.CreateDefinition()))
                     throw new InvalidDataException($"物品 ID 重复：{item.Id}");
             }
+            ItemIconIndex.Rebuild(items);
             return ExpeditionRules.Parse(configuration.text, definitions);
         }
     }

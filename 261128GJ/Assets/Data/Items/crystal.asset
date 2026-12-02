@@ -13,6 +13,8 @@ MonoBehaviour:
   m_Name: crystal
   m_EditorClassIdentifier: Expedition.Navigation::ExpeditionAnew.ExpeditionItemAsset
   id: crystal
+  icon: {fileID: 21300000, guid: c4a26ec322be86748a87deb13ce70474, type: 3}
+  iconThumb: {fileID: 21300000, guid: 373a6cd079391ae4bb133d19d73e1dab, type: 3}
   definition:
     name: "\u9EEF\u6DE1\u6676\u77F3"
     glyph: "\u6676"
