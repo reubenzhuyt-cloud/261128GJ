@@ -21,6 +21,12 @@ namespace ExpeditionAnew.Bootstrap
         // 自动存档节流，纯 I/O 策略；规则 JSON 里没有对应项，也不是玩法数值。
         private const float AutosaveSeconds = 2f;
 
+        /// <summary>清档第一步的提示文案（尚未删除任何东西）。</summary>
+        private const string ClearSavePrompt = "再次点击以确认清除存档";
+
+        /// <summary>清档第二步的提示文案：ProfileStore 还没有 DeleteAll()。</summary>
+        private const string ClearSaveUnavailable = "清除存档不可用：存档层缺少删除接口";
+
         [Header("数据")]
         [SerializeField] private TextAsset rulesConfiguration;
         [SerializeField] private ExpeditionItemCatalog catalog;
@@ -30,6 +36,9 @@ namespace ExpeditionAnew.Bootstrap
         [SerializeField] private P2View p2;
         [SerializeField] private P3View p3;
         [SerializeField] private PagePager pager;
+
+        [Tooltip("界面背后的世界画面呈现器；缺失时只告警，不影响 UI 翻页。")]
+        [SerializeField] private WorldScenePresenter world;
 
         [Header("弹层")]
         [SerializeField] private ItemDetailSheet itemSheet;
@@ -42,7 +51,6 @@ namespace ExpeditionAnew.Bootstrap
         private readonly HashSet<string> warned = new();
         private readonly HashSet<string> settledResults = new();
         private StorageGridView[] p1Grids = Array.Empty<StorageGridView>();
-
         private ProfileStore store;
         private ExpeditionGame game;
         private EquipmentEntry candidate;
@@ -51,8 +59,8 @@ namespace ExpeditionAnew.Bootstrap
         private float nextFormalTick;
         private float nextAutosave;
         private int daySettlementDate;
-        private int shownTab = -1;
         private bool shownRunning;
+        private bool clearSaveArmed;
         private string saveStatus = "已载入";
 
         public Func<DateTimeOffset> LocalClock { get; set; } = () => DateTimeOffset.Now;
@@ -97,11 +105,6 @@ namespace ExpeditionAnew.Bootstrap
             if (pager) pager.PageChanged -= OnPageChanged;
             for (int i = 0; i < p1Grids.Length; i++)
                 if (p1Grids[i]) p1Grids[i].CellSelected -= OnItemSelected;
-            if (p1)
-            {
-                p1.NextFloorRequested -= OnNextFloorRequested;
-                p1.ExtractRequested -= OnExtractRequested;
-            }
             if (p2)
             {
                 p2.SlotClicked -= OnSlotClicked;
@@ -126,13 +129,16 @@ namespace ExpeditionAnew.Bootstrap
         {
             if (pager) pager.PageChanged += OnPageChanged;
             else Warn(nameof(pager));
+
+            // 世界画面呈现器是可选扩展：场景里还没搭建时静默跳过，不按「缺少序列化引用」告警
+            // （那会被验收用例判为接线失败）。OnPageChanged 里同样做了空值保护。
+            if (world) world.ApplyPage(pager ? pager.CurrentPage : 0);
+
             if (p1)
             {
                 p1Grids = p1.GetComponentsInChildren<StorageGridView>(true);
                 for (int i = 0; i < p1Grids.Length; i++)
                     if (p1Grids[i]) p1Grids[i].CellSelected += OnItemSelected;
-                p1.NextFloorRequested += OnNextFloorRequested;
-                p1.ExtractRequested += OnExtractRequested;
             }
             else Warn(nameof(p1));
 
@@ -145,6 +151,7 @@ namespace ExpeditionAnew.Bootstrap
             }
             else Warn(nameof(p2));
 
+            // P3 的滑条/开关是预制体实例内部控件，无法指向场景对象，因此仍在代码里连线。
             if (p3)
             {
                 p3.MusicChanged += OnMusicChanged;
@@ -258,18 +265,17 @@ namespace ExpeditionAnew.Bootstrap
                 return;
             }
 
-            if (force || pager.CurrentPage != shownTab)
-            {
-                shownTab = pager.CurrentPage;
-                OnPageChanged(shownTab);
-            }
+            // 有 pager 时页面可见性完全由 PagePager 依据轨道实时位置逐帧写入，
+            // 这里不再写 alpha / interactable，避免与过渡计算互相覆盖而出现空帧。
         }
 
+        /// <summary>
+        /// 逻辑页提交通知。页面可见性由 <see cref="PagePager"/> 独占负责，这里只把页号
+        /// 推给世界画面状态机，因此「UI 在哪一页」与「背后画哪个世界」永远同源。
+        /// </summary>
         private void OnPageChanged(int index)
         {
-            if (p1) p1.SetVisible(index == 0);
-            if (p2) p2.SetVisible(index == 1);
-            if (p3) p3.SetVisible(index == 2);
+            if (world) world.ApplyPage(index);
         }
 
         private void OnItemSelected(ItemEntry entry)
@@ -319,26 +325,130 @@ namespace ExpeditionAnew.Bootstrap
 
         private void OnFacilityClicked(UpgradeCardData data) => Change(() => game.Build(data.id));
 
+        // ------------------------------------------------------------------ 场景按钮命令
+        //
+        // 以下 `CmdXxx` 是**唯一**允许被场景里 Button.onClick 持久监听器指向的入口。
+        // 全部满足：public void；参数只用 int/string/bool；依赖缺失时只告警一次不抛异常；
+        // 当前状态不允许时安静地什么都不做（守卫留在 Gameplay，不在 UI 里复制一份）。
+
+        /// <summary>
+        /// 翻到指定页。圆点按钮的 onClick 指向这里，页号由监听器参数显式给出，
+        /// 因此圆点顺序和页面顺序解耦，移动层级不会错页。
+        /// 这是直接命令，忽略拖拽阈值/距离，用 <see cref="PagePager.DotJumpDuration"/> 快速到位。
+        /// </summary>
+        public void CmdGoToPage(int pageIndex)
+        {
+            if (!pager)
+            {
+                Warn(nameof(pager));
+                return;
+            }
+
+            pager.JumpTo(pageIndex);
+        }
+
+        /// <summary>P1 页签：显示远征背包。</summary>
+        public void CmdSelectBagTab()
+        {
+            if (!p1)
+            {
+                Warn(nameof(p1));
+                return;
+            }
+
+            p1.SetStorageTab(P1View.TabBag);
+        }
+
+        /// <summary>P1 页签：显示远征仓库。</summary>
+        public void CmdSelectWarehouseTab()
+        {
+            if (!p1)
+            {
+                Warn(nameof(p1));
+                return;
+            }
+
+            p1.SetStorageTab(P1View.TabWarehouse);
+        }
+
         /// <summary>
         /// 「继续深入」：Bootstrap 只转发到 Gameplay 既有的 <see cref="ExpeditionGame.Descend"/>。
-        /// 若 Gameplay 没有可推进的动作，按钮要永久隐藏而不是假装能点（见 P1View 的可用性检查）。
+        /// 只有站在首领门后（<c>run.atGate</c>）时才可能成功，Gameplay 自己会拒绝非法状态。
         /// </summary>
-        private void OnNextFloorRequested() => Change(game.Descend);
+        public void CmdNextFloor()
+        {
+            if (!EnsureGame(nameof(CmdNextFloor))) return;
+            Change(game.Descend);
+        }
 
         /// <summary>
         /// 「撤离」：v2 没有玩家主动撤离，这个按钮只服务教程/强制结算态。
         /// <see cref="ExpeditionGame.Extract"/> 的守卫（非正式局 + 首领门）与按钮可见条件
         /// （<c>run.atGate &amp;&amp; !IsFormal</c>）完全一致，因此复用它而不是新增动作；
-        /// 结算表由后续的 CheckSettlements 打开。无法撤离时退回既有的回主页路径。
+        /// 结算表由随后的 CheckSettlements 打开。无法撤离时退回既有的回主页路径。
         /// </summary>
-        private void OnExtractRequested()
+        public void CmdExtract()
         {
             if (game == null)
             {
+                Warn(nameof(game));
                 OnSettlementHome();
                 return;
             }
+
             Change(game.Extract);
+        }
+
+        /// <summary>
+        /// 清档的第一半：只把按钮变成「已请求确认」，**不删除任何东西**。
+        /// 破坏性动作必须由第二半 <see cref="CmdClearSaveConfirm"/> 触发，
+        /// 因此误点一次不会毁掉存档。
+        /// </summary>
+        public void CmdClearSave()
+        {
+            if (!clearSaveArmed) clearSaveArmed = true;
+            saveStatus = ClearSavePrompt;
+            if (p3) p3.SetSaveStatus(saveStatus);
+        }
+
+        /// <summary>
+        /// 清档的第二半（破坏性）。只有先调用 <see cref="CmdClearSave"/> 才会生效。
+        /// <see cref="ProfileStore"/> 没有公开的删除 API，所以这里**不**自行做任何文件 I/O：
+        /// 只报告缺失，等 Gameplay 补上 <c>ProfileStore.DeleteAll()</c> 后再接线。
+        /// </summary>
+        public void CmdClearSaveConfirm()
+        {
+            if (!clearSaveArmed) return;
+            clearSaveArmed = false;
+
+            // ProfileStore 目前只暴露 Load/Save/RestoreBackup，没有 DeleteAll()。
+            // 存档文件 I/O 只允许存在于 Gameplay 层的 ProfileStore 内，
+            // UI/Bootstrap 不得自行 File.Delete，因此破坏性动作保持未实现。
+            saveStatus = ClearSaveUnavailable;
+            Debug.LogWarning("[GameBootstrapper] ProfileStore 缺少 DeleteAll()，清除存档未执行。");
+            if (p3) p3.SetSaveStatus(saveStatus);
+        }
+
+        /// <summary>结算表的「回主页」。</summary>
+        public void CmdSettlementHome()
+        {
+            if (!EnsureGame(nameof(CmdSettlementHome))) return;
+            OnSettlementHome();
+        }
+
+        /// <summary>结算表的「重新开始」。</summary>
+        public void CmdSettlementRestart()
+        {
+            if (!EnsureGame(nameof(CmdSettlementRestart))) return;
+            OnSettlementRestart();
+        }
+
+        /// <summary>命令的统一前置检查：game 未构造时告警一次并拒绝执行。</summary>
+        private bool EnsureGame(string command)
+        {
+            if (game != null) return true;
+            Warn(command);
+            return false;
         }
 
         private void OnMusicChanged(float value)

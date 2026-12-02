@@ -110,15 +110,24 @@ namespace ExpeditionAnew.UI
 
             if (art)
             {
-                var tile = UiTheme.RarityTile(tier);
-                tile.a = 1f;
-                art.color = tile;
+                var sprite = gear.IsValid ? gear.Icon : null;
+                art.sprite = sprite;
+                if (sprite != null)
+                {
+                    art.color = Color.white;
+                }
+                else
+                {
+                    var tile = UiTheme.RarityTile(tier);
+                    tile.a = 1f;
+                    art.color = tile;
+                }
                 art.enabled = gear.IsValid;
             }
 
             if (glyph)
             {
-                glyph.text = gear.IsValid ? gear.Glyph : string.Empty;
+                glyph.text = gear.IsValid && !gear.HasIcon ? gear.Glyph : string.Empty;
                 glyph.color = badge;
             }
 

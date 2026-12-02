@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using ExpeditionAnew.Core;
+using ExpeditionAnew.Data;
 using ExpeditionAnew.Gameplay;
 using ExpeditionAnew.UI;
 
@@ -18,7 +19,6 @@ namespace ExpeditionAnew.Bootstrap
             var state = profile.daily;
             var day = state?.day;
             var run = profile.run;
-            List<MobSpec> mobs = run == null ? new List<MobSpec>() : Mobs(game, run);
             List<ItemEntry> bag = run == null ? new List<ItemEntry>() : Items(run.bag, game.Rules);
             List<ItemEntry> warehouse =
                 Items(day == null ? null : day.returned ? day.received : day.warehouse, game.Rules);
@@ -38,9 +38,6 @@ namespace ExpeditionAnew.Bootstrap
 
                 HeroHp = run?.health ?? game.CombatHealth,
                 HeroMaxHp = game.CombatHealth,
-
-                Mobs = mobs,
-                TargetMob = run?.enemyIndex ?? 0,
 
                 BagItems = bag,
                 WarehouseItems = warehouse,
@@ -81,21 +78,6 @@ namespace ExpeditionAnew.Bootstrap
                 if (entry.IsValid) entries.Add(entry);
             }
             return entries;
-        }
-
-        public static List<MobSpec> Mobs(ExpeditionGame game, RunState run)
-        {
-            var specs = new List<MobSpec>();
-            var rooms = game.Rules.rooms;
-            if (run == null || run.room < 0 || run.room >= rooms.Length) return specs;
-
-            int count = Math.Max(1, rooms[run.room].count);
-            int maxHp = game.EnemyMaxHealth;
-            bool boss = run.room == rooms.Length - 1;
-            string name = game.EnemyName;
-            for (int i = 0; i < count; i++)
-                specs.Add(new MobSpec(name, i == run.enemyIndex ? run.enemyHealth : maxHp, maxHp, boss));
-            return specs;
         }
 
         public static SettlementData TutorialSettlement(RunResult result, ExpeditionRules rules)
@@ -142,7 +124,7 @@ namespace ExpeditionAnew.Bootstrap
                 string slot = EquipDollView.SlotIds[i];
                 if (profile.equipped != null && profile.equipped.TryGetValue(slot, out var id) &&
                     rules.catalog.TryGetValue(id, out var item) && item.slot == slot)
-                    slots.Add(new EquipmentSlotData(i, slot, slot, null, true, item.value));
+                    slots.Add(new EquipmentSlotData(i, slot, slot, ItemIconIndex.GetThumb(id), true, item.value));
                 else
                     slots.Add(EquipmentSlotData.Empty(i, slot, slot));
             }

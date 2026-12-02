@@ -72,6 +72,9 @@ namespace ExpeditionAnew.UI
             {
                 glyph.sprite = icon;
                 glyph.enabled = isFilled && icon;
+                // 装备槽 64x64、图标区约 44x36（非正方形）；开 preserveAspect 让精灵按原比例
+                // 居中留黑边，而不是被拉伸变形。缩略图为正方形，因此不会明显留边。
+                glyph.preserveAspect = true;
             }
             if (label) label.text = slotName ?? string.Empty;
             if (background) background.color = isFilled ? GoldBorder : background.color;

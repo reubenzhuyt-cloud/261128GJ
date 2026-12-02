@@ -9,7 +9,6 @@ namespace ExpeditionAnew.UI
     public sealed class TopInfoBar : MonoBehaviour
     {
         [SerializeField] private Text clockTime;
-        [SerializeField] private Text clockDate;
         [SerializeField] private ResourcePillView goldPill;
         [SerializeField] private ResourcePillView crystalPill;
         [SerializeField] private GameObject earningsCapsule;
@@ -25,8 +24,6 @@ namespace ExpeditionAnew.UI
         private static readonly Color DefaultGoldDot = new Color32(0xa3, 0x83, 0x3f, 0xff);
         private static readonly Color DefaultCrystalDot = new Color32(0x8f, 0x7f, 0xd6, 0xff);
 
-        private static readonly string[] Weekdays = { "周日", "周一", "周二", "周三", "周四", "周五", "周六" };
-
         private bool runMode;
         private bool earningsVisible;
         private int lastEarnings;
@@ -36,16 +33,9 @@ namespace ExpeditionAnew.UI
 
         public void SetClock(DateTime now)
         {
-            if (clockTime)
-            {
-                clockTime.enabled = true;
-                clockTime.text = now.ToString("HH:mm", CultureInfo.InvariantCulture);
-            }
-            if (clockDate)
-            {
-                clockDate.enabled = true;
-                clockDate.text = $"{now.Month}月{now.Day}日 · {Weekdays[(int)now.DayOfWeek]}";
-            }
+            if (!clockTime) return;
+            clockTime.enabled = true;
+            clockTime.text = now.ToString("HH:mm", CultureInfo.InvariantCulture);
         }
 
         public void SetResources(int gold, int crystal)

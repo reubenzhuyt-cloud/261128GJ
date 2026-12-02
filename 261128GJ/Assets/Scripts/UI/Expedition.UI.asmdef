@@ -1,5 +1,5 @@
 {
     "name": "Expedition.UI",
     "rootNamespace": "ExpeditionAnew.UI",
-    "references": ["Expedition.Core", "Expedition.Data", "Expedition.Gameplay", "Unity.ugui", "XTween.Runtime"]
+    "references": ["Expedition.Core", "Expedition.Data", "Expedition.Gameplay", "Unity.ugui", "XTween.Runtime", "Unity.InputSystem"]
 }

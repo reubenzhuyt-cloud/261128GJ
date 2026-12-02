@@ -102,9 +102,17 @@ namespace ExpeditionAnew.UI
             gameObject.SetActive(false);
         }
 
-        /// <summary>无动画直接落到隐藏态，用于 Awake 初始化。</summary>
+        /// <summary>
+        /// 无动画直接落到隐藏态，用于 Awake 初始化。
+        ///
+        /// <see cref="Show"/> 是激活状态的唯一权威：它先把 <see cref="IsOpen"/> 置 true，再
+        /// <c>SetActive(true)</c>。而首次激活会在这次 SetActive 内部同步触发 <see cref="Awake"/>
+        /// → 本方法，若在此处继续 <c>SetActive(false)</c> 就会把刚打开的表立刻关回去
+        /// （表现为 IsOpen 仍为 false、面板永不出现）。因此 Show 进行中一律不接管。
+        /// </summary>
         protected void HideImmediate()
         {
+            if (IsOpen) return;
             IsOpen = false;
             if (group)
             {

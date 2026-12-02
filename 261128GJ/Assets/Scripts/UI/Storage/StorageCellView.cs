@@ -55,13 +55,22 @@ namespace ExpeditionAnew.UI
 
             if (icon)
             {
-                icon.enabled = valid;
-                if (valid) icon.color = UiTheme.RarityBadge(item.Rarity);
+                var sprite = valid ? item.Thumb : null;
+                icon.enabled = valid && sprite != null;
+                if (sprite != null)
+                {
+                    icon.sprite = sprite;
+                    icon.color = Color.white;
+                    // 缩略图是 64x64 正方形，格子由 AspectRatioFitter 保证 1:1；
+                    // 仍开 preserveAspect，避免将来换成非正方形贴图时被拉伸。
+                    icon.preserveAspect = true;
+                }
+                else if (valid) icon.color = UiTheme.RarityBadge(item.Rarity);
             }
 
             if (iconText)
             {
-                iconText.enabled = valid;
+                iconText.enabled = valid && !item.HasThumb;
                 if (valid) iconText.text = item.Glyph;
             }
 

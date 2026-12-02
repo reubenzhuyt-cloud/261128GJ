@@ -1,9 +1,18 @@
-using System;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace ExpeditionAnew.UI
 {
+    /// <summary>
+    /// P3 设置页。纯展示：把传入的值写进控件与文案，不做任何持久化。
+    ///
+    /// 「清除存档」按钮位于场景，其 onClick 持久监听器直接指向
+    /// <c>GameBootstrapper.CmdClearSave</c>（先确认再执行），本类只负责它的可用性外观，
+    /// 不再注册 C# 订阅，也不广播任何点击事件。
+    ///
+    /// 音乐滑条与两个开关是 SettingRow 预制体实例内部的控件，连线和广播仍在本类完成，
+    /// 因为预制体内的监听器无法指向场景对象。
+    /// </summary>
     public sealed class P3View : MonoBehaviour
     {
         [SerializeField] private Slider musicSlider;
@@ -22,10 +31,9 @@ namespace ExpeditionAnew.UI
         private IUiTween tween;
         private bool tweenResolved;
 
-        public event Action<float> MusicChanged;
-        public event Action<bool> SoundEffectsChanged;
-        public event Action<bool> VibrationChanged;
-        public event Action ClearSaveClicked;
+        public event System.Action<float> MusicChanged;
+        public event System.Action<bool> SoundEffectsChanged;
+        public event System.Action<bool> VibrationChanged;
 
         private IUiTween Tween =>
             UiTweenAccess.Resolve(tweenProvider, this, ref tween, ref tweenResolved);
@@ -49,23 +57,41 @@ namespace ExpeditionAnew.UI
             if (musicSlider) musicSlider.onValueChanged.RemoveListener(OnMusic);
             if (sfxToggle) sfxToggle.onValueChanged.RemoveListener(OnSfx);
             if (vibrationToggle) vibrationToggle.onValueChanged.RemoveListener(OnVibration);
-            if (clearSaveButton) clearSaveButton.onClick.RemoveListener(OnClearSave);
         }
 
+        /// <summary>
+        /// 只连预制体实例内部的三件控件。清除存档按钮是场景对象，由场景持久监听器负责。
+        /// 每个引用缺失都只告警一次，跳过该控件，绝不因此禁用整页或抛异常。
+        /// </summary>
         private void Wire()
         {
             if (wired) return;
             wired = true;
+
             if (musicSlider) musicSlider.onValueChanged.AddListener(OnMusic);
+            else WarnOnce(nameof(musicSlider));
+
             if (sfxToggle) sfxToggle.onValueChanged.AddListener(OnSfx);
+            else WarnOnce(nameof(sfxToggle));
+
             if (vibrationToggle) vibrationToggle.onValueChanged.AddListener(OnVibration);
-            if (clearSaveButton) clearSaveButton.onClick.AddListener(OnClearSave);
+            else WarnOnce(nameof(vibrationToggle));
+
+            if (!clearSaveButton) WarnOnce(nameof(clearSaveButton));
+        }
+
+        private readonly System.Collections.Generic.HashSet<string> warned = new();
+
+        /// <summary>单个序列化引用缺失时的唯一告警，避免每帧刷屏。</summary>
+        private void WarnOnce(string field)
+        {
+            if (!warned.Add(field)) return;
+            Debug.LogWarning($"[P3View] 缺少序列化引用「{field}」，对应控件已跳过（其余功能正常）。");
         }
 
         private void OnMusic(float value) => MusicChanged?.Invoke(value);
         private void OnSfx(bool value) => SoundEffectsChanged?.Invoke(value);
         private void OnVibration(bool value) => VibrationChanged?.Invoke(value);
-        private void OnClearSave() => ClearSaveClicked?.Invoke();
 
         /// <summary>清档按钮文案：与视觉稿一致，且不受可交互状态影响。</summary>
         private const string ClearSaveText = "清除存档";
@@ -75,9 +101,7 @@ namespace ExpeditionAnew.UI
             if (clearSaveButton) clearSaveButton.interactable = devBuild;
 
             // 文案与可交互状态解耦：按钮不可用时靠 CanvasGroup 压暗，文字照常显示。
-            var label = clearSaveLabel
-                ? clearSaveLabel
-                : clearSaveButton ? clearSaveButton.GetComponentInChildren<Text>(true) : null;
+            var label = clearSaveLabel ? clearSaveLabel : null;
             if (label)
             {
                 label.enabled = true;

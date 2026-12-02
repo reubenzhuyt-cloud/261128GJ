@@ -1,4 +1,3 @@
-using System;
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.UI;
@@ -9,7 +8,10 @@ namespace ExpeditionAnew.UI
     /// The stage line under the header: current stage, live status and the single boss-gate decision.
     /// Per v2 there is no player-initiated retreat, so the extract button exists only for the
     /// tutorial / forced-settlement state and must stay hidden during a formal auto run.
-    /// 两个按钮以前只被 SetActive、没有任何订阅；现由本类广播点击，调用方（P1 → Bootstrap）转发。
+    ///
+    /// 「继续深入」与「撤离」两个按钮的点击由场景里的 onClick 持久监听器直接指向
+    /// <c>GameBootstrapper.CmdNextFloor</c> / <c>CmdExtract</c>；本类只按快照决定它们的
+    /// 可见性，不再向按钮注册 C# 订阅（否则与持久监听器重复触发）。
     /// </summary>
     public sealed class StageStatusBar : MonoBehaviour
     {
@@ -22,13 +24,6 @@ namespace ExpeditionAnew.UI
 
         private int room = 1;
         private int rooms = 1;
-        private bool wired;
-
-        /// <summary>「继续深入」被点击：调用方应推进到下一层。</summary>
-        public event Action NextFloorClicked;
-
-        /// <summary>「撤离」被点击：仅教程/强制结算态可见，调用方转发到既有的回归路径。</summary>
-        public event Action ExtractClicked;
 
         /// <summary>StageText 只描述大关与关卡号，例：`第 1 大关 · 1-2`。</summary>
         private const string StageFormat = "第 {0} 大关 · {0}-{1}";
@@ -41,33 +36,6 @@ namespace ExpeditionAnew.UI
 
         /// <summary>用于识别调用方是否已经自带房间号，避免重复追加。</summary>
         private const string RoomKeyword = "房间";
-
-        private void Awake() => Wire();
-
-        private void OnEnable()
-        {
-            // 场景里引用可能在 Awake 之后才绑定（视加载顺序），补一次，Wire 自身幂等。
-            Wire();
-        }
-
-        private void OnDestroy()
-        {
-            if (nextFloorButton) nextFloorButton.onClick.RemoveListener(OnNextFloor);
-            if (extractButton) extractButton.onClick.RemoveListener(OnExtract);
-        }
-
-        private void Wire()
-        {
-            if (wired) return;
-            if (!nextFloorButton && !extractButton) return;
-            wired = true;
-            if (nextFloorButton) nextFloorButton.onClick.AddListener(OnNextFloor);
-            if (extractButton) extractButton.onClick.AddListener(OnExtract);
-        }
-
-        private void OnNextFloor() => NextFloorClicked?.Invoke();
-
-        private void OnExtract() => ExtractClicked?.Invoke();
 
         public void SetStage(int chapter, int floor, int room, int rooms)
         {

@@ -12,10 +12,16 @@ namespace ExpeditionAnew.UI
         [Header("头部")]
         [SerializeField] private Text titleText;
         [SerializeField] private Text rarityBadge;
-        [SerializeField] private Image rarityBadgeBackground;
+        [SerializeField] private Image titleBackGround;
 
         [Header("立绘")]
         [SerializeField] private Image artImage;
+        [Tooltip("显示 RenderTexture 的子节点 RawImage（同一 GameObject 上不能再加第二个 Graphic）。")]
+        [SerializeField] private RawImage artTexture;
+        [Tooltip("立绘使用的 RenderTexture，由检视相机渲染到该纹理。")]
+        [SerializeField] private RenderTexture iconTexture;
+        [Tooltip("立绘检视旋转（拖动转动物品主体）。")]
+        [SerializeField] private IconInspector inspector;
         [SerializeField] private Image artGlyphBackground;
         [SerializeField] private Text artGlyph;
 
@@ -30,6 +36,9 @@ namespace ExpeditionAnew.UI
         [SerializeField] private Button closeButton;
 
         private ItemEntry current;
+        private bool warnedNoTexture;
+        private bool warnedNoIconTexture;
+        private bool warnedNoInspector;
 
         public ItemEntry Current => current;
 
@@ -37,7 +46,11 @@ namespace ExpeditionAnew.UI
         {
             base.Awake();
             if (closeButton) closeButton.onClick.AddListener(Close);
+            BindIconTexture();
         }
+
+        // SheetBase.Awake 会把自身 SetActive(false)，之后 Show() 重新激活时靠这里补绑一次。
+        private void OnEnable() => BindIconTexture();
 
         protected override void OnDestroy()
         {
@@ -49,6 +62,7 @@ namespace ExpeditionAnew.UI
         {
             current = entry;
             Apply(entry);
+            if (inspector) inspector.ResetInspection();
             Show();
         }
 
@@ -56,6 +70,12 @@ namespace ExpeditionAnew.UI
 
         private void Apply(ItemEntry entry)
         {
+            if (!inspector && !warnedNoInspector)
+            {
+                warnedNoInspector = true;
+                Debug.LogWarning($"[{nameof(ItemDetailSheet)}] 缺少序列化引用「inspector」，物品检视旋转不可用。");
+            }
+
             if (!entry.IsValid)
             {
                 if (titleText) titleText.text = string.Empty;
@@ -66,11 +86,17 @@ namespace ExpeditionAnew.UI
                 if (typeValue) typeValue.text = string.Empty;
                 if (totalValue) totalValue.text = string.Empty;
                 if (artGlyph) artGlyph.text = string.Empty;
+                if (artTexture) artTexture.enabled = false;
+                if (inspector) inspector.SetIcon(null);
                 return;
             }
 
             int rarity = entry.Rarity;
             var badge = UiTheme.RarityBadge(rarity);
+            var sprite = entry.Icon;
+            bool hasIcon = entry.HasIcon && sprite != null;
+
+            if (inspector) inspector.SetIcon(sprite);
 
             if (titleText) titleText.text = entry.Name;
 
@@ -80,18 +106,33 @@ namespace ExpeditionAnew.UI
                 rarityBadge.color = badge;
             }
 
-            if (rarityBadgeBackground)
+            if (titleBackGround)
             {
                 var tint = badge;
                 tint.a = 0.18f;
-                rarityBadgeBackground.color = tint;
+                titleBackGround.color = tint;
             }
 
             if (artImage)
             {
-                var tile = UiTheme.RarityTile(rarity);
-                tile.a = 1f;
-                artImage.color = tile;
+                artImage.sprite = sprite;
+                if (sprite != null)
+                {
+                    artImage.color = Color.white;
+                }
+                else
+                {
+                    var tile = UiTheme.RarityTile(rarity);
+                    tile.a = 1f;
+                    artImage.color = tile;
+                }
+            }
+
+            // 有立绘时由 RenderTexture 出图，没有立绘时退回稀有度色块 + 字形。
+            if (artTexture)
+            {
+                artTexture.enabled = hasIcon;
+                if (hasIcon) BindIconTexture();
             }
 
             if (artGlyphBackground)
@@ -103,7 +144,7 @@ namespace ExpeditionAnew.UI
 
             if (artGlyph)
             {
-                artGlyph.text = entry.Glyph;
+                artGlyph.text = entry.HasIcon ? string.Empty : entry.Glyph;
                 artGlyph.color = badge;
             }
 
@@ -116,6 +157,28 @@ namespace ExpeditionAnew.UI
             if (typeValue) typeValue.text = entry.Type;
             if (totalValue) totalValue.text = entry.TotalValue.ToString();
             if (descriptionText) descriptionText.text = entry.Description;
+        }
+
+        /// <summary>把检视相机的 RenderTexture 交给立绘 RawImage；缺失引用只告警一次。</summary>
+        private void BindIconTexture()
+        {
+            if (!artTexture)
+            {
+                if (!warnedNoTexture)
+                {
+                    warnedNoTexture = true;
+                    Debug.LogWarning($"[{nameof(ItemDetailSheet)}] 缺少序列化引用「artTexture」，立绘 RenderTexture 无法显示。");
+                }
+                return;
+            }
+
+            if (iconTexture == null && !warnedNoIconTexture)
+            {
+                warnedNoIconTexture = true;
+                Debug.LogWarning($"[{nameof(ItemDetailSheet)}] 缺少序列化引用「iconTexture」，立绘区将为空。");
+            }
+
+            if (artTexture.texture != iconTexture) artTexture.texture = iconTexture;
         }
     }
 }
