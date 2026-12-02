@@ -5,14 +5,23 @@ namespace ExpeditionAnew.UI
 {
     /// <summary>
     /// 纯 C# 轮询的 Sprite3D 帧动画机：不依赖 <c>Animator</c> / <c>AnimationClip</c> /
-    /// <c>.controller</c>，靠每帧写材质上的 <c>_MainTex</c> 与 <c>_MainTex_ST</c> 播放 Aseprite 帧动画。
+    /// <c>.controller</c>，靠每帧写材质上的 <c>_MainTex</c> 与 <c>_MainTex_ST</c> 播放帧动画。
     ///
-    /// 为什么不用 Animator：一个 Aseprite 动画会产出一个 AnimationClip + 一个 AnimatorController，
+    /// 为什么不用 Animator：一个动画会产出一个 AnimationClip + 一个 AnimatorController，
     /// 叠加上「待机/攻击/走路/收击」就要维护四个 controller 与状态机；而这里每个动画只是
     /// 「一张共享图集 + 一串帧矩形」，播放本质就是改一个 <c>float4</c>。
     ///
+    /// 动画数据来自 <see cref="SpriteAnimationLibrary"/> 资产：本组件只按 <c>clipId</c> 查表。
+    /// **它不认识状态机** —— 何时切哪个 clip 由 <see cref="PlayerAnimationStateMachine"/> 决定，
+    /// 这里只管「把某个 clip 播出来」。这是两者的解耦点。
+    ///
     /// 写材质走 <see cref="MaterialPropertyBlock"/>：不改共享材质、不产生 Material 实例。
     /// 代价是该渲染器退出 SRP Batcher 批处理，对单个角色完全可接受。
+    ///
+    /// **硬约束：本组件绝不写 <c>transform</c> 的任何字段**（<c>localScale</c> /
+    /// <c>localPosition</c> / <c>localRotation</c> 一次都不碰）。帧动画只允许改材质上的
+    /// <c>_MainTex</c> 与 <c>_MainTex_ST</c>；立牌位置、缩放、朝向由场景与其它组件负责。
+    /// 早期版本曾按每帧裁切矩形补偿几何，实测会压扁角色并让其滑进屏幕深度，已整体删除。
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class SpriteFrameAnimator : MonoBehaviour
@@ -25,22 +34,19 @@ namespace ExpeditionAnew.UI
         private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
         private static readonly int MainTexStId = Shader.PropertyToID("_MainTex_ST");
 
-        [Tooltip("所有可用动画。Play(name) 按 name 字段查找。")]
-        [SerializeField] private SpriteAnimationData[] animations = Array.Empty<SpriteAnimationData>();
+        [Tooltip("动画库。Play(clipId) 在这个资产里按 id 查 clip。")]
+        [SerializeField] private SpriteAnimationLibrary library;
 
-        [Tooltip("Awake / OnEnable 时自动播放的动画名。留空则不自动播放。")]
-        [SerializeField] private string defaultAnimation;
+        [Tooltip("Awake / OnEnable 时自动播放的 clip id。留空则回落到 library 的 defaultClipId。")]
+        [SerializeField] private string defaultClipId;
 
-        [Tooltip("组件启用时自动播放 defaultAnimation。")]
+        [Tooltip("组件启用时自动播放默认 clip。")]
         [SerializeField] private bool playOnEnable = true;
 
         [Tooltip("负责渲染的 Renderer。留空时自动取本物体上的 Renderer。")]
         [SerializeField] private Renderer target;
 
-        [Tooltip("按当前帧的裁切矩形改写 localScale / localPosition，保持脚底轴心不漂。关闭时绝不碰 transform。")]
-        [SerializeField] private bool alignGeometry;
-
-        [Tooltip("Aseprite 导出的画布尺寸（像素）。四个角色动画都是 256×256。")]
+        [Tooltip("单帧画布尺寸（像素）。预导出的角色动画都是 256×256；贴图读不到时用作兜底。")]
         [SerializeField] private Vector2 canvasSize = new Vector2(256f, 256f);
 
         [Tooltip("贴图的 Pixels Per Unit。素材统一为 100。")]
@@ -50,11 +56,9 @@ namespace ExpeditionAnew.UI
         [SerializeField] private float playbackSpeed = 1f;
 
         private MaterialPropertyBlock propertyBlock;
-        private Vector3 baseLocalScale = Vector3.one;
-        private Vector3 baseLocalPosition;
-        private bool geometryCached;
 
-        private int currentAnimationIndex = -1;
+        private SpriteAnimationClip currentClip;
+        private string currentClipId;
         private int currentFrame;
         private float frameTimer;
         private bool playing;
@@ -73,52 +77,38 @@ namespace ExpeditionAnew.UI
         /// <summary>帧号变化时派发新帧下标（含首次应用时的第 0 帧）。</summary>
         public event Action<int> FrameChanged;
 
-        /// <summary>非循环动画播到最后一帧时派发一次动画名。</summary>
+        /// <summary>非循环动画播到最后一帧时派发一次 clip id。</summary>
         public event Action<string> AnimationCompleted;
 
         /// <summary>是否正在推进（已播放且未暂停、未播完）。</summary>
         public bool IsPlaying => playing && !paused;
 
-        /// <summary>当前动画名；未播放时为空串。</summary>
-        public string CurrentAnimation
-        {
-            get
-            {
-                SpriteAnimationData anim = Current;
-                return anim != null && !string.IsNullOrEmpty(anim.name) ? anim.name : string.Empty;
-            }
-        }
+        /// <summary>当前 clip id；未播放时为空串。</summary>
+        public string CurrentClipId => string.IsNullOrEmpty(currentClipId) ? string.Empty : currentClipId;
+
+        /// <summary>当前动画名（等同 <see cref="CurrentClipId"/>，保留旧调用点）。</summary>
+        public string CurrentAnimation => CurrentClipId;
 
         /// <summary>当前帧下标；无动画时为 -1。</summary>
-        public int CurrentFrame => currentAnimationIndex >= 0 ? currentFrame : -1;
+        public int CurrentFrame => currentClip != null ? currentFrame : -1;
 
-        private SpriteAnimationData Current
-        {
-            get
-            {
-                if (animations == null || currentAnimationIndex < 0 || currentAnimationIndex >= animations.Length)
-                {
-                    return null;
-                }
-
-                return animations[currentAnimationIndex];
-            }
-        }
+        /// <summary>绑定的动画库；可为空。</summary>
+        public SpriteAnimationLibrary Library => library;
 
         /// <summary>
-        /// 播放指定动画。
+        /// 播放指定 clip。
         ///
         /// <paramref name="restart"/> 为 false（默认）时的规则：
         /// <list type="bullet">
-        /// <item>同名动画**正在播放** → 什么都不做（不重播、不重置时间、不重写材质）。</item>
-        /// <item>同名动画**已播完 / 已暂停 / 已停止** → **从第 0 帧重新播放**。
+        /// <item>同一 clip **正在播放** → 什么都不做（不重播、不重置时间、不重写材质）。</item>
+        /// <item>同一 clip **已播完 / 已暂停 / 已停止** → **从第 0 帧重新播放**。
         ///       这是「玩家重按攻击键」应有的行为：攻击播完后再次按键要能再打一次。</item>
         /// </list>
         /// <paramref name="restart"/> 为 true 时无论当前状态都从第 0 帧重来。
         /// </summary>
-        public void Play(string animationName, bool restart = false)
+        public void Play(string clipId, bool restart = false)
         {
-            if (TryBegin(animationName, restart, null, false))
+            if (TryBegin(clipId, restart, null, false))
             {
                 playing = true;
                 paused = false;
@@ -129,11 +119,11 @@ namespace ExpeditionAnew.UI
         /// 播放一次并停在最后一帧；播完回调 <paramref name="onComplete"/>。
         ///
         /// <paramref name="restart"/> 默认 true：PlayOnce 的语义就是「再放一遍」，
-        /// 同名动画正在播放时也会从第 0 帧重来，否则连按无法重新触发攻击。
+        /// 同一 clip 正在播放时也会从第 0 帧重来，否则连按无法重新触发攻击。
         /// </summary>
-        public void PlayOnce(string animationName, bool restart = true, Action onComplete = null)
+        public void PlayOnce(string clipId, bool restart = true, Action onComplete = null)
         {
-            if (!TryBegin(animationName, restart, onComplete, true))
+            if (!TryBegin(clipId, restart, onComplete, true))
             {
                 return;
             }
@@ -187,18 +177,18 @@ namespace ExpeditionAnew.UI
                 return;
             }
 
-            SpriteAnimationData anim = Current;
-            if (anim == null || anim.FrameCount == 0)
+            SpriteAnimationClip clip = currentClip;
+            if (clip == null || clip.FrameCount == 0)
             {
                 return;
             }
 
-            bool loop = hasLoopOverride ? loopOverride : anim.loop;
+            bool loop = hasLoopOverride ? loopOverride : clip.loop;
             frameTimer += deltaSeconds * speed;
 
             for (int step = 0; step < MaxFrameStepsPerTick; step++)
             {
-                float duration = anim.DurationOf(currentFrame);
+                float duration = clip.DurationOf(currentFrame);
                 if (duration <= 0f)
                 {
                     break;
@@ -212,7 +202,7 @@ namespace ExpeditionAnew.UI
                 frameTimer -= duration;
                 int next = currentFrame + 1;
 
-                if (next >= anim.FrameCount)
+                if (next >= clip.FrameCount)
                 {
                     if (loop)
                     {
@@ -224,13 +214,13 @@ namespace ExpeditionAnew.UI
                         frameTimer = 0f;
                         playing = false;
                         paused = false;
-                        EnsureFrameApplied(anim, anim.FrameCount - 1);
+                        EnsureFrameApplied(clip, clip.FrameCount - 1);
                         FireCompletedOnce();
                         return;
                     }
                 }
 
-                SetFrame(anim, next);
+                SetFrame(clip, next);
             }
         }
 
@@ -251,33 +241,39 @@ namespace ExpeditionAnew.UI
 
         private void Awake()
         {
-            ValidateAnimations();
-            CacheGeometry();
+            ValidateLibrary();
         }
 
-        /// <summary>自愈一次序列化数据：剔空帧、丢弃长度不符的 frameDurations、修正非法 fps。</summary>
-        private void ValidateAnimations()
+        /// <summary>自愈一次序列化数据：剔空 clip、修正非法 fps、丢弃长度不符的 frameDurations。</summary>
+        private void ValidateLibrary()
         {
-            if (animations == null)
+            if (library == null || library.clips == null)
             {
-                animations = Array.Empty<SpriteAnimationData>();
                 return;
             }
 
-            for (int i = 0; i < animations.Length; i++)
+            library.RemoveNullEntries();
+            for (int i = 0; i < library.clips.Length; i++)
             {
-                animations[i]?.Validate();
+                library.clips[i]?.Validate();
             }
         }
 
         private void OnEnable()
         {
-            CacheGeometry();
-
             // 已在播放时不打断（禁用再启用不该把动画重置回第 0 帧）。
-            if (playOnEnable && !playing && !string.IsNullOrEmpty(defaultAnimation))
+            if (!playOnEnable || playing)
             {
-                Play(defaultAnimation);
+                return;
+            }
+
+            string id = !string.IsNullOrEmpty(defaultClipId)
+                ? defaultClipId
+                : library != null ? library.defaultClipId : null;
+
+            if (!string.IsNullOrEmpty(id))
+            {
+                Play(id);
             }
         }
 
@@ -297,7 +293,7 @@ namespace ExpeditionAnew.UI
             }
 
             // 编辑期参数改动后重刷当前帧的预览，避免 Inspector 里看到的还是旧参数算出来的结果。
-            if (currentAnimationIndex >= 0)
+            if (currentClip != null)
             {
                 appliedFrame = -1;
                 RefreshCurrentFrame();
@@ -308,8 +304,7 @@ namespace ExpeditionAnew.UI
         /// 把非法设置修回可用默认值，返回是否真的改动过。
         ///
         /// **只在值非法时修复**（<c>&lt;= 0</c> / NaN / Infinity）。值合法但与默认值不同
-        /// （例如设计师填了 320×320）时**绝不改写** —— 否则每次 OnValidate 都会把手填值冲回默认，
-        /// 而 <c>alignGeometry</c> 会据此算出错误的偏移。
+        /// （例如设计师填了 320×320）时**绝不改写** —— 否则每次 OnValidate 都会把手填值冲回默认。
         ///
         /// 纯参数修复、不碰 transform / 材质，因此可以在 EditMode 测试里直接调用。
         /// </summary>
@@ -335,39 +330,27 @@ namespace ExpeditionAnew.UI
         private static bool IsPositiveFinite(float value) =>
             value > 0f && !float.IsInfinity(value) && !float.IsNaN(value);
 
-        private void CacheGeometry()
+        private bool TryBegin(string clipId, bool restart, Action onComplete, bool once)
         {
-            if (geometryCached)
-            {
-                return;
-            }
-
-            baseLocalScale = transform.localScale;
-            baseLocalPosition = transform.localPosition;
-            geometryCached = true;
-        }
-
-        private bool TryBegin(string animationName, bool restart, Action onComplete, bool once)
-        {
-            if (string.IsNullOrEmpty(animationName))
+            if (string.IsNullOrEmpty(clipId))
             {
                 return false;
             }
 
-            int index = IndexOf(animationName);
-            if (index < 0)
+            SpriteAnimationClip clip = library != null ? library.Find(clipId) : null;
+            if (clip == null)
             {
-                Debug.LogWarning($"[SpriteFrameAnimator] 找不到动画「{animationName}」（{name}）。", this);
+                Debug.LogWarning($"[SpriteFrameAnimator] 动画库里没有 clip「{clipId}」（{name}）。", this);
                 return false;
             }
 
-            bool sameAnimation = index == currentAnimationIndex;
+            bool sameClip = currentClip == clip;
 
-            // 只有「同名且真的在推进」才是幂等目标。
+            // 只有「同一 clip 且真的在推进」才是幂等目标。
             // 暂停 / 播完 / 已停止都落到下面的重播分支（重按攻击键要能再打一次）。
-            bool activelyPlaying = sameAnimation && playing && !paused;
+            bool activelyPlaying = sameClip && playing && !paused;
 
-            // 幂等：同名、非强制重播、且正在推进 → 什么都不做，不重播、不重置时间、不重写材质。
+            // 幂等：同一 clip、非强制重播、且正在推进 → 什么都不做，不重播、不重置时间、不重写材质。
             if (activelyPlaying && !restart)
             {
                 if (once)
@@ -380,51 +363,27 @@ namespace ExpeditionAnew.UI
                 return true;
             }
 
-            currentAnimationIndex = index;
+            currentClip = clip;
+            currentClipId = clipId;
             frameTimer = 0f;
             completedFired = false;
             oneShotCallback = once ? onComplete : null;
             hasLoopOverride = once;
             loopOverride = false;
 
-            SpriteAnimationData anim = animations[index];
-            if (anim == null)
+            if (clip.frames == null || clip.frames.Length == 0)
             {
-                return false;
-            }
-
-            if (anim.frames == null || anim.frames.Length == 0)
-            {
-                Debug.LogWarning($"[SpriteFrameAnimator] 动画「{animationName}」没有任何帧（{name}）。", this);
+                Debug.LogWarning($"[SpriteFrameAnimator] clip「{clipId}」没有任何帧（{name}）。", this);
                 return false;
             }
 
             currentFrame = 0;
             appliedFrame = -1;
-            EnsureFrameApplied(anim, 0);
+            EnsureFrameApplied(clip, 0);
             return true;
         }
 
-        private int IndexOf(string animationName)
-        {
-            if (animations == null)
-            {
-                return -1;
-            }
-
-            for (int i = 0; i < animations.Length; i++)
-            {
-                SpriteAnimationData anim = animations[i];
-                if (anim != null && anim.name == animationName)
-                {
-                    return i;
-                }
-            }
-
-            return -1;
-        }
-
-        private void SetFrame(SpriteAnimationData anim, int frame)
+        private void SetFrame(SpriteAnimationClip clip, int frame)
         {
             if (frame == currentFrame && appliedFrame == frame)
             {
@@ -432,27 +391,27 @@ namespace ExpeditionAnew.UI
             }
 
             currentFrame = frame;
-            EnsureFrameApplied(anim, frame);
+            EnsureFrameApplied(clip, frame);
         }
 
         private void RefreshCurrentFrame()
         {
-            SpriteAnimationData anim = Current;
-            if (anim != null && anim.FrameCount > 0)
+            SpriteAnimationClip clip = currentClip;
+            if (clip != null && clip.FrameCount > 0)
             {
-                EnsureFrameApplied(anim, Mathf.Clamp(currentFrame, 0, anim.FrameCount - 1));
+                EnsureFrameApplied(clip, Mathf.Clamp(currentFrame, 0, clip.FrameCount - 1));
             }
         }
 
-        private void EnsureFrameApplied(SpriteAnimationData anim, int frame)
+        private void EnsureFrameApplied(SpriteAnimationClip clip, int frame)
         {
-            if (anim == null || anim.frames == null || anim.frames.Length == 0)
+            if (clip == null || clip.frames == null || clip.frames.Length == 0)
             {
                 return;
             }
 
-            frame = Mathf.Clamp(frame, 0, anim.frames.Length - 1);
-            Sprite sprite = anim.frames[frame];
+            frame = Mathf.Clamp(frame, 0, clip.frames.Length - 1);
+            Sprite sprite = clip.frames[frame];
             if (sprite == null)
             {
                 return;
@@ -477,11 +436,6 @@ namespace ExpeditionAnew.UI
             appliedTexture = texture;
             appliedUvRect = uvRect;
 
-            if (alignGeometry)
-            {
-                ApplyGeometry(sprite);
-            }
-
             FrameChanged?.Invoke(frame);
         }
 
@@ -504,18 +458,6 @@ namespace ExpeditionAnew.UI
 
             propertyBlock.SetVector(MainTexStId, uvRect);
             r.SetPropertyBlock(propertyBlock);
-        }
-
-        private void ApplyGeometry(Sprite sprite)
-        {
-            Rect rect = sprite.textureRect;
-            Vector2 trimOffset = SpriteFrameMath.ComputeTrimOffset(sprite, canvasSize);
-
-            Vector2 scale = SpriteFrameMath.ComputeLocalScale(rect, canvasSize, baseLocalScale);
-            transform.localScale = new Vector3(scale.x, scale.y, baseLocalScale.z);
-
-            transform.localPosition = SpriteFrameMath.ComputeLocalPosition(
-                trimOffset, rect, canvasSize, pixelsPerUnit, baseLocalScale, baseLocalPosition);
         }
 
         private Renderer ResolveRenderer()
@@ -551,7 +493,8 @@ namespace ExpeditionAnew.UI
             Action callback = oneShotCallback;
             oneShotCallback = null;
 
-            AnimationCompleted?.Invoke(CurrentAnimation);
+            string id = CurrentClipId;
+            AnimationCompleted?.Invoke(id);
             callback?.Invoke();
         }
     }

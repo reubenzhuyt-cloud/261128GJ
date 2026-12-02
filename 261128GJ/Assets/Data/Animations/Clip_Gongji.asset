@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7ae7807b552a5046bf9470dd50ff1f7, type: 3}
+  m_Name: Clip_Gongji
+  m_EditorClassIdentifier: Expedition.UI::ExpeditionAnew.UI.SpriteAnimationClip
+  id: attack
+  frames:
+  - {fileID: -5668518402485374812, guid: b131c0e67400a2e4b90dc4f2601e0e6f, type: 3}
+  - {fileID: -7495041752641385765, guid: b131c0e67400a2e4b90dc4f2601e0e6f, type: 3}
+  - {fileID: 6758969492836969122, guid: b131c0e67400a2e4b90dc4f2601e0e6f, type: 3}
+  - {fileID: -2427499913417694198, guid: b131c0e67400a2e4b90dc4f2601e0e6f, type: 3}
+  - {fileID: -2791781955627221804, guid: b131c0e67400a2e4b90dc4f2601e0e6f, type: 3}
+  - {fileID: 1238989544666868050, guid: b131c0e67400a2e4b90dc4f2601e0e6f, type: 3}
+  - {fileID: 9049121775247021607, guid: b131c0e67400a2e4b90dc4f2601e0e6f, type: 3}
+  - {fileID: 515072099360550070, guid: b131c0e67400a2e4b90dc4f2601e0e6f, type: 3}
+  - {fileID: -4610917827394137599, guid: b131c0e67400a2e4b90dc4f2601e0e6f, type: 3}
+  - {fileID: -5270412200303783317, guid: b131c0e67400a2e4b90dc4f2601e0e6f, type: 3}
+  - {fileID: -8658648981062890652, guid: b131c0e67400a2e4b90dc4f2601e0e6f, type: 3}
+  - {fileID: -3561252020558788848, guid: b131c0e67400a2e4b90dc4f2601e0e6f, type: 3}
+  fps: 10
+  loop: 0
+  frameDurations: []

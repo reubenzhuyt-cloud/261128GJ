@@ -1,0 +1,37 @@
+=== [1] 左右不对称单图：左红 / 右蓝 / 左上绿 ===
+  _FlipU=0  左=Red   右=Blue   raw L=(88,3,4) R=(2,3,124)
+  _FlipU=1  左=Blue  右=Red    raw L=(2,3,115) R=(95,3,4)
+  _FlipU=1 与 _FlipU=0 的镜像逐像素主色分类不一致 = 0 / 65536
+  PASS _FlipU=1 把画面水平镜像，_FlipU=0 保持贴图原样。
+=== [1b] _FlipU 默认值的影响面 ===
+  Assets/Materials/3D.mat: _FlipU=1  (未显式写入时用 shader 默认值)
+  Assets/Materials/BattleBackGround.mat: _FlipU=1  (未显式写入时用 shader 默认值)
+  Assets/Materials/EquipBackgroud.mat: _FlipU=1  (未显式写入时用 shader 默认值)
+  Assets/Materials/EquipFlooor.mat: _FlipU=1  (未显式写入时用 shader 默认值)
+  Assets/Materials/IconLit3D.mat: _FlipU=1  (未显式写入时用 shader 默认值)
+  Assets/Materials/Player_p1.mat: _FlipU=0  (未显式写入时用 shader 默认值)
+  Assets/Materials/Player.mat: _FlipU=1  (未显式写入时用 shader 默认值)
+  新建 Sprite3D 材质: _FlipU=1（shader Properties 默认值）
+  PASS shader 默认值为 1；现有材质未写入该属性时不报错，按默认值渲染。
+=== [2] 图集帧：_FlipU=1 只镜像当前帧，不跳到第 11-k 帧 ===
+  atlas = 1024x1024  path=Assets/Textures/主角动作/攻击/gamejamzhujiao_gongji.aseprite
+  距离 = 全图平均绝对 RGB 差（0..255）。自身镜像应远小于对称帧。
+  k= 0: 自身镜像=   1.72  对称第11帧=  17.43  两帧本身=  17.04  OK
+  k= 1: 自身镜像=   2.86  对称第10帧=  30.36  两帧本身=  30.71  OK
+  k= 2: 自身镜像=   0.64  对称第 9帧=   9.41  两帧本身=   9.15  OK
+  k= 3: 自身镜像=   2.11  对称第 8帧=  23.68  两帧本身=  23.59  OK
+  k= 4: 自身镜像=   2.49  对称第 7帧=  27.28  两帧本身=  25.80  OK
+  k= 5: 自身镜像=   0.50  对称第 6帧=  26.57  两帧本身=  26.03  OK
+  k= 6: 自身镜像=   2.56  对称第 5帧=  26.30  两帧本身=  26.03  OK
+  k= 7: 自身镜像=   0.52  对称第 4帧=  27.62  两帧本身=  25.80  OK
+  k= 8: 自身镜像=   0.89  对称第 3帧=  23.34  两帧本身=  23.59  OK
+  k= 9: 自身镜像=   0.08  对称第 2帧=   9.53  两帧本身=   9.15  OK
+  k=10: 自身镜像=   0.00  对称第 1帧=  30.71  两帧本身=  30.71  OK
+  k=11: 自身镜像=   0.00  对称第 0帧=  17.04  两帧本身=  17.04  OK
+  PASS 每帧都只是自身镜像，没有跳到第 11-k 帧。
+=== [3] _MainTex_ST=(1,1,0,0) 的向后兼容（单图旧行为） ===
+  原图 左上=Green（应为 Green）
+  _FlipV=1  左上=Red  左下=Green（绿块应落到左下）
+  _FlipV=1 与「原图垂直镜像」的主色分类不一致 = 0 / 65536
+  PASS 单图行为与旧逻辑一致：V 翻转生效，U 在 _FlipU=0 时不参与。
+RESULT PASS

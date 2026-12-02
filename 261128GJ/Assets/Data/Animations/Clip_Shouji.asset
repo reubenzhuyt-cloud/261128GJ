@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7ae7807b552a5046bf9470dd50ff1f7, type: 3}
+  m_Name: Clip_Shouji
+  m_EditorClassIdentifier: Expedition.UI::ExpeditionAnew.UI.SpriteAnimationClip
+  id: hit
+  frames:
+  - {fileID: -5668518402485374812, guid: 0fc9c127907eac740926174806f0d9ca, type: 3}
+  - {fileID: -7495041752641385765, guid: 0fc9c127907eac740926174806f0d9ca, type: 3}
+  - {fileID: 6758969492836969122, guid: 0fc9c127907eac740926174806f0d9ca, type: 3}
+  - {fileID: -2427499913417694198, guid: 0fc9c127907eac740926174806f0d9ca, type: 3}
+  - {fileID: -2791781955627221804, guid: 0fc9c127907eac740926174806f0d9ca, type: 3}
+  - {fileID: 1238989544666868050, guid: 0fc9c127907eac740926174806f0d9ca, type: 3}
+  fps: 10
+  loop: 0
+  frameDurations: []

@@ -15,10 +15,23 @@ namespace ExpeditionAnew.UI
     /// <see cref="ApplyTransitionVisuals"/> 依据轨道实时位置计算，因此视口里任何时刻都有内容，
     /// 不会出现「轨道已停、淡入还没开始」的空帧。
     ///
-    /// 手势状态机必须自愈：现实的指针抬起不一定会以 IEndDrag 回到本对象
-    /// （在矩形外松开、失焦、子级 ScrollRect 抢走拖拽）。因此每一次新的按下都无条件
-    /// 重置手势，抬起 / 结束拖拽 / 失焦 / 禁用四条路径都会收尾，任何残留手势都不会
-    /// 把 pager 永久锁死。
+    /// 手势入口是**每帧轮询**（<see cref="PollPointer"/>），不依赖任何 uGUI 指针事件：
+    /// `Game UI/Pages` 上没有任何 Graphic，空白区域的射线根本到不了这里，靠
+    /// `IBeginDragHandler` 起手会让「大部分屏幕滑不动」。因此指针按下/位移/抬起一律从
+    /// Input System 设备状态读，四阶段状态机 Idle → Pending → Locked → Commit/Cancel。
+    ///
+    /// 仍然**保留** <see cref="IBeginDragHandler"/> 等接口实现，但只作为兼容通道转发位置，
+    /// 且承担一个不可省的副作用：uGUI 的 `ProcessDrag` 只有在 `pointerDrag != null` 时才会
+    /// 把 `eligibleForClick` 置否并把 `pointerPress` 清空，也就是「接管后按钮不再收到 onClick」。
+    /// 一旦去掉这些接口，命中链上就找不到 `IDragHandler`，拖拽结束会额外触发一次按钮点击。
+    ///
+    /// 手势状态机必须自愈：现实的指针抬起不一定回到本对象（在矩形外松开、失焦、
+    /// 子级 ScrollRect 抢走拖拽）。轮询的边沿检测本身就是自愈路径，另外
+    /// 抬起 / 失焦 / 禁用都会收尾，任何残留手势都不会把 pager 永久锁死。
+    ///
+    /// 轴分流在**锁定之后**做，不在命中时一刀切：页根本身就是纵向 ScrollRect（P2/P3），
+    /// 「命中 ScrollRect 就让路」会让那两页永远翻不动。横向归 pager、纵向归 ScrollRect，
+    /// 见 <see cref="DecideGesture"/>。
     ///
     /// 读指针状态一律走 Input System（`Pointer` / `Mouse` / `Touchscreen`），**绝不**读 legacy
     /// `UnityEngine.Input`：本项目 Active Input Handling 为 Input System only，读 legacy 会直接抛
@@ -69,14 +82,28 @@ namespace ExpeditionAnew.UI
         /// </summary>
         private static class Tuning
         {
-            /// <summary>横向手势的最小位移（画布像素）。旧值 12f。</summary>
+            /// <summary>
+            /// 横向手势的最小位移（画布像素）。旧值 12f。也是**任何**手势越过 Pending 的起点阈值：
+            /// 低于它一律视为「还没开始」，不判轴、不扣轨道。
+            /// </summary>
             public const float HorizontalDrag = 8f;
 
             /// <summary>横向位移须超过纵向位移的倍数才算横向。旧值 1.4f。</summary>
             public const float AxisRatio = 1.25f;
 
-            /// <summary>垂直拖拽的最小位移，低于它视为「尚未定向」。</summary>
-            public const float VerticalDrag = 8f;
+            /// <summary>
+            /// 旧「垂直拖拽最小位移」。轴判定已改为纯轴比（<see cref="LockAxis"/>），
+            /// 竖直不再需要独立阈值，保留常量只为对齐视觉稿里的 8px 起手值。
+            /// </summary>
+            public const float VerticalDrag = HorizontalDrag;
+
+            /// <summary>
+            /// 判定轴向的**最小位移**（画布像素）。必须明显大于起手阈值：真实的纵向滑动
+            /// 在刚越过 8px 时横向抖动经常还占优，用 8px 就锁定会把「竖着滑」判成横向，
+            /// 于是 pager 抢走手势、停掉 ScrollRect 的惯性、把轨道横移 —— 用户看到的就是
+            /// 「P2 上下滑动被莫名阻断」。多等 4px 让方向读准，代价是翻页晚起手一帧。
+            /// </summary>
+            public const float AxisLockDistance = 12f;
 
             /// <summary>轴向锁定后，移动超过该距离再重估一次，避免斜滑锁死在错误的轴上。</summary>
             public const float RelockDistance = 24f;
@@ -134,9 +161,47 @@ namespace ExpeditionAnew.UI
         /// <summary>页数上限。用于钳制越界请求；真实页由 <see cref="pages"/> 决定。</summary>
         public const int MaxPages = 3;
 
-        private const int AxisNone = 0;
-        private const int AxisHorizontal = 1;
-        private const int AxisVertical = 2;
+        /// <summary>起手点归属：只回答「这里有什么控件」，不决定这次手势归谁。</summary>
+        public enum GestureOwner
+        {
+            /// <summary>空手：命中链上没有任何 ScrollRect / Selectable（只有裸 Graphic 或什么都没有）。</summary>
+            None = 0,
+
+            /// <summary>起手压在 ScrollRect（或其子级）上，纵向滚动应该由它处理。</summary>
+            Scroll = 1,
+
+            /// <summary>起手压在 Selectable（Button / Slider / Toggle ...）上。</summary>
+            Control = 2
+        }
+
+        /// <summary>锁定后的轴向。None 表示还没越过轴比门槛，仍应留在 Pending。</summary>
+        public enum GestureAxis
+        {
+            None = 0,
+            Horizontal = 1,
+            Vertical = 2
+        }
+
+        /// <summary>一次手势的最终归属：翻页、让给滚动，还是谁都不要。</summary>
+        public enum GestureDecision
+        {
+            None = 0,
+            Pager = 1,
+            Scroll = 2
+        }
+
+        /// <summary>
+        /// 四阶段状态机。`Locked*` 之后再不可回退，只有 Commit / Cancel。
+        /// 公开是为了让测试断言「这次按下到底有没有被接管」—— Pending 与 Locked 都算
+        /// <see cref="IsDragging"/>，只有阶段能区分。
+        /// </summary>
+        public enum GesturePhase
+        {
+            Idle = 0,
+            Pending = 1,
+            LockedHorizontal = 2,
+            LockedVertical = 3
+        }
 
         private static readonly Color DotIdle = new(.31f, .25f, .14f, .26f);
         private static readonly Color DotActive = new(.64f, .51f, .25f);
@@ -166,14 +231,11 @@ namespace ExpeditionAnew.UI
         [SerializeField] private ScrollRect[] verticalScrolls = Array.Empty<ScrollRect>();
 
         private Canvas canvas;
-        private int? dragPointer;
-        private int dragAxis;
-        private bool axisRelocked;
-        private float dragStartX, dragStartTime, dragDelta, dragBaseX, baseY;
         private bool migrationDone;
         private bool dotsWarned;
         private int dotPageShown = -1;
         private readonly HashSet<int> warnedPages = new();
+        private readonly HashSet<int> warnedAlphaPages = new();
         private bool[] pageEnabled = Array.Empty<bool>();
         private IUiTween tween;
         private bool tweenResolved;
@@ -182,28 +244,80 @@ namespace ExpeditionAnew.UI
         private float snapFromX, snapToX, snapElapsed, snapDuration = Tuning.SnapDuration;
         private int snapTargetPage = -1;
 
-        /// <summary>手势开着、却确认不到「指针仍按在 pager 上」的累计时长（秒）。</summary>
-        private float staleGestureSeconds;
+        // ---- 轮询手势状态机 ------------------------------------------------
+        private GesturePhase phase = GesturePhase.Idle;
+
+        /// <summary>上一帧的「指针是否按下」，轮询边沿检测用；每帧末尾覆写。</summary>
+        private bool pointerWasPressed;
 
         /// <summary>
-        /// 本指针最近一次的事件数据。uGUI 对同一个指针始终复用这一个实例，抬起时会清空
-        /// <c>pointerPress</c> / <c>pointerDrag</c>，因此它本身就是「指针是否还按着」的真源，
-        /// 不需要再去问 legacy <c>UnityEngine.Input</c>（本项目已切到 Input System，读它会抛异常）。
+        /// 已观察到指针按下、但设备采样还没给出位置的那一帧临时置真：真实的按下与位移
+        /// 不可能同帧出现在第一次采样里，宁可晚一帧起手，也不能把起点钉在 (0,0)。
         /// </summary>
-        private PointerEventData dragEventData;
+        private bool pointerPressPendingSample;
+
+        private int activePointerId = -1;
+        private Vector2 pointerStartPos;
+        private float pointerStartTime;
+        private float gestureDelta;
+        private float dragBaseX;
+        private float baseY;
+        private bool axisReevaluated;
+
+        /// <summary>起手点的控件归属，只在 Pending→Locked 那一刻读一次，之后不再重算。</summary>
+        private GestureOwner hitOwner = GestureOwner.None;
+
+        /// <summary>命中判定是否已经做过（每次手势只射线一次）。</summary>
+        private bool hitResolved;
+
+        /// <summary>本次手势命中的 ScrollRect（可能为 null）：横向接管时只停它的惯性。</summary>
+        private ScrollRect hitScroll;
+
+        /// <summary>
+        /// 本次按下已经起手过、但被让路 / 被安全网收掉：在真正抬起之前不得重新起手，
+        /// 否则会变成「让路→重起→让路」每帧循环（也让 ScrollRect 的拖动被打断）。
+        /// </summary>
+        private bool suppressRearmWhileHeld;
+
+        /// <summary>复用的 PointerEventData：轮询每次命中判定都需要一份，避免每帧分配。</summary>
+        private PointerEventData probeEventData;
+
+        /// <summary>
+        /// uGUI 最近一次交给本组件的指针事件数据。只在安全网里当「按下是否还在」的优先信号：
+        /// 抬起时模块会清空 <c>pointerPress</c>/<c>pointerDrag</c>，比设备状态更精确。
+        /// </summary>
+        private PointerEventData guardEventData;
+
+        /// <summary>RaycastAll 复用缓冲，避免每帧分配数组。</summary>
+        private readonly List<RaycastResult> probeResults = new();
+
+        /// <summary>手势开着、却确认不到「指针仍按着」的累计时长（秒）。</summary>
+        private float staleGestureSeconds;
 
         private bool staleGuardWarned;
         private bool dotButtonsWired;
+
+        /// <summary>是否已订阅静态 <see cref="SheetBase.AnyOpened"/>，保证 OnEnable/OnDisable 严格配平。</summary>
+        private bool sheetEventsBound;
         private readonly HashSet<int> warnedDots = new();
 
         [Header("诊断")]
         [SerializeField] private bool logGestures = true;
 
-        /// <summary>上一次 OnDrag 诊断里的 AxisNone→已定向 跳变判定用的轴值；只在状态变化时打日志。</summary>
-        private int loggedAxis = AxisNone;
+        /// <summary>
+        /// 上一次诊断里的轴值；只在状态变化时打日志。
+        /// </summary>
+        private GestureAxis loggedAxis = GestureAxis.None;
 
         /// <summary>上一次打印的 alpha/blocksRaycasts 快照，用于「值变化才打」。</summary>
         private readonly Dictionary<int, (float alpha, bool interactable, bool blocks)> loggedVisuals = new();
+
+        /// <summary>
+        /// 上一次**真正写进** CanvasGroup 的 (alpha, interactable) 快照，按页号索引。
+        /// 这是「不重复写 CanvasGroup」的硬保证：三元组没变就一个属性都不碰，
+        /// 避免拖拽期间反复重置 uGUI 的 hover/press 状态而把 pointerDrag 打断。
+        /// </summary>
+        private readonly Dictionary<int, (float alpha, bool interactable)> appliedVisuals = new();
 
         /// <summary>轨道偏离边界是否已打过日志（锁存，避免每帧刷屏）。</summary>
         private bool boundaryDeviationLogged;
@@ -214,7 +328,18 @@ namespace ExpeditionAnew.UI
         public event Action<int> PageChanged;
 
         /// <summary>是否正有一个指针在驱动本 pager（诊断用；正常释放后必须为 false）。</summary>
-        public bool IsDragging => dragPointer.HasValue;
+        public bool IsDragging => phase != GesturePhase.Idle;
+
+        /// <summary>当前手势阶段（诊断/测试用；Pending 与 Locked 都算 IsDragging）。</summary>
+        public GesturePhase Phase => phase;
+
+        /// <summary>
+        /// 手势是否被屏蔽。**唯一权威判定**：<see cref="SheetBase.OpenCount"/> —— 任一弹层打开
+        /// 即屏蔽，全部关闭即恢复。零接线：新增弹层只要继承 <see cref="SheetBase"/> 就自动生效，
+        /// 不需要在 Inspector 里拖任何引用，也不存在第二套并行计数（旧 `blockingSheets` /
+        /// `blockCount` 已删除）。
+        /// </summary>
+        public bool IsGestureBlocked => SheetBase.OpenCount > 0;
 
         /// <summary>是否正在回弹到页边界。</summary>
         public bool IsSnapping => snapping;
@@ -258,8 +383,11 @@ namespace ExpeditionAnew.UI
             Debug.Log($"[PagerDBG] {message}");
         }
 
-        /// <summary>`dragPointer` 的展示形式，null 时明确写 none，避免和 0 号指针混淆。</summary>
-        private string DragPointerText => dragPointer.HasValue ? dragPointer.Value.ToString() : "none";
+        /// <summary>`activePointerId` 的展示形式，-1 时明确写 none，避免和 0 号指针混淆。</summary>
+        private string DragPointerText => activePointerId >= 0 ? activePointerId.ToString() : "none";
+
+        /// <summary>阶段名的诊断形式。</summary>
+        private string PhaseText => phase.ToString();
 
         /// <summary>轨道横坐标的展示形式（无轨道时写 N/A）。</summary>
         private string TrackXText => track ? track.anchoredPosition.x.ToString("F1") : "N/A";
@@ -304,9 +432,14 @@ namespace ExpeditionAnew.UI
             EnsureBindings();
             WireDotButtons();
             GoTo(CurrentPage, false);
+            SubscribeSheetBlocking();
         }
 
-        private void OnDisable() => ResetGesture();
+        private void OnDisable()
+        {
+            ResetGesture();
+            UnsubscribeSheetBlocking();
+        }
 
         private void Update()
         {
@@ -316,7 +449,7 @@ namespace ExpeditionAnew.UI
             // 只在「首次发现偏移」时打一次（锁存到回到边界为止），绝不每帧刷屏。
             if (logGestures && track)
             {
-                bool idle = !snapping && dragPointer == null;
+                bool idle = !snapping && phase == GesturePhase.Idle;
                 float boundary = Boundary(CurrentPage);
                 bool offBoundary = idle && Mathf.Abs(track.anchoredPosition.x - boundary) > .5f;
                 if (offBoundary && !boundaryDeviationLogged)
@@ -332,26 +465,460 @@ namespace ExpeditionAnew.UI
             }
 
             AdvanceSnap(Time.unscaledDeltaTime);
+
+            // 弹层打开期间完全屏蔽手势：不读指针、不开 Pending。
+            // 但必须把 pointerWasPressed 钉成 true，维持「按下还没抬起」的错觉 ——
+            // 否则解除屏蔽后的第一帧会看到 false→true 的假上升沿，凭空起一次手势。
+            // 若屏蔽是「pager 重新启用时弹层早就开着」这类没有事件可收的情况，
+            // 这里补一次收尾，保证不会有残留手势/回弹卡在屏蔽态里。
+            if (IsGestureBlocked)
+            {
+                if (phase != GesturePhase.Idle || snapping) CancelGesture();
+                pointerWasPressed = true;
+                pointerPressPendingSample = false;
+                return;
+            }
+
+            PollPointer(Time.unscaledDeltaTime);
             AdvanceGestureGuard(Time.unscaledDeltaTime);
         }
 
+        // ------------------------------------------------------------------ 手势屏蔽
+
         /// <summary>
-        /// 硬安全网：手势还开着、却确认不到「指针仍按在 pager 上」，就逐帧累计；超过
+        /// 订阅静态 <see cref="SheetBase.AnyOpened"/>：任一弹层打开的那一帧就立即
+        /// <see cref="CancelGesture"/>，不等下一帧 <see cref="Update"/> 轮询才发现。
+        ///
+        /// 恢复**不需要**事件配平：<see cref="IsGestureBlocked"/> 直接读
+        /// <see cref="SheetBase.OpenCount"/>，最后一个弹层关闭的那一刻即为 false，
+        /// 不可能残留阻塞计数。<see cref="OnDisable"/> 会解除订阅，
+        /// 避免静态事件长期持有已销毁的实例。
+        ///
+        /// 公开是为了让 EditMode 测试走同一条订阅路径：编辑模式下 `AddComponent` 不会触发
+        /// `OnEnable`（与 <see cref="AdvanceSnap"/> / <see cref="StepGesture"/> 同理）。
+        /// </summary>
+        public void SubscribeSheetBlocking()
+        {
+            if (sheetEventsBound) return;
+            sheetEventsBound = true;
+            SheetBase.AnyOpened += OnAnySheetOpened;
+        }
+
+        /// <summary>与 <see cref="SubscribeSheetBlocking"/> 严格配平，可重复调用。</summary>
+        public void UnsubscribeSheetBlocking()
+        {
+            if (!sheetEventsBound) return;
+            sheetEventsBound = false;
+            SheetBase.AnyOpened -= OnAnySheetOpened;
+        }
+
+        /// <summary>
+        /// 弹层刚打开：中断进行中的拖拽与回弹。`pointerWasPressed` 钉成 true，
+        /// 于是解除屏蔽后的第一帧不会看到假上升沿而凭空起一次手势。
+        /// </summary>
+        private void OnAnySheetOpened()
+        {
+            if (!this) return;
+
+            pointerWasPressed = true;
+            pointerPressPendingSample = false;
+
+            // 无手势也无回弹时无事可做；其余情况一律走既有的 CancelGesture 收尾路径
+            // （精确回到 CurrentPage，并 kill 掉轨道上的补间），绝不留半格偏移。
+            if (phase == GesturePhase.Idle && !snapping) return;
+
+            LogGesture($"弹层打开 OpenCount={SheetBase.OpenCount} phase={PhaseText} " +
+                       $"snapping={snapping} → CancelGesture");
+            CancelGesture();
+        }
+
+        /// <summary>
+        /// 每帧轮询指针，驱动四阶段状态机。**这是手势的唯一入口**：`Pages` 上没有任何
+        /// Graphic，uGUI 射线到不了这里，靠事件起手会让大部分屏幕滑不动。
+        ///
+        /// 公开是为了让 EditMode 测试能注入一次设备采样，走同一条状态机（与
+        /// <see cref="AdvanceGestureGuard"/> 同理），不必真的造 Input System 设备。
+        /// </summary>
+        /// <param name="unscaledDelta">保留参数：安全网已经由 <see cref="AdvanceGestureGuard"/> 驱动。</param>
+        public void PollPointer(float unscaledDelta) => StepPointer(ReadPointerSample());
+
+        /// <summary>
+        /// 测试/外部驱动的入口：注入一次指针采样。这条路径与真实设备采样完全同源，
+        /// 因此 EditMode 不必造 Input System 设备也能驱动整台状态机。
+        /// </summary>
+        public void StepGesture(bool pressed, Vector2 screenPosition, int pointerId = 0) =>
+            StepPointer(new PointerSample(pressed, true, screenPosition, pointerId));
+
+        /// <summary>
+        /// 状态机的单一推进点。`sample` 为 null 表示没有可用指针设备（无设备时保持 Idle）。
+        /// </summary>
+        private void StepPointer(PointerSample? sample)
+        {
+            // 弹层屏蔽期间：完全跳过手势处理，只把「按下」状态钉成 true。
+            // 注入采样（测试）与真实轮询都从这里走，因此屏蔽对两条路径一致生效。
+            // 若这时还有手势或回弹在进行（例如弹层是别的路径打开的），一并收尾到页边界。
+            if (IsGestureBlocked)
+            {
+                if (phase != GesturePhase.Idle || snapping) CancelGesture();
+                pointerWasPressed = true;
+                pointerPressPendingSample = false;
+                return;
+            }
+
+            if (!sample.HasValue)
+            {
+                // 没有可用设备：手势必须收掉，否则一次设备热插拔就能把 pager 锁死。
+                if (phase != GesturePhase.Idle) CancelGesture();
+                pointerWasPressed = false;
+                pointerPressPendingSample = false;
+                return;
+            }
+
+            var s = sample.Value;
+            bool isPressed = s.Pressed;
+            bool risingEdge = !pointerWasPressed && isPressed;
+            pointerWasPressed = isPressed;
+
+            if (risingEdge)
+            {
+                // 新的按下：上一次的让路抑制到此为止。
+                suppressRearmWhileHeld = false;
+                BeginGesture(s);
+                pointerPressPendingSample = !s.HasPosition;
+                return;
+            }
+
+            if (!isPressed)
+            {
+                pointerPressPendingSample = false;
+                suppressRearmWhileHeld = false;
+                if (phase == GesturePhase.Idle) return;
+                EndGesture();
+                return;
+            }
+
+            if (phase == GesturePhase.Idle)
+            {
+                // 已让路或被安全网收掉，但手指还按着：本次按下不再重新起手，
+                // 等真正抬起后的下一次按下才重新武装（否则会让路→重起→让路每帧循环，
+                // 并反复打断 ScrollRect 正在进行的拖动）。
+                suppressRearmWhileHeld = true;
+                return;
+            }
+
+            if (!s.HasPosition)
+            {
+                // 采样里还没有位置：保持原起点，等有位置的帧再开始累计，绝不把起点当 (0,0)。
+                return;
+            }
+
+            if (pointerPressPendingSample)
+            {
+                // 起手帧缺位置，这一帧才拿到真实坐标：以它为准修正起点。
+                pointerPressPendingSample = false;
+                pointerStartPos = s.Position;
+                pointerStartTime = Time.unscaledTime;
+                return;
+            }
+
+            AdvanceGesture(s.Position);
+        }
+
+        private void BeginGesture(PointerSample sample)
+        {
+            // 打断回弹：从当前插值位置接着拖，这是「不粘手」的关键。
+            snapping = false;
+            snapTargetPage = -1;
+
+            phase = GesturePhase.Pending;
+            activePointerId = sample.PointerId;
+            pointerStartPos = sample.Position;
+            pointerStartTime = Time.unscaledTime;
+            gestureDelta = 0f;
+            axisReevaluated = false;
+            hitOwner = GestureOwner.None;
+            hitScroll = null;
+            hitResolved = false;
+            staleGestureSeconds = 0f;
+            loggedAxis = GestureAxis.None;
+
+            if (track)
+            {
+                baseY = track.anchoredPosition.y;
+                dragBaseX = track.anchoredPosition.x;
+                var activeTween = Tween;
+                if (activeTween != null) activeTween.KillAll(track);
+            }
+            else
+            {
+                dragBaseX = Boundary(CurrentPage);
+            }
+
+            LogGesture($"BeginGesture pointerId={activePointerId} CurrentPage={CurrentPage} " +
+                       $"trackX={TrackXText} dragBaseX={dragBaseX:F1} start={pointerStartPos} {BindingSummary()}");
+        }
+
+        /// <summary>
+        /// 按住期间的每帧推进：Pending 只看位移是否越过起点阈值，越过才判轴；
+        /// 判出的轴再交给 <see cref="DecideGesture"/> 决定翻页还是让给 ScrollRect。
+        /// 锁定横向后仍允许 24px 内重估一次轴。
+        /// </summary>
+        private void AdvanceGesture(Vector2 position)
+        {
+            float scale = CanvasScale;
+            // 位移一律按画布像素算：设备采样是屏幕像素，缩放不同的 DPI 下阈值必须等价。
+            float dx = (position.x - pointerStartPos.x) / scale;
+            float dy = (position.y - pointerStartPos.y) / scale;
+
+            if (phase == GesturePhase.Pending)
+            {
+                float travel = Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy));
+                // 起手阈值只负责「有没有动」；判轴要更大的位移，否则纵向滑动起手的
+                // 横向抖动会被判成 Horizontal，进而被 pager 接管、打断 ScrollRect。
+                if (travel < Tuning.AxisLockDistance) return;
+
+                var axis = LockAxis(dx, dy);
+                if (axis == null)
+                {
+                    // 轴比还不够明确：留在 Pending，绝不先扣住轨道。
+                    return;
+                }
+
+                // 命中判定每次手势只做一次：结果缓存在 hitOwner/hitScroll 上，
+                // 「点击还是拖动」这类的后续判定复用同一份快照，不再重复射线。
+                if (!hitResolved)
+                {
+                    hitOwner = ResolveHitOwner(out hitScroll);
+                    hitResolved = true;
+                }
+
+                // 点击 vs 拖动：起手压在 Selectable 上、位移还没到 uGUI 的拖拽阈值时，
+                // 这次按下应当按点击走（不接管）；越过阈值才抢过来翻页。
+                if (ControlTakesClick(hitOwner, travel, DragThreshold)) return;
+
+                var decision = DecideGesture(axis.Value, hitOwner);
+                if (decision != GestureDecision.Pager)
+                {
+                    // 让路必须是**零侵入**：不停惯性、不清选中态、不动轨道、不写 CanvasGroup。
+                    // 只把自己退回 Idle 并抑制本次按下的重新起手，剩下的全交给 ScrollRect。
+                    if (decision == GestureDecision.Scroll)
+                        LogGesture($"HandOffToScroll axis={axis} owner={hitOwner} " +
+                                   $"scroll={(hitScroll ? hitScroll.name : "null")} " +
+                                   $"dx={dx:F1} dy={dy:F1} CurrentPage={CurrentPage}");
+                    else
+                        LogGesture($"Pending→让路 axis={axis} owner={hitOwner} decision={decision} " +
+                                   $"dx={dx:F1} dy={dy:F1}");
+                    HandOff();
+                    return;
+                }
+
+                LockGesture(axis.Value, dx, dy);
+                return;
+            }
+
+            if (phase == GesturePhase.LockedHorizontal)
+            {
+                float travel = Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy));
+                if (!axisReevaluated && travel >= Tuning.RelockDistance)
+                {
+                    // 只重估一次：斜向起手锁错轴时给一次纠正机会，之后不再来回翻。
+                    axisReevaluated = true;
+                    if (ReevaluateAxis(GestureAxis.Horizontal, dx, dy) == GestureAxis.Vertical)
+                    {
+                        // 斜滑锁错了轴：必须先把自己挪过的轨道还原，否则会留下半格偏移，
+                        // 再零侵入地交还给 ScrollRect。
+                        LogGesture($"轴向重估为纵向（dx={dx:F1} dy={dy:F1}）→ HandOffToScroll");
+                        if (track) track.anchoredPosition = new Vector2(Boundary(CurrentPage), baseY);
+                        ApplyTransitionVisuals();
+                        HandOff();
+                        return;
+                    }
+                }
+
+                if (loggedAxis != GestureAxis.Horizontal)
+                {
+                    loggedAxis = GestureAxis.Horizontal;
+                    LogGesture($"轴向变化 axis=Horizontal dx={dx:F1} dy={dy:F1} " +
+                               $"CurrentPage={CurrentPage} owner={hitOwner}");
+                }
+
+                TrackHorizontal(dx);
+                return;
+            }
+
+            // LockedVertical：只识别不消费，等松手统一收尾。
+        }
+
+        /// <summary>
+        /// 零侵入让路：把 pager 退回 Idle 并抑制本次按下的重新起手，
+        /// **不碰** ScrollRect（不停惯性、不改 enabled/horizontal/vertical/content）、
+        /// **不碰** EventSystem、**不碰** track、**不写** 任何 CanvasGroup。
+        /// 竖直滚动完全归页自己的 ScrollRect；pager 只是不再参与这次按下。
+        /// </summary>
+        private void HandOff()
+        {
+            // 手指仍按着，所以必须抑制重起手，否则下一帧轮询又会把它当成新按下（每帧循环），
+            // 并且每次都打断 ScrollRect 正在进行的拖动。真正的抬起会清掉这个标志。
+            if (pointerWasPressed) suppressRearmWhileHeld = true;
+            phase = GesturePhase.Idle;
+            activePointerId = -1;
+            gestureDelta = 0f;
+            axisReevaluated = false;
+            loggedAxis = GestureAxis.None;
+            hitOwner = GestureOwner.None;
+            hitScroll = null;
+            hitResolved = false;
+            staleGestureSeconds = 0f;
+        }
+
+        /// <summary>
+        /// 接管：从这一刻开始位移归 pager。命中判定已经在 Pending 分支里做过一次
+        /// （<c>hitOwner</c>/<c>hitScroll</c> 是那份快照），这里绝不再射线一次。
+        /// </summary>
+        private void LockGesture(GestureAxis axis, float dx, float dy)
+        {
+            LogGesture($"LockGesture axis={axis} owner={hitOwner} " +
+                       $"dx={dx:F1} dy={dy:F1} CurrentPage={CurrentPage}");
+
+            if (axis == GestureAxis.Horizontal)
+            {
+                phase = GesturePhase.LockedHorizontal;
+                // 横向接管时停掉命中 ScrollRect 的惯性，避免「翻页的同时内容还在飘」。
+                // **不改 ScrollRect.enabled**：纵向 ScrollRect（m_Horizontal=0）在
+                // SetContentAnchoredPosition 里会把 position.x 还原成当前值，横向位移本来就
+                // 不消费；临时禁用它反而会打断正在进行的纵向拖动，并在恢复那一帧留下速度残留。
+                if (hitScroll) hitScroll.StopMovement();
+                ReleaseVerticalScrollers(CurrentPage, NeighborToward(dx));
+                // 接管后按钮不能再收到 onClick：选中态清掉，按下高亮不会留到翻页结束。
+                SetSelectedGameObjectNull();
+                TrackHorizontal(dx);
+            }
+            else
+            {
+                // 纵向目前规则表一律不归 pager（见 DecideGesture）；保守起见只记阶段，不消费位移。
+                phase = GesturePhase.LockedVertical;
+            }
+        }
+
+        private void TrackHorizontal(float dx)
+        {
+            float rawX = dragBaseX + dx;
+            gestureDelta = rawX - Boundary(CurrentPage);
+            if (track) track.anchoredPosition = new Vector2(Rubber(rawX), baseY);
+            ApplyTransitionVisuals();
+        }
+
+        /// <summary>松手：按当前阶段决定提交翻页还是收尾。</summary>
+        private void EndGesture()
+        {
+            LogGesture($"EndGesture phase={PhaseText} pointerId={DragPointerText} " +
+                       $"gestureDelta={gestureDelta:F1} CurrentPage={CurrentPage} trackX={TrackXText}");
+
+            if (phase == GesturePhase.LockedHorizontal)
+            {
+                FinishDrag();
+                return;
+            }
+
+            // Pending / LockedVertical：没有扣住轨道，什么都不用还。
+            phase = GesturePhase.Idle;
+            activePointerId = -1;
+            gestureDelta = 0f;
+            axisReevaluated = false;
+            loggedAxis = GestureAxis.None;
+            hitOwner = GestureOwner.None;
+            hitScroll = null;
+            hitResolved = false;
+            suppressRearmWhileHeld = false;
+        }
+
+        /// <summary>
+        /// 指针采样。true/false 是「按没按」；<c>HasPosition</c> 区分「按了但这一帧还没位置」。
+        /// 优先 `Pointer.current`，再依次退到 `Touchscreen` / `Mouse`。任何异常按「无设备」处理：
+        /// 宁可少一次手势，也不能让一个每帧都抛的入口把 pager 锁死。
+        /// </summary>
+        private readonly struct PointerSample
+        {
+            public readonly bool Pressed;
+            public readonly bool HasPosition;
+            public readonly Vector2 Position;
+            public readonly int PointerId;
+
+            public PointerSample(bool pressed, bool hasPosition, Vector2 position, int pointerId)
+            {
+                Pressed = pressed;
+                HasPosition = hasPosition;
+                Position = position;
+                PointerId = pointerId;
+            }
+        }
+
+        private static PointerSample? ReadPointerSample()
+        {
+            try
+            {
+                var pointer = Pointer.current;
+                if (pointer != null)
+                {
+                    bool held = pointer.press.isPressed;
+                    var positionControl = pointer.position;
+                    // 位置控件存在即视为「可读」：鼠标/触摸的位置采样在按下那一帧就已就绪，
+                    // 用加上限的 IsActuated() 反而会把贴着屏幕左下角的按下判成「无位置」。
+                    bool hasPosition = positionControl != null;
+                    var pos = hasPosition ? positionControl.ReadValue() : default;
+                    return new PointerSample(held, hasPosition, pos, pointer.deviceId);
+                }
+
+                var touchscreen = Touchscreen.current;
+                if (touchscreen != null)
+                {
+                    var touches = touchscreen.touches;
+                    for (int i = 0; i < touches.Count; i++)
+                    {
+                        var touch = touches[i];
+                        if (!touch.press.isPressed) continue;
+                        return new PointerSample(true, touch.position != null, touch.position.ReadValue(),
+                            touch.touchId.ReadValue());
+                    }
+
+                    // 触摸屏存在但没有触点按着：明确回报「未按下」，不要退到鼠标造成误判。
+                    return new PointerSample(false, false, default, -1);
+                }
+
+                var mouse = Mouse.current;
+                if (mouse != null)
+                    return new PointerSample(mouse.leftButton.isPressed, mouse.position != null,
+                        mouse.position.ReadValue(), mouse.deviceId);
+
+                return null;
+            }
+            catch (Exception)
+            {
+                // 设备在读取途中被移除、或后端尚未就绪：本帧没有可用采样。
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// 硬安全网：手势还开着、却确认不到「指针仍按着」，就逐帧累计；超过
         /// <see cref="Tuning.StaleGestureSeconds"/> 强制收尾，让下一次按下必定生效。
         /// 只在开发构建里告警一次，避免刷屏。
+        ///
+        /// 轮询下这条守卫退化成「按下状态卡住」的兜底：正常的抬起轮询自己就能看到，
+        /// 守卫只处理「设备报告仍按着、但事件链早已断了」或「根本读不到设备」的情况。
         ///
         /// 公开是为了让 EditMode 测试用可控的 delta 驱动同一条代码路径（与 <see cref="AdvanceSnap"/> 同理），
         /// 而不必真的等待一秒。
         /// </summary>
         public void AdvanceGestureGuard(float unscaledDelta)
         {
-            if (dragPointer == null)
+            if (phase == GesturePhase.Idle)
             {
                 staleGestureSeconds = 0f;
                 return;
             }
 
-            if (IsPointerHeld())
+            if (IsPointerHeldForGuard())
             {
                 staleGestureSeconds = 0f;
                 return;
@@ -362,84 +929,41 @@ namespace ExpeditionAnew.UI
             if (staleGestureSeconds < Tuning.StaleGestureSeconds) return;
 
             LogGesture($"AdvanceGestureGuard 触发 CancelGesture：staleGestureSeconds={staleGestureSeconds:F2} " +
-                       $"阈值={Tuning.StaleGestureSeconds} IsPointerHeld()=False dragPointer={DragPointerText} " +
+                       $"阈值={Tuning.StaleGestureSeconds} phase={PhaseText} pointer={DragPointerText} " +
                        $"CurrentPage={CurrentPage}");
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (!staleGuardWarned)
             {
                 staleGuardWarned = true;
-                Debug.LogWarning($"[PagePager] 手势超过 {Tuning.StaleGestureSeconds}s 没有指针按住，已强制收尾" +
-                                 "（抬起事件可能被子级 ScrollRect 吃掉）。");
+                Debug.LogWarning($"[PagePager] 手势超过 {Tuning.StaleGestureSeconds}s 没有指针按住，已强制收尾。");
             }
 #endif
             CancelGesture();
         }
 
         /// <summary>
-        /// 指针是否仍按在 pager 上。主信号必须是 uGUI 交给本组件的**这个指针**的事件数据：
-        /// 抬起时模块会把 <c>pointerPress</c>/<c>pointerDrag</c> 置空，因此它精确回答「按在 pager 上」。
-        /// 不能反过来先问设备——用户在别处按住时设备也是 pressed，那样挂死的手势就永远不会被收掉。
-        /// 只有完全没有事件数据时才退到设备状态（防御性路径）。
+        /// 守卫用的「指针是否仍按着」。uGUI 交来的事件数据是**更高优先**的信号：它在抬起时
+        /// 会把 <c>pointerPress</c>/<c>pointerDrag</c> 清空，因此能精确回答「这次按下还在不在」。
+        /// 没有事件数据（轮询起手、纯设备输入）时才问设备。
         /// 任何异常一律按「没按着」处理 —— 宁可让安全网收尾，也不能把手势挂死。
         /// </summary>
-        private bool IsPointerHeld()
+        private bool IsPointerHeldForGuard()
         {
-            if (dragEventData != null)
+            if (guardEventData != null)
             {
                 try
                 {
-                    return dragEventData.pointerPress != null || dragEventData.pointerDrag != null;
+                    if (guardEventData.pointerPress != null || guardEventData.pointerDrag != null) return true;
                 }
                 catch (Exception)
                 {
-                    return false;
+                    // 事件数据已被回收：退到设备状态。
                 }
             }
 
-            return TryReadDevicePointerHeld() ?? false;
-        }
-
-        /// <summary>
-        /// 读设备层「是否还有指针按着」。true/false 为确定结论；null 表示没有可用设备
-        /// （后端未就绪或读取出错），由调用方决定退路。
-        /// </summary>
-        private static bool? TryReadDevicePointerHeld()
-        {
-            try
-            {
-                bool anyDevice = false;
-
-                var pointer = Pointer.current;
-                if (pointer != null)
-                {
-                    anyDevice = true;
-                    if (pointer.press.isPressed) return true;
-                }
-
-                var touchscreen = Touchscreen.current;
-                if (touchscreen != null)
-                {
-                    anyDevice = true;
-                    var touches = touchscreen.touches;
-                    for (int i = 0; i < touches.Count; i++)
-                        if (touches[i].press.isPressed) return true;
-                }
-
-                var mouse = Mouse.current;
-                if (mouse != null)
-                {
-                    anyDevice = true;
-                    if (mouse.leftButton.isPressed) return true;
-                }
-
-                return anyDevice ? false : null;
-            }
-            catch (Exception)
-            {
-                // 设备在读取途中被移除、或后端尚未就绪：无法据此判断，交给调用方的退路。
-                return null;
-            }
+            var sample = ReadPointerSample();
+            return sample.HasValue && sample.Value.Pressed;
         }
 
         /// <summary>
@@ -675,7 +1199,8 @@ namespace ExpeditionAnew.UI
             if (pages == null || pages.Length == 0) return;
 
             float width = PageWidth;
-            float trackX = track ? track.anchoredPosition.x : Boundary(CurrentPage);            float signed = width > 1f ? -trackX / width - CurrentPage : 0f;
+            float trackX = track ? track.anchoredPosition.x : Boundary(CurrentPage);
+            float signed = width > 1f ? -trackX / width - CurrentPage : 0f;
 
             int from = CurrentPage;
             int to = CurrentPage;
@@ -698,7 +1223,12 @@ namespace ExpeditionAnew.UI
             if (t > 0f) EnsurePagesActiveForTransition(from, to);
 
             // 出页在手势/回弹进行中必须保持可接收射线的「屏障」，理由见下面的注释。
-            bool inFlight = dragPointer.HasValue || snapping;
+            bool inFlight = phase != GesturePhase.Idle || snapping;
+
+            // 「停在当前页边界」= 轨道正好落在 CurrentPage 的页边界（t==0）且没有手势/回弹。
+            // 注意不能只用 `!inFlight`：过渡到一半（t=0.5）时没有手势也不在回弹，
+            // 但此时两页必须各占一半，绝不能把当前页强行拉到 alpha=1（那会让两页和变成 1.5）。
+            bool settled = !inFlight && t <= 0f;
 
             for (int i = 0; i < pages.Length; i++)
             {
@@ -711,30 +1241,70 @@ namespace ExpeditionAnew.UI
                 else if (binding.page == to && to != from) alpha = Mathf.Max(eased, Tuning.IncomingAlphaFloor * t);
                 else alpha = 0f;
 
-                if (!Mathf.Approximately(binding.group.alpha, alpha)) binding.group.alpha = alpha;
-
                 // 交互与可见性用同一个 progress 值，避免「看不见的页吃点击」或「看得见却点不动」。
                 // 出页（from）在**手势进行中**必须保持可接收射线：子级 ScrollRect 一旦在
-                // pointer-down 后遇到 blocksRaycasts=false，就会永久丢失这一串拖拽事件，
-                // pager 再也收不到 EndDrag —— 那正是「滑一次就死」的根因。
+                // pointer-down 后遇到 blocksRaycasts=false，就会永久丢失这一串拖拽事件。
                 // 手势结束后（拖拽/回弹都不在进行）才让出页按 alpha 退出射线。
                 int page = binding.page;
                 bool enabled = page >= 0 && page < pageEnabled.Length && pageEnabled[page];
                 bool barrier = inFlight && page == from;
                 bool interactive = enabled && (barrier || alpha >= Tuning.InteractiveAlpha);
-                bool alphaChanged = !Mathf.Approximately(binding.group.alpha, alpha);
-                bool interactiveChanged = binding.group.interactable != interactive;
-                bool blocksChanged = binding.group.blocksRaycasts != interactive;
-                if (alphaChanged) binding.group.alpha = alpha;
-                if (interactiveChanged) binding.group.interactable = interactive;
-                if (blocksChanged) binding.group.blocksRaycasts = interactive;
+
+                if (settled && page == CurrentPage)
+                {
+                    // 以 CurrentPage 为准：停稳之后它必然是满不透明且可交互的那一页。
+                    // 日志里出现过 `page=0 alpha=0.00 blocksRaycasts=False from=1 to=1` ——
+                    // 一旦当前页被算成非当前页，blocksRaycasts=false 会让整页控件全部失灵，
+                    // pager 是唯一写入方，必须由它兜住这条不变式。
+                    if (!Mathf.Approximately(alpha, 1f) || !interactive)
+                        WarnCurrentPageAlpha(page, alpha);
+                    alpha = 1f;
+                    interactive = enabled;
+                }
+
+                // 三元组一律先跟**上次真正写入的值**比：相等就一个属性都不写。
+                // 这条缓存是「拖拽中绝不重复写 CanvasGroup」的硬保证：ScrollRect 的拖拽
+                // 依赖 renderer/raycast 状态稳定，每帧重写 alpha/interactable/blocksRaycasts
+                // 会让 uGUI 重建 hover/press 并可能清掉 pointerDrag，表现就是滚动被莫名打断。
+                bool wrote = false;
+                if (!HasAppliedVisual(page, alpha, interactive))
+                {
+                    WriteVisual(page, binding.group, alpha, interactive);
+                    wrote = true;
+                }
 
                 // 只在任一可见性值真的变化时才打，避免 LateUpdate 每帧刷屏。
-                if (alphaChanged || interactiveChanged || blocksChanged)
+                if (wrote)
                     LogVisualChange(page, binding.group, from, to, t, inFlight, barrier);
             }
 
             RefreshDots();
+        }
+
+        /// <summary>
+        /// 该页是否已经是目标可见性（三元组没变）。缓存与 CanvasGroup 双读：
+        /// 场景或别的视图直接改过 CanvasGroup 时缓存会失配，此时以实际值为准重新写一次。
+        /// </summary>
+        private bool HasAppliedVisual(int page, float alpha, bool interactive)
+        {
+            if (!appliedVisuals.TryGetValue(page, out var last)) return false;
+            if (!Mathf.Approximately(last.alpha, alpha) || last.interactable != interactive) return false;
+
+            // 缓存说「写过」，但外部可能把 group 改掉了：确认一下实际值仍然一致。
+            var binding = FindBinding(page);
+            if (binding is not { } target || !target.group) return false;
+            return Mathf.Approximately(target.group.alpha, alpha)
+                   && target.group.interactable == interactive
+                   && target.group.blocksRaycasts == interactive;
+        }
+
+        private void WriteVisual(int page, CanvasGroup group, float alpha, bool interactive)
+        {
+            if (!group) return;
+            if (!Mathf.Approximately(group.alpha, alpha)) group.alpha = alpha;
+            if (group.interactable != interactive) group.interactable = interactive;
+            if (group.blocksRaycasts != interactive) group.blocksRaycasts = interactive;
+            appliedVisuals[page] = (alpha, interactive);
         }
 
         /// <summary>可见性值变化时的诊断。`blocksRaycasts=false` 是"后续 pointer 进不来"的头号嫌疑。</summary>
@@ -755,6 +1325,19 @@ namespace ExpeditionAnew.UI
                 : string.Empty;
             LogGesture($"ApplyTransitionVisuals page={page} alpha={group.alpha:F2} interactable={group.interactable} " +
                        $"blocksRaycasts={blocks} from={from} to={to} t={t:F2} inFlight={inFlight}{tag}");
+        }
+
+        /// <summary>
+        /// 当前页被算成不满不透明时的**一次**告警（页号为 key，锁存）。
+        /// 这是「当前页被判成非当前页 → blocksRaycasts=false → 整页控件失灵」的探测器：
+        /// 正常路径下永远不该出现，出现就说明轨道位置与 CurrentPage 已经不一致。
+        /// </summary>
+        private void WarnCurrentPageAlpha(int page, float computed)
+        {
+            if (!warnedAlphaPages.Add(page)) return;
+            Debug.LogWarning($"[PagerDBG] 页 {page} 是 CurrentPage 但算出的 alpha={computed:F2}" +
+                             $"（from==to 且无手势/回弹），已强制按 alpha=1、可交互写入。" +
+                             "轨道位置与 CurrentPage 可能已经不一致。");
         }
 
         /// <summary>即将可见的页必须先激活再移动，否则移动过程里画的是未激活节点。</summary>
@@ -780,218 +1363,248 @@ namespace ExpeditionAnew.UI
         public bool IsHorizontalGesture(Vector2 delta)
         {
             float scale = CanvasScale;
-            return IsHorizontal(Mathf.Abs(delta.x) / scale, Mathf.Abs(delta.y) / scale);
+            float x = Mathf.Abs(delta.x) / scale;
+            float y = Mathf.Abs(delta.y) / scale;
+            return x > Tuning.HorizontalDrag && x > y * Tuning.AxisRatio;
+        }
+
+        // ------------------------------------------------------ 纯函数（可单测）
+        //
+        // 这里三件事刻意分开，因为各自的答案不同：
+        //   ResolveOwner  —— 「起手点有什么控件」（一次性快照）
+        //   LockAxis      —— 「这次手势朝哪个轴」（纯几何）
+        //   DecideGesture —— 「这次手势该归谁」（规则表，轴锁定之后才问）
+        // 上一版把三者合成一步，于是「命中 ScrollRect 就让路」把页根本身就是 ScrollRect 的
+        // P2/P3 直接判死：整页都滑不动。分开之后横向永远归 pager。
+
+        /// <summary>
+        /// 起手点归属：从 <paramref name="hit"/> 沿父链往上，第一个「有主张」的控件说了算。
+        /// 只回答「这里有什么」，**不决定**这次手势归谁；归属见 <see cref="DecideGesture"/>。
+        /// 顺序即优先级：ScrollRect（滚动）→ Selectable（Button/Slider/Toggle）→ 裸 Graphic（背景）。
+        /// </summary>
+        public static GestureOwner ResolveOwner(GameObject hit)
+        {
+            if (!hit) return GestureOwner.None;
+            for (var t = hit.transform; t; t = t.parent)
+            {
+                if (t.TryGetComponent<ScrollRect>(out _)) return GestureOwner.Scroll;
+                if (t.TryGetComponent<Selectable>(out _)) return GestureOwner.Control;
+                if (t.TryGetComponent<Graphic>(out _)) return GestureOwner.None;
+            }
+            return GestureOwner.None;
         }
 
         /// <summary>
-        /// 每一次按下都无条件重置手势：上一次的抬起可能落在矩形外或被子级 ScrollRect 吃掉，
-        /// 只靠 IEndDrag 清理会让 pager 永久失效。这里只停手势，不挪轨道，
-        /// 因此抓住正在回弹的轨道时会从当前位置继续，不会跳。
+        /// 轴判定：纯几何，不看阈值、不看命中对象。返回 null 表示「还不够明确」——
+        /// 调用方必须继续留在 Pending，绝不能先扣住位移。
+        /// </summary>
+        public static GestureAxis? LockAxis(float dx, float dy)
+        {
+            float x = Mathf.Abs(dx);
+            float y = Mathf.Abs(dy);
+            if (x <= 0f && y <= 0f) return null;
+            if (x > y * Tuning.AxisRatio) return GestureAxis.Horizontal;
+            if (y > x * Tuning.AxisRatio) return GestureAxis.Vertical;
+            return null;
+        }
+
+        /// <summary>
+        /// 归属规则表。横向永远归 Pager：ScrollRect 是纵向的（m_Horizontal=0），
+        /// 它本来就不消费横向位移，两者不冲突。纵向只在起手于 ScrollRect 时让给它。
+        /// </summary>
+        public static GestureDecision DecideGesture(GestureAxis axis, GestureOwner owner)
+        {
+            if (axis == GestureAxis.Horizontal) return GestureDecision.Pager;
+            if (axis == GestureAxis.Vertical && owner == GestureOwner.Scroll) return GestureDecision.Scroll;
+            return GestureDecision.None;
+        }
+
+        /// <summary>
+        /// 点击优先还是拖动优先：起手压在 Selectable 上、位移还没到 uGUI 的拖拽阈值时，
+        /// 这次按下应当按点击走（返回 true = pager 不接管）；越过阈值才抢过来。
+        /// 非 Selectable 起手点没有点击可让，直接接管。
+        /// </summary>
+        public static bool ControlTakesClick(GestureOwner owner, float travel, float dragThreshold)
+        {
+            if (owner != GestureOwner.Control) return false;
+            return travel < dragThreshold;
+        }
+
+        /// <summary>
+        /// 轴重估（每次手势最多一次）。已锁横向时若几何重新判定为纵向，说明斜滑锁错了轴，
+        /// 调用方必须交还 ScrollRect。判定不明确时保持原轴，绝不靠抖动来回翻。
+        /// </summary>
+        public static GestureAxis ReevaluateAxis(GestureAxis current, float dx, float dy)
+        {
+            var again = LockAxis(dx, dy);
+            return again ?? current;
+        }
+
+        /// <summary>uGUI 的拖拽阈值：超过它 uGUI 才发 IEndDrag，低于它松手就是一次点击。</summary>
+        private static float DragThreshold
+        {
+            get
+            {
+                var system = EventSystem.current;
+                return system ? system.pixelDragThreshold : 10f;
+            }
+        }
+
+        /// <summary>
+        /// 接管后阻止按钮收到 onClick。清掉选中态让按下高亮不残留；onClick 本身由 uGUI
+        /// 的 `ProcessDrag` 拦住 —— 本组件实现了 IDragHandler，`pointerDrag` 非空时模块会
+        /// 把 `eligibleForClick` 置否并清空 `pointerPress`，因此不会补发点击。
+        /// </summary>
+        private static void SetSelectedGameObjectNull()
+        {
+            var system = EventSystem.current;
+            if (system) system.SetSelectedGameObject(null);
+        }
+
+        /// <summary>
+        /// 测试注入用的命中探针：非 null 时用它替代 EventSystem 射线。
+        /// 命中判定本身是纯函数（<see cref="ResolveOwner"/>），但「射线打到了谁」需要
+        /// 真实场景；EditMode 里没有 Canvas/EventSystem，用这条缝注入起手点归属。
+        /// </summary>
+        public Func<Vector2, GestureOwner> HitOwnerProbe { get; set; }
+
+        /// <summary>
+        /// 用 EventSystem 的射线拿到起手点的命中链，取最上层的对象判归属。
+        /// 不用 <c>IsPointerOverGameObject()</c>：它只回答「有没有命中」，拿不到具体对象。
+        /// </summary>
+        private GestureOwner ResolveHitOwner(out ScrollRect scroll)
+        {
+            scroll = null;
+            if (HitOwnerProbe != null) return HitOwnerProbe(pointerStartPos);
+
+            var system = EventSystem.current;
+            if (!system) return GestureOwner.None;
+
+            if (probeEventData == null) probeEventData = new PointerEventData(system);
+            probeEventData.position = pointerStartPos;
+            probeEventData.pressPosition = pointerStartPos;
+            probeEventData.pointerId = activePointerId;
+            probeEventData.button = PointerEventData.InputButton.Left;
+
+            probeResults.Clear();
+            system.RaycastAll(probeEventData, probeResults);
+            if (probeResults.Count == 0) return GestureOwner.None;
+
+            var hit = probeResults[0].gameObject;
+            var owner = ResolveOwner(hit);
+            if (owner == GestureOwner.Scroll) scroll = FindScrollOn(hit);
+            return owner;
+        }
+
+        private static ScrollRect FindScrollOn(GameObject hit)
+        {
+            if (!hit) return null;
+            for (var t = hit.transform; t; t = t.parent)
+                if (t.TryGetComponent<ScrollRect>(out var found)) return found;
+            return null;
+        }
+
+        /// <summary>
+        /// uGUI 指针按下：轮询状态机是唯一入口，这里只做兼容转发（位置规则由 uGUI 给出时更准）。
+        /// 仍然实现接口还有一个不可省的作用：让命中链上存在一个 `IDragHandler`，
+        /// 于是 uGUI 的 `ProcessDrag` 才会把 `eligibleForClick` 置否、`pointerPress` 清空，
+        /// 接管翻页后按钮就不会再收到一次 onClick。
         /// </summary>
         public void OnPointerDown(PointerEventData eventData)
         {
+            guardEventData = eventData;
             LogGesture($"OnPointerDown pointerId={eventData.pointerId} button={eventData.button} " +
-                       $"现有dragPointer={DragPointerText} CurrentPage={CurrentPage} trackX={TrackXText} " +
+                       $"phase={PhaseText} CurrentPage={CurrentPage} trackX={TrackXText} " +
                        $"snapping={snapping} {BindingSummary()}");
-            dragEventData = eventData;
-            StopPointerGesture();
-            ReleaseVerticalScrollers(CurrentPage, null);
+
+            // 另一次按下说明旧手势已经没人管了（抬起可能落在矩形外或被子级吃掉）。
+            // 同一个指针的重复 PointerDown 不重置，否则会把正在进行的拖拽打断。
+            if (phase != GesturePhase.Idle && eventData.pointerId != activePointerId) ResetGesture();
         }
 
-        /// <summary>抬起是 IEndDrag 之外的第二条收尾路径，保证任何按下都能闭合。</summary>
         public void OnPointerUp(PointerEventData eventData)
         {
-            LogGesture($"OnPointerUp pointerId={eventData.pointerId} 现有dragPointer={DragPointerText} " +
-                       $"dragDelta={dragDelta:F1} CurrentPage={CurrentPage} trackX={TrackXText}");
-            dragEventData = eventData;
+            guardEventData = eventData;
+            LogGesture($"OnPointerUp pointerId={eventData.pointerId} phase={PhaseText} " +
+                       $"gestureDelta={gestureDelta:F1} CurrentPage={CurrentPage} trackX={TrackXText}");
 
-            if (dragPointer == null)
-            {
-                // 回弹途中被点一下：没有接续拖拽，就把轨道落回最近的页边界。
-                if (!snapping && track && Mathf.Abs(track.anchoredPosition.x - Boundary(CurrentPage)) > .01f)
-                {
-                    var snapTarget = TargetPage(0f) ?? CurrentPage;
-                    LogGesture($"OnPointerUp 无手势且未在回弹：轨道偏离边界，触发 GoTo({snapTarget})");
-                    GoTo(snapTarget, true);
-                }
-                else
-                {
-                    LogGesture("OnPointerUp 无手势：不触发 GoTo（已在边界或正在回弹）");
-                }
-                return;
-            }
+            // 轮询会自己看到抬起；这里补一条收尾路径，保证事件先到时不至于挂一帧。
+            if (phase != GesturePhase.Idle && eventData.pointerId == activePointerId) EndGesture();
 
-            if (dragPointer != eventData.pointerId)
+            // 回弹途中被点一下：没有接续拖拽，就把轨道落回最近的页边界。
+            if (phase == GesturePhase.Idle && !snapping && track &&
+                Mathf.Abs(track.anchoredPosition.x - Boundary(CurrentPage)) > .01f)
             {
-                LogGesture($"OnPointerUp 指针不匹配（dragPointer={DragPointerText} up={eventData.pointerId}），忽略");
-                return;
+                GoTo(CurrentPage, true);
             }
-            LogGesture("OnPointerUp 指针匹配 → FinishDrag()");
-            FinishDrag();
         }
 
+        /// <summary>
+        /// 兼容通道：uGUI 判定拖拽已开始时补一个起点（轮询已经起手时不动，否则会吞掉已累计的位移）。
+        /// 正常的轴判定与接管仍然只在轮询里发生，避免两条路径各自扣一次位移。
+        /// </summary>
         public void OnBeginDrag(PointerEventData eventData)
         {
-            if (!enabled)
-            {
-                LogGesture($"OnBeginDrag 被拒绝：组件 enabled=false（pointerId={eventData.pointerId}）");
-                return;
-            }
-            if (eventData.button != PointerEventData.InputButton.Left)
-            {
-                LogGesture($"OnBeginDrag 被拒绝：不是左键（button={eventData.button} pointerId={eventData.pointerId}）");
-                return;
-            }
-            // 同一指针重复 BeginDrag 才是真正的重复事件；别的指针说明旧手势已失效，先收尾。
-            if (dragPointer != null)
-            {
-                if (dragPointer == eventData.pointerId)
-                {
-                    LogGesture($"OnBeginDrag 被拒绝：同一 pointer {eventData.pointerId} 已存在，忽略（这是「第二次拖不动」的头号原因）");
-                    return;
-                }
-                LogGesture($"OnBeginDrag 发现旧 pointer {DragPointerText} 残留（新 pointer={eventData.pointerId}）→ StopPointerGesture()");
-                StopPointerGesture();
-            }
+            if (eventData.button != PointerEventData.InputButton.Left) return;
+            if (IsGestureBlocked) return;
+            if (phase != GesturePhase.Idle) return;
 
-            // 打断回弹：从当前插值位置接着拖，这是「不粘手」的关键。
-            snapping = false;
-            snapTargetPage = -1;
+            // 本次按下已经让路给 ScrollRect / 已被安全网收掉：不得借 uGUI 事件重新起手。
+            if (suppressRearmWhileHeld || pointerWasPressed) return;
 
-            dragPointer = eventData.pointerId;
-            dragEventData = eventData;
-            // 新手势从零开始计时：上一次手势的静默累计绝不能算到这一次头上。
-            staleGestureSeconds = 0f;
-            dragAxis = AxisNone;
-            axisRelocked = false;
-            dragDelta = 0f;
-            loggedAxis = AxisNone;
-            dragStartX = eventData.position.x;
-            dragStartTime = Time.unscaledTime;
-            if (track)
-            {
-                baseY = track.anchoredPosition.y;
-                dragBaseX = track.anchoredPosition.x;
-                var activeTween = Tween;
-                if (activeTween != null) activeTween.KillAll(track);
-            }
-            else
-            {
-                dragBaseX = Boundary(CurrentPage);
-            }
-
-            LogGesture($"OnBeginDrag 接受 pointerId={eventData.pointerId} CurrentPage={CurrentPage} " +
-                       $"trackX={TrackXText} dragBaseX={dragBaseX:F1} startX={dragStartX:F1} " +
-                       $"{BindingSummary()}");
+            // 与旧实现保持一致：起点取 uGUI 此刻的位置（EditMode 测试也依赖这条语义）。
+            BeginGesture(new PointerSample(true, true, eventData.position, eventData.pointerId));
         }
 
         public void OnDrag(PointerEventData eventData)
         {
-            if (dragPointer != eventData.pointerId) return;
+            if (phase == GesturePhase.Idle) return;
+            if (eventData.pointerId != activePointerId) return;
             // 有拖拽事件就说明手势活着：任何一次真实拖动都重置安全网计数，避免误判收尾。
             staleGestureSeconds = 0f;
-            float scale = CanvasScale;
-            float dx = (eventData.position.x - dragStartX) / scale;
-            float dy = (eventData.position.y - eventData.pressPosition.y) / scale;
-
-            if (dragAxis == AxisNone)
-            {
-                dragAxis = ResolveAxis(dx, dy);
-                if (dragAxis == AxisNone) return;
-                if (dragAxis == AxisHorizontal)
-                    ReleaseVerticalScrollers(CurrentPage, NeighborToward(dx));
-            }
-            else if (!axisRelocked && Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy)) >= Tuning.RelockDistance)
-            {
-                // 只重估一次：斜向起手锁错轴时给一次纠正机会，之后不再来回翻。
-                axisRelocked = true;
-                int again = ResolveAxis(dx, dy);
-                if (again != dragAxis)
-                {
-                    dragAxis = again;
-                    if (again != AxisHorizontal)
-                    {
-                        // 交还给纵向滚动：停手势并把轨道放回整页，不留半格。
-                        LogGesture($"OnDrag 轴向重估为纵向（dx={dx:F1} dy={dy:F1}）→ StopPointerGesture 交还 ScrollRect");
-                        StopPointerGesture();
-                        loggedAxis = AxisNone;
-                        if (track) track.anchoredPosition = new Vector2(Boundary(CurrentPage), baseY);
-                        ApplyTransitionVisuals();
-                        return;
-                    }
-                }
-            }
-
-            // 只在「轴向判定」或「首次进入横向」这类状态变化时打，绝不每帧打。
-            if (loggedAxis != dragAxis)
-            {
-                loggedAxis = dragAxis;
-                LogGesture($"OnDrag 轴向变化 axis={AxisName(dragAxis)} dx={dx:F1} dy={dy:F1} " +
-                           $"IsDragging={IsDragging} dragDelta={dragDelta:F1} CurrentPage={CurrentPage}");
-            }
-
-            if (dragAxis != AxisHorizontal) return;
-
-            float rawX = dragBaseX + dx;
-            dragDelta = rawX - Boundary(CurrentPage);
-            if (track) track.anchoredPosition = new Vector2(Rubber(rawX), baseY);
-            ApplyTransitionVisuals();
+            AdvanceGesture(eventData.position);
         }
-
-        private static string AxisName(int axis) =>
-            axis == AxisHorizontal ? "Horizontal" : axis == AxisVertical ? "Vertical" : "None";
 
         public void OnEndDrag(PointerEventData eventData)
         {
-            LogGesture($"OnEndDrag pointerId={eventData.pointerId} 现有dragPointer={DragPointerText} " +
-                       $"axis={AxisName(dragAxis)} dragDelta={dragDelta:F1} CurrentPage={CurrentPage} trackX={TrackXText}");
-            dragEventData = eventData;
-            if (dragPointer == eventData.pointerId)
-            {
-                FinishDrag();
-                return;
-            }
-
-            // 结束事件来自别的指针：不能替本手势翻页，但旧手势的指针显然已经不在了，
-            // 必须清掉，否则下一次 OnBeginDrag 会被它挡住。
-            if (dragPointer != null)
-            {
-                LogGesture($"OnEndDrag 指针不匹配（dragPointer={DragPointerText} end={eventData.pointerId}）→ StopPointerGesture()");
-                StopPointerGesture();
-            }
-            else
-            {
-                LogGesture("OnEndDrag 时已无手势，忽略");
-            }
+            LogGesture($"OnEndDrag pointerId={eventData.pointerId} phase={PhaseText} " +
+                       $"gestureDelta={gestureDelta:F1} CurrentPage={CurrentPage} trackX={TrackXText}");
+            if (phase == GesturePhase.Idle) return;
+            if (eventData.pointerId == activePointerId) EndGesture();
+            else StopPointerGesture();
         }
+
 
         /// <summary>收尾：提交翻页或弹回当前页。两者都走缓出回弹，绝不留半格偏移。</summary>
         private void FinishDrag()
         {
-            int axis = dragAxis;
-            int? target = axis == AxisHorizontal ? TargetPage(dragDelta) : null;
+            int? target = phase == GesturePhase.LockedHorizontal ? TargetPage(gestureDelta) : null;
 
             // 复述一遍判定依据，但**不参与任何计算**：仅用于让日志能回答「走的哪条分支」。
             if (logGestures)
             {
                 float width = PageWidth;
-                float seconds = Mathf.Max(0.001f, Time.unscaledTime - dragStartTime);
-                float velocity = dragDelta * CanvasScale / (seconds * 1000f);
-                bool distHit = Mathf.Abs(dragDelta) > width * Tuning.CommitFraction;
+                float seconds = Mathf.Max(0.001f, Time.unscaledTime - pointerStartTime);
+                float velocity = gestureDelta * CanvasScale / (seconds * 1000f);
+                bool distHit = Mathf.Abs(gestureDelta) > width * Tuning.CommitFraction;
                 bool flickHit = Mathf.Abs(velocity) > Tuning.FlickVelocity;
                 string branch = !distHit && !flickHit ? "都不到→弹回"
                     : distHit && flickHit ? "距离+甩动都命中"
                     : distHit ? "距离 > 0.25 页" : "甩动";
-                LogGesture($"FinishDrag axis={AxisName(axis)} dragDelta={dragDelta:F1} width={width:F1} " +
+                LogGesture($"FinishDrag phase={PhaseText} gestureDelta={gestureDelta:F1} width={width:F1} " +
                            $"velocity={velocity:F3}px/ms 距离阈值={width * Tuning.CommitFraction:F1} 甩动阈值={Tuning.FlickVelocity} " +
                            $"branch={branch} target={(target.HasValue ? target.Value.ToString() : "null(弹回)")} " +
                            $"CurrentPage={CurrentPage} → GoTo({target ?? CurrentPage})");
             }
 
-            dragPointer = null;
-            dragAxis = AxisNone;
-            axisRelocked = false;
-            loggedAxis = AxisNone;
+            phase = GesturePhase.Idle;
+            activePointerId = -1;
+            gestureDelta = 0f;
+            axisReevaluated = false;
+            loggedAxis = GestureAxis.None;
+            hitOwner = GestureOwner.None;
+            hitScroll = null;
+            hitResolved = false;
             GoTo(target ?? CurrentPage, true);
         }
 
@@ -999,7 +1612,7 @@ namespace ExpeditionAnew.UI
         private int? TargetPage(float dx)
         {
             float width = PageWidth;
-            float seconds = Mathf.Max(0.001f, Time.unscaledTime - dragStartTime);
+            float seconds = Mathf.Max(0.001f, Time.unscaledTime - pointerStartTime);
             float velocity = dx * CanvasScale / (seconds * 1000f);
             bool farLeft = dx < -width * Tuning.CommitFraction;
             bool farRight = dx > width * Tuning.CommitFraction;
@@ -1026,7 +1639,7 @@ namespace ExpeditionAnew.UI
         public void CancelGesture([CallerMemberName] string caller = "")
         {
             LogGesture($"CancelGesture 来源={caller} CurrentPage={CurrentPage} trackX={TrackXText} " +
-                       $"dragPointer={DragPointerText} snapping={snapping}");
+                       $"phase={PhaseText} snapping={snapping}");
             ResetGesture();
             if (!track) return;
             var activeTween = Tween;
@@ -1038,31 +1651,32 @@ namespace ExpeditionAnew.UI
         /// <summary>只清指针状态，不动轨道。用于 pointer-down 与轴纠正，避免打断回弹时跳位。</summary>
         private void StopPointerGesture([CallerMemberName] string caller = "")
         {
-            if (dragPointer != null)
-                LogGesture($"清空 dragPointer={DragPointerText}（来源 {caller}）");
-            dragPointer = null;
-            dragAxis = AxisNone;
-            dragDelta = 0f;
-            axisRelocked = false;
-            loggedAxis = AxisNone;
+            if (phase != GesturePhase.Idle)
+                LogGesture($"清空手势 phase={PhaseText} pointer={DragPointerText}（来源 {caller}）");
+            // 收手势时手指可能还按着（让路给 ScrollRect）：本次按下不得被轮询重新起手，
+            // 否则会变成「让路→重起→让路」每帧循环，并反复打断 ScrollRect 的拖动。
+            if (pointerWasPressed) suppressRearmWhileHeld = true;
+            phase = GesturePhase.Idle;
+            activePointerId = -1;
+            gestureDelta = 0f;
+            axisReevaluated = false;
+            loggedAxis = GestureAxis.None;
+            hitOwner = GestureOwner.None;
+            hitScroll = null;
+            hitResolved = false;
+            staleGestureSeconds = 0f;
         }
 
         private void ResetGesture()
         {
+            // 不清 pointerWasPressed / suppressRearmWhileHeld：手指可能还按着，
+            // 清了就会让下一次轮询把它当成「新的按下」重新起手，
+            // 于是 Cancel（轴重估、失焦）之后立刻又接管，形成每帧循环。
+            // 真正的抬起会由 StepPointer 的下降沿清掉这两个标志。
             StopPointerGesture();
             snapping = false;
             snapTargetPage = -1;
-        }
-
-        private static bool IsHorizontal(float x, float y) =>
-            x > Tuning.HorizontalDrag && x > y * Tuning.AxisRatio;
-
-        private int ResolveAxis(float dx, float dy)
-        {
-            float x = Mathf.Abs(dx);
-            float y = Mathf.Abs(dy);
-            if (IsHorizontal(x, y)) return AxisHorizontal;
-            return y > Tuning.VerticalDrag ? AxisVertical : AxisNone;
+            pointerPressPendingSample = false;
         }
 
         private float Boundary(int page) => -Mathf.Clamp(page, 0, MaxPages - 1) * PageWidth;

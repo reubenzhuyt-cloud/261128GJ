@@ -1,0 +1,10 @@
+SRP Batcher enabled = True
+SRP enabled        = True
+baseline(材质 ST=frame0) 左=(86,3,3) 右=(91,3,4)
+MPB ST=frame1            左=(2,3,113) 右=(2,3,119)
+MPB 与 baseline 的平均绝对差 = 66.643
+MPB_EFFECTIVE = True
+material ST=frame1       左=(2,3,113) 右=(2,3,119)
+material 与 baseline 的平均绝对差 = 66.643
+MATERIAL_EFFECTIVE = True
+CONCLUSION: 用 MaterialPropertyBlock 写 _MainTex_ST 生效。

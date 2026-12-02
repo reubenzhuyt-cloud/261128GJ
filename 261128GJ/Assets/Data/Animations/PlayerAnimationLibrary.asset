@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 34071b81c52e09549af4314b9348a001, type: 3}
+  m_Name: PlayerAnimationLibrary
+  m_EditorClassIdentifier: Expedition.UI::ExpeditionAnew.UI.SpriteAnimationLibrary
+  clips:
+  - {fileID: 11400000, guid: 2a42ee0d1cdd4787b5ce2bb0a5cdbe24, type: 2}
+  - {fileID: 11400000, guid: 5c8a4f4ab2dd4ab1b0e9c2a5ffc0dd71, type: 2}
+  - {fileID: 11400000, guid: 9f0a5b0e38fb46f79fcf4cb1d9e8b532, type: 2}
+  - {fileID: 11400000, guid: c7c8fb10c93b42a8a0e6ba8e9f2b1d3e, type: 2}
+  defaultClipId: idle

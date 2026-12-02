@@ -10,9 +10,10 @@ using Object = UnityEngine.Object;
 
 /// <summary>
 /// Sprite3D 帧动画契约：纯数学（<see cref="SpriteFrameMath"/>）、数据自愈
-/// （<see cref="SpriteAnimationData"/>）与播放推进（<see cref="SpriteFrameAnimator"/>）。
+/// （<see cref="SpriteAnimationClip"/> / <see cref="SpriteAnimationLibrary"/>）、
+/// 播放推进（<see cref="SpriteFrameAnimator"/>）与状态机（<see cref="PlayerAnimationStateMachine"/>）。
 ///
-/// 全部用临时 GameObject / 临时 Texture2D，不依赖场景与 Play Mode。
+/// 全部用临时 GameObject / 临时 Texture2D / 临时 ScriptableObject，不依赖场景与 Play Mode。
 /// 组件生命周期在 EditMode 下不被派发，因此要推进时间时显式调 <c>Tick(float)</c>，
 /// 这样「0.1 秒前进一帧」这类断言完全确定，不受 Time.deltaTime 抖动影响。
 /// </summary>
@@ -84,8 +85,8 @@ public sealed class SpriteFrameAnimatorTests
         return (T)field.GetValue(target);
     }
 
-    private SpriteAnimationData MakeAnimation(
-        string name, int frameCount, bool loop = true, float fps = 10f, Texture2D texture = null)
+    private SpriteAnimationClip MakeAnimation(
+        string id, int frameCount, bool loop = true, float fps = 10f, Texture2D texture = null)
     {
         texture ??= MakeAtlas(256, 256);
         var frames = new Sprite[frameCount];
@@ -94,22 +95,32 @@ public sealed class SpriteFrameAnimatorTests
             frames[i] = MakeSprite(texture, new Rect(i % 4 * 64f, i / 4 * 64f, 64f, 64f), new Vector2(32f, 0f));
         }
 
-        return new SpriteAnimationData
-        {
-            name = name,
-            frames = frames,
-            fps = fps,
-            loop = loop
-        };
+        SpriteAnimationClip clip = Track(ScriptableObject.CreateInstance<SpriteAnimationClip>());
+        clip.id = id;
+        clip.frames = frames;
+        clip.fps = fps;
+        clip.loop = loop;
+        return clip;
+    }
+
+    private SpriteAnimationLibrary MakeLibrary(string defaultClipId, params SpriteAnimationClip[] clips)
+    {
+        SpriteAnimationLibrary library = Track(ScriptableObject.CreateInstance<SpriteAnimationLibrary>());
+        library.clips = clips;
+        library.defaultClipId = defaultClipId;
+        return library;
     }
 
     /// <summary>
-    /// 造一个挂着 <c>MeshRenderer + Sprite3D 材质</c> 的宿主并注入动画表。
-    /// <c>animations</c> 是普通 <c>[SerializeField]</c>（非 <c>[SerializeReference]</c>），
-    /// SerializedObject 的 <c>managedReferenceValue</c> 不适用，直接反射写字段最直接。
+    /// 造一个挂着 <c>MeshRenderer + Sprite3D 材质</c> 的宿主并注入动画库。
     /// 宿主先置为 inactive，避免 AddComponent 触发 Awake，让每条用例只由显式调用驱动。
     /// </summary>
-    private SpriteFrameAnimator CreateAnimator(params SpriteAnimationData[] animations)
+    private SpriteFrameAnimator CreateAnimator(params SpriteAnimationClip[] clips)
+    {
+        return CreateAnimatorWithLibrary(MakeLibrary(clips.Length > 0 ? clips[0].id : null, clips));
+    }
+
+    private SpriteFrameAnimator CreateAnimatorWithLibrary(SpriteAnimationLibrary library)
     {
         var host = Track(new GameObject("SpriteFrameAnimatorTestHost", typeof(MeshRenderer)));
         host.SetActive(false);
@@ -118,7 +129,7 @@ public sealed class SpriteFrameAnimatorTests
         host.GetComponent<MeshRenderer>().sharedMaterial = material;
 
         var animator = host.AddComponent<SpriteFrameAnimator>();
-        SetPrivateField(animator, "animations", animations);
+        SetPrivateField(animator, "library", library);
 
         Invoke(animator, "Awake");
         return animator;
@@ -143,15 +154,27 @@ public sealed class SpriteFrameAnimatorTests
     // ------------------------------------------------------------------ ComputeUvRect
 
     [Test]
-    public void ComputeUvRectNormalizesOrdinaryRect()
+    public void ComputeUvRectNormalizesSingleRowFrame()
     {
-        // 1024×1024 图集里第 3 帧（每帧 1/12 宽、整高）。
-        Vector4 st = SpriteFrameMath.ComputeUvRect(new Rect(3f * 1024f / 12f, 0f, 1024f / 12f, 1024f), new Vector2(1024f, 1024f));
+        // 2048×256 的单行贴图（8 列 × 1 行，每帧 256×256），取第 3 帧。
+        Vector4 st = SpriteFrameMath.ComputeUvRect(new Rect(768f, 0f, 256f, 256f), new Vector2(2048f, 256f));
 
-        Assert.That(st.x, Is.EqualTo(1f / 12f).Within(1e-6f), "tilingX = 帧宽 / 图集宽。");
-        Assert.That(st.y, Is.EqualTo(1f).Within(1e-6f), "tilingY = 帧高 / 图集高。");
-        Assert.That(st.z, Is.EqualTo(0.25f).Within(1e-6f), "offsetX = 帧左边界 / 图集宽。");
-        Assert.That(st.w, Is.EqualTo(0f).Within(1e-6f), "offsetY = 帧下边界 / 图集高。");
+        Assert.That(st.x, Is.EqualTo(0.125f).Within(1e-6f), "tilingX = 256 / 2048。");
+        Assert.That(st.y, Is.EqualTo(1f).Within(1e-6f), "tilingY = 256 / 256，单行占满整高。");
+        Assert.That(st.z, Is.EqualTo(0.375f).Within(1e-6f), "offsetX = 768 / 2048。");
+        Assert.That(st.w, Is.EqualTo(0f).Within(1e-6f), "offsetY = 0，单行贴底。");
+    }
+
+    [Test]
+    public void ComputeUvRectSupportsMultiRowGrid()
+    {
+        // 1024×1024 的 4 列 × 3 行网格（每帧 256×256），取第 2 行第 2 列那块。
+        Vector4 st = SpriteFrameMath.ComputeUvRect(new Rect(512f, 256f, 256f, 256f), new Vector2(1024f, 1024f));
+
+        Assert.That(st.x, Is.EqualTo(0.25f).Within(1e-6f), "tilingX = 256 / 1024。");
+        Assert.That(st.y, Is.EqualTo(0.25f).Within(1e-6f), "tilingY = 256 / 1024，多行不再是 1。");
+        Assert.That(st.z, Is.EqualTo(0.5f).Within(1e-6f), "offsetX = 512 / 1024。");
+        Assert.That(st.w, Is.EqualTo(0.25f).Within(1e-6f), "offsetY = 256 / 1024。");
     }
 
     [Test]
@@ -184,85 +207,6 @@ public sealed class SpriteFrameAnimatorTests
         Vector4 st = SpriteFrameMath.ComputeUvRect(new Rect(256f, 0f, 256f, 256f), new Vector2(1024f, 256f));
         Assert.That(st.z, Is.EqualTo(0.25f).Within(1e-6f), "offsetX 必须是标准左下角，不是 1-tiling-offset。");
         Assert.That(st.x, Is.GreaterThan(0f), "tiling 必须为正。");
-    }
-
-    // ------------------------------------------------------------------ ComputeTrimOffset
-
-    [Test]
-    public void ComputeTrimOffsetMatchesZhanliFrame0()
-    {
-        // 实测数字：rect (149,518,130,252)，Aseprite 像素包围盒左下角 = (63, 1)。
-        // pivotPx = (0.5*130, -0.003968254*252) = (65, -1) → offset = (128-65, 1) = (63, 1)。
-        Texture2D atlas = MakeAtlas(512, 1024);
-        Sprite sprite = MakeSprite(atlas, new Rect(149f, 518f, 130f, 252f), new Vector2(65f, -1f));
-
-        Vector2 offset = SpriteFrameMath.ComputeTrimOffset(sprite, new Vector2(256f, 256f));
-
-        Assert.That(offset.x, Is.EqualTo(63f).Within(1e-4f), "zhanli Frame_0 的像素级真值是 X=63。");
-        Assert.That(offset.y, Is.EqualTo(1f).Within(1e-4f), "zhanli Frame_0 的像素级真值是 Y=1。");
-    }
-
-    [Test]
-    public void ComputeTrimOffsetMatchesZhanliFrame3()
-    {
-        // 实测数字：rect (4,4,137,247)，pivot = (0.50364965, -0.004048583)
-        // pivotPx = (69, -1) → offset = (128-69, 1) = (59, 1)。
-        Texture2D atlas = MakeAtlas(512, 1024);
-        Sprite sprite = MakeSprite(atlas, new Rect(4f, 4f, 137f, 247f), new Vector2(69f, -1f));
-
-        Vector2 offset = SpriteFrameMath.ComputeTrimOffset(sprite, new Vector2(256f, 256f));
-
-        Assert.That(offset.x, Is.EqualTo(59f).Within(1e-4f));
-        Assert.That(offset.y, Is.EqualTo(1f).Within(1e-4f));
-    }
-
-    [Test]
-    public void ComputeTrimOffsetMatchesGongjiTrimmedFrame()
-    {
-        // gongji Frame_6：rect (4,4,234,255)，pivot = (0.4529915, -0.003921569)
-        // pivotPx = (106, -1) → offset = (128-106, 1) = (22, 1)，与 Aseprite 包围盒一致。
-        Texture2D atlas = MakeAtlas(1024, 1024);
-        Sprite sprite = MakeSprite(atlas, new Rect(4f, 4f, 234f, 255f), new Vector2(106f, -1f));
-
-        Vector2 offset = SpriteFrameMath.ComputeTrimOffset(sprite, new Vector2(256f, 256f));
-
-        Assert.That(offset.x, Is.EqualTo(22f).Within(1e-4f));
-        Assert.That(offset.y, Is.EqualTo(1f).Within(1e-4f));
-    }
-
-    [Test]
-    public void ComputeTrimOffsetHandlesMissingSprite()
-    {
-        Assert.That(SpriteFrameMath.ComputeTrimOffset(null, new Vector2(256f, 256f)), Is.EqualTo(Vector2.zero));
-    }
-
-    // ------------------------------------------------------------------ 几何换算
-
-    [Test]
-    public void ComputeLocalScaleUsesCanvasRatio()
-    {
-        Texture2D atlas = MakeAtlas(1024, 1024);
-        Sprite sprite = MakeSprite(atlas, new Rect(0f, 0f, 128f, 64f), Vector2.zero);
-
-        Vector2 scale = SpriteFrameMath.ComputeLocalScale(
-            sprite.textureRect, new Vector2(256f, 256f), new Vector3(0.29f, 0.29f, 0.29f));
-
-        Assert.That(scale.x, Is.EqualTo(0.5f * 0.29f).Within(1e-5f), "128/256 × base 0.29。");
-        Assert.That(scale.y, Is.EqualTo(0.25f * 0.29f).Within(1e-5f), "64/256 × base 0.29。");
-    }
-
-    [Test]
-    public void ComputeLocalPositionKeepsFeetAnchor()
-    {
-        // zhanli Frame_0：trim (63,1)、rect 130×252、canvas 256×256、PPU 100。
-        // 内容中心相对脚底轴心 = (63 + 65 - 128, 1 + 126 - 0) = (0, 127) 像素 = (0, 1.27) 单位。
-        Vector3 position = SpriteFrameMath.ComputeLocalPosition(
-            new Vector2(63f, 1f), new Rect(0f, 0f, 130f, 252f), new Vector2(256f, 256f), 100f,
-            Vector3.one, new Vector3(0f, 1.42f, 0f));
-
-        Assert.That(position.x, Is.EqualTo(0f).Within(1e-4f), "X 对称，不产生偏移。");
-        Assert.That(position.y, Is.EqualTo(1.42f + 1.27f).Within(1e-4f), "内容中心抬到脚底上方 127px。");
-        Assert.That(position.z, Is.EqualTo(0f).Within(1e-6f), "Z 不参与，绝不自作主张换轴。");
     }
 
     // ------------------------------------------------------------------ 排序
@@ -307,7 +251,7 @@ public sealed class SpriteFrameAnimatorTests
     [Test]
     public void ValidateDropsDurationsWhenLengthMismatches()
     {
-        SpriteAnimationData anim = MakeAnimation("walk", 4);
+        SpriteAnimationClip anim = MakeAnimation("walk", 4);
         anim.frameDurations = new[] { 0.2f, 0.2f };
 
         anim.Validate();
@@ -319,7 +263,7 @@ public sealed class SpriteFrameAnimatorTests
     [Test]
     public void ValidateKeepsDurationsWhenLengthMatches()
     {
-        SpriteAnimationData anim = MakeAnimation("walk", 3);
+        SpriteAnimationClip anim = MakeAnimation("walk", 3);
         anim.frameDurations = new[] { 0.05f, 0.5f, 0.25f };
 
         anim.Validate();
@@ -333,16 +277,14 @@ public sealed class SpriteFrameAnimatorTests
     public void ValidateRemovesNullFrames()
     {
         Texture2D atlas = MakeAtlas(256, 256);
-        var anim = new SpriteAnimationData
+        SpriteAnimationClip anim = Track(ScriptableObject.CreateInstance<SpriteAnimationClip>());
+        anim.id = "walk";
+        anim.fps = 10f;
+        anim.frames = new[]
         {
-            name = "walk",
-            fps = 10f,
-            frames = new[]
-            {
-                MakeSprite(atlas, new Rect(0, 0, 64, 64), Vector2.zero),
-                null,
-                MakeSprite(atlas, new Rect(64, 0, 64, 64), Vector2.zero)
-            }
+            MakeSprite(atlas, new Rect(0, 0, 64, 64), Vector2.zero),
+            null,
+            MakeSprite(atlas, new Rect(64, 0, 64, 64), Vector2.zero)
         };
 
         anim.Validate();
@@ -353,9 +295,22 @@ public sealed class SpriteFrameAnimatorTests
     }
 
     [Test]
+    public void ValidateRepairsIllegalFps()
+    {
+        SpriteAnimationClip anim = MakeAnimation("walk", 2);
+        anim.fps = 0f;
+        anim.Validate();
+        Assert.That(anim.fps, Is.EqualTo(10f).Within(1e-6f), "fps <= 0 必须回落到 10。");
+
+        anim.fps = float.NaN;
+        anim.Validate();
+        Assert.That(anim.fps, Is.EqualTo(10f).Within(1e-6f), "fps = NaN 必须回落到 10。");
+    }
+
+    [Test]
     public void DurationOfIsSafeForBadInput()
     {
-        var anim = new SpriteAnimationData { name = "x", fps = 10f, frames = Array.Empty<Sprite>() };
+        SpriteAnimationClip anim = MakeAnimation("x", 0);
 
         Assert.That(anim.DurationOf(-1), Is.EqualTo(0.1f).Within(1e-6f));
         Assert.That(anim.DurationOf(0), Is.EqualTo(0.1f).Within(1e-6f));
@@ -366,6 +321,46 @@ public sealed class SpriteFrameAnimatorTests
 
         anim.fps = float.NaN;
         Assert.That(anim.FallbackFrameDuration, Is.EqualTo(0.1f).Within(1e-6f));
+    }
+
+    // ------------------------------------------------------------------ 动画库
+
+    [Test]
+    public void LibraryFindReturnsMatchingClip()
+    {
+        SpriteAnimationClip idle = MakeAnimation("idle", 2);
+        SpriteAnimationClip walk = MakeAnimation("walk", 3);
+        SpriteAnimationLibrary library = MakeLibrary("idle", idle, walk);
+
+        Assert.That(library.Find("walk"), Is.SameAs(walk));
+        Assert.That(library.Find("idle"), Is.SameAs(idle));
+        Assert.That(library.Find("nope"), Is.Null, "未命中必须返回 null。");
+        Assert.That(library.Find(null), Is.Null, "null id 必须安全返回 null。");
+        Assert.That(library.Find(""), Is.Null, "空串必须安全返回 null。");
+    }
+
+    [Test]
+    public void LibraryFindSkipsNullEntries()
+    {
+        SpriteAnimationClip idle = MakeAnimation("idle", 2);
+        SpriteAnimationLibrary library = MakeLibrary("idle", null, idle, null);
+
+        Assert.That(library.Find("idle"), Is.SameAs(idle), "null 项必须被跳过而不是抛异常。");
+        Assert.That(library.ClipIds, Is.EqualTo(new[] { "idle" }), "ClipIds 只列非空项。");
+    }
+
+    [Test]
+    public void LibraryRemoveNullEntriesCompactsArray()
+    {
+        SpriteAnimationClip a = MakeAnimation("a", 1);
+        SpriteAnimationClip b = MakeAnimation("b", 1);
+        SpriteAnimationLibrary library = MakeLibrary(null, a, null, b);
+
+        bool changed = library.RemoveNullEntries();
+
+        Assert.That(changed, Is.True);
+        Assert.That(library.clips, Is.EqualTo(new[] { a, b }));
+        Assert.That(library.RemoveNullEntries(), Is.False, "无可剔时不得再报告改动。");
     }
 
     // ------------------------------------------------------------------ 播放推进
@@ -738,7 +733,11 @@ public sealed class SpriteFrameAnimatorTests
         Sprite frame0 = MakeSprite(atlas, new Rect(0f, 0f, 256f, 256f), new Vector2(128f, 0f));
         Sprite frame1 = MakeSprite(atlas, new Rect(256f, 0f, 256f, 256f), new Vector2(128f, 0f));
 
-        var anim = new SpriteAnimationData { name = "walk", fps = 10f, loop = true, frames = new[] { frame0, frame1 } };
+        SpriteAnimationClip anim = Track(ScriptableObject.CreateInstance<SpriteAnimationClip>());
+        anim.id = "walk";
+        anim.fps = 10f;
+        anim.loop = true;
+        anim.frames = new[] { frame0, frame1 };
         SpriteFrameAnimator animator = CreateAnimator(anim);
 
         animator.Play("walk");
@@ -761,18 +760,36 @@ public sealed class SpriteFrameAnimatorTests
     }
 
     [Test]
-    public void AlignGeometryOffNeverTouchesTransform()
+    public void PlayingNeverTouchesTransformGeometry()
     {
         SpriteFrameAnimator animator = CreateAnimator(MakeAnimation("walk", 4));
-        Transform transform = animator.transform;
-        Vector3 scaleBefore = transform.localScale = new Vector3(0.29f, 0.29f, 0.29f);
-        Vector3 positionBefore = transform.localPosition = new Vector3(0f, 1.42f, 0f);
+        Transform t = animator.transform;
+
+        // 立牌在场景里被摆成 (90,0,180) 旋转、非 1 的缩放、抬高到 1.42 的位置。
+        t.localRotation = Quaternion.Euler(90f, 0f, 180f);
+        t.localPosition = new Vector3(0.3f, 1.42f, -0.17f);
+        t.localScale = new Vector3(0.29f, 0.29f, 0.29f);
+
+        Vector3 scale0 = t.localScale;
+        Vector3 position0 = t.localPosition;
+        Quaternion rotation0 = t.localRotation;
+        float scaleZ0 = t.localScale.z;
 
         animator.Play("walk");
-        animator.Tick(0.5f);
 
-        Assert.That(transform.localScale, Is.EqualTo(scaleBefore), "alignGeometry=false 时绝不碰 scale。");
-        Assert.That(transform.localPosition, Is.EqualTo(positionBefore), "alignGeometry=false 时绝不碰 position。");
+        // 三次采样：起播、推进一帧、再推进一帧。
+        for (int sample = 0; sample < 3; sample++)
+        {
+            Assert.That(t.localScale, Is.EqualTo(scale0), $"第 {sample} 次采样：播放不得改写 localScale。");
+            Assert.That(t.localPosition, Is.EqualTo(position0), $"第 {sample} 次采样：播放不得改写 localPosition。");
+            Assert.That(t.localScale.z, Is.EqualTo(scaleZ0), $"第 {sample} 次采样：播放不得改写 localScale.z。");
+            Assert.That(t.localRotation, Is.EqualTo(rotation0), $"第 {sample} 次采样：播放不得改写 localRotation。");
+
+            animator.Tick(0.1f);
+        }
+
+        // 确认三次采样确实覆盖了不同的帧，否则这条回归锁形同虚设。
+        Assert.That(animator.CurrentFrame, Is.EqualTo(3), "三轮 Tick 必须真的推进到了第 3 帧。");
     }
 
     [Test]
@@ -919,243 +936,153 @@ public sealed class SpriteFrameAnimatorTests
         Assert.That(other, Is.EqualTo(resolved), "退化时整片 quad 应取同一个纹素。");
     }
 
-    // ------------------------------------------------------------------ 真实资产：34 帧裁切偏移全表
+    // ------------------------------------------------------------------ 状态机
 
     /// <summary>
-    /// 一个动画的 34 帧裁切偏移期望表。
-    /// 期望值全部是**整数像素**，由 `.aseprite.meta` 的 `animatedSpriteImportData` 里
-    /// 每帧 `rect` / `pivot` 直接推出（<c>offsetX = canvasW/2 - pivot.x*rect.w</c>、
-    /// <c>offsetY = -pivot.y*rect.h</c>），与本类被测函数无关，所以不是「拿被测函数算期望」。
-    /// 数组下标即帧号；长度必须等于该动画帧数。
+    /// 造一个带状态机的宿主（<c>SpriteFrameAnimator</c> 由状态机自动 Require 得到）。
+    /// 绑定表用反射写入，避免为测试加公开 setter。
     /// </summary>
-    private sealed class TrimTable
+    private (SpriteFrameAnimator animator, PlayerAnimationStateMachine machine) CreateStateMachine(
+        SpriteAnimationLibrary library, params PlayerAnimationStateMachine.StateBinding[] bindings)
     {
-        public string Name;
-        public string AssetPath;
-        public Vector2[] Offsets;   // 像素
-        public Vector4[] Rects;     // (x, y, w, h)，用于脚部锚点不漂移断言
+        SpriteFrameAnimator animator = CreateAnimatorWithLibrary(library);
+        PlayerAnimationStateMachine machine = animator.gameObject.AddComponent<PlayerAnimationStateMachine>();
+        SetPrivateField(machine, "bindings", bindings);
+        Invoke(machine, "Awake");
+        Invoke(machine, "OnEnable");
+        return (animator, machine);
     }
 
-    private static readonly TrimTable[] AllTrimTables =
+    private static PlayerAnimationStateMachine.StateBinding Bind(
+        PlayerAnimationState state, string clipId, bool loop, PlayerAnimationState next)
     {
-        new TrimTable
+        return new PlayerAnimationStateMachine.StateBinding
         {
-            Name = "zhanli",
-            AssetPath = "Assets/Textures/主角动作/待机/gamejamzhujiao_zhanli.aseprite",
-            // rect (149,518,130,252) pivot(0.5,-0.003968254) ...
-            Offsets = new[]
-            {
-                new Vector2(63f, 1f), new Vector2(60f, 1f), new Vector2(60f, 1f), new Vector2(59f, 1f),
-                new Vector2(59f, 1f), new Vector2(60f, 1f), new Vector2(60f, 1f), new Vector2(63f, 1f)
-            },
-            Rects = new[]
-            {
-                new Vector4(149f, 518f, 130f, 252f), new Vector4(4f, 514f, 135f, 249f),
-                new Vector4(4f, 771f, 135f, 249f), new Vector4(4f, 4f, 137f, 247f),
-                new Vector4(4f, 259f, 137f, 247f), new Vector4(149f, 4f, 135f, 249f),
-                new Vector4(149f, 261f, 135f, 249f), new Vector4(292f, 4f, 130f, 252f)
-            }
-        },
-        new TrimTable
-        {
-            Name = "gongji",
-            AssetPath = "Assets/Textures/主角动作/攻击/gamejamzhujiao_gongji.aseprite",
-            // 10 种不同 rect、pivot 0.425..0.752，是最容易漂移的一组。
-            Offsets = new[]
-            {
-                new Vector2(63f, 1f), new Vector2(65f, 1f), new Vector2(61f, 1f), new Vector2(24f, 1f),
-                new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(22f, 1f), new Vector2(32f, 1f),
-                new Vector2(27f, 1f), new Vector2(34f, 1f), new Vector2(32f, 1f), new Vector2(32f, 1f)
-            },
-            Rects = new[]
-            {
-                new Vector4(477f, 510f, 130f, 252f), new Vector4(656f, 4f, 130f, 251f),
-                new Vector4(477f, 255f, 136f, 247f), new Vector4(477f, 4f, 171f, 243f),
-                new Vector4(246f, 482f, 169f, 254f), new Vector4(246f, 744f, 170f, 246f),
-                new Vector4(4f, 4f, 234f, 255f), new Vector4(4f, 506f, 223f, 231f),
-                new Vector4(4f, 267f, 227f, 231f), new Vector4(246f, 243f, 221f, 231f),
-                new Vector4(4f, 745f, 223f, 231f), new Vector4(246f, 4f, 223f, 231f)
-            }
-        },
-        new TrimTable
-        {
-            Name = "zoulu",
-            AssetPath = "Assets/Textures/主角动作/走路/gamejamzhujiao_zoulu.aseprite",
-            // 注意 4 帧 pivot.y 恰为 0，offsetY = -0 必须落成 0 而不是 -0.0 的别名问题。
-            Offsets = new[]
-            {
-                new Vector2(51f, 1f), new Vector2(52f, 1f), new Vector2(53f, 0f), new Vector2(52f, 1f),
-                new Vector2(51f, 1f), new Vector2(52f, 0f), new Vector2(53f, 0f), new Vector2(52f, 0f)
-            },
-            Rects = new[]
-            {
-                new Vector4(300f, 4f, 141f, 249f), new Vector4(300f, 518f, 140f, 250f),
-                new Vector4(4f, 264f, 139f, 253f), new Vector4(152f, 4f, 140f, 251f),
-                new Vector4(300f, 261f, 141f, 249f), new Vector4(152f, 263f, 140f, 250f),
-                new Vector4(4f, 525f, 139f, 253f), new Vector4(4f, 4f, 140f, 252f)
-            }
-        },
-        new TrimTable
-        {
-            Name = "shouji",
-            AssetPath = "Assets/Textures/主角动作/受击/gamejamzhujiao_shouji.aseprite",
-            Offsets = new[]
-            {
-                new Vector2(63f, 1f), new Vector2(63f, 1f), new Vector2(17f, 1f),
-                new Vector2(35f, 1f), new Vector2(44f, 1f), new Vector2(54f, 1f)
-            },
-            Rects = new[]
-            {
-                new Vector4(196f, 4f, 130f, 252f), new Vector4(196f, 264f, 130f, 252f),
-                new Vector4(4f, 4f, 184f, 255f), new Vector4(4f, 267f, 149f, 244f),
-                new Vector4(4f, 519f, 148f, 245f), new Vector4(4f, 772f, 136f, 247f)
-            }
-        }
-    };
+            state = state,
+            clipId = clipId,
+            loop = loop,
+            nextWhenFinished = next
+        };
+    }
 
-    /// <summary>
-    /// 四个动画共 34 帧的裁切偏移全表断言。期望值硬编码在上面的表里，
-    /// 与被测函数完全独立，因此这条测试真正验证了公式本身，而不只是自证。
-    /// </summary>
     [Test]
-    public void ComputeTrimOffsetMatchesAllThirtyFourFrames()
+    public void RequestSameStateDoesNotRestart()
     {
-        int checkedFrames = 0;
+        SpriteAnimationLibrary library = MakeLibrary("idle",
+            MakeAnimation("idle", 4), MakeAnimation("walk", 4));
 
-        foreach (TrimTable table in AllTrimTables)
-        {
-            if (!AssetExists(table.AssetPath))
-            {
-                Assert.Ignore($"资产不存在：{table.AssetPath}");
-                return;
-            }
+        var (animator, machine) = CreateStateMachine(library,
+            Bind(PlayerAnimationState.Idle, "idle", true, PlayerAnimationState.Idle),
+            Bind(PlayerAnimationState.Walk, "walk", true, PlayerAnimationState.Walk));
 
-            Sprite[] frames = SpriteFrameImportUtility.LoadFramesInOrder(table.AssetPath);
+        machine.Request(PlayerAnimationState.Idle);
+        animator.Tick(0.2f);
+        int frameBefore = animator.CurrentFrame;
 
-            Assert.That(frames.Length, Is.EqualTo(table.Offsets.Length),
-                $"{table.Name} 的帧数必须是 {table.Offsets.Length}。");
-            Assert.That(frames.Length, Is.EqualTo(table.Rects.Length),
-                $"{table.Name} 的帧数与期望 rect 表长度不一致（测试表写错了）。");
+        int changes = 0;
+        machine.StateChanged += (_, _) => changes++;
 
-            for (int i = 0; i < frames.Length; i++)
-            {
-                Vector2 expected = table.Offsets[i];
-                Vector2 actual = SpriteFrameMath.ComputeTrimOffset(frames[i], new Vector2(256f, 256f));
+        machine.Request(PlayerAnimationState.Idle);
 
-                Assert.That(actual.x, Is.EqualTo(expected.x).Within(0.01f),
-                    $"{table.Name} Frame_{i} 裁切偏移 X 应为 {expected.x}，实际 {actual.x}。");
-                Assert.That(actual.y, Is.EqualTo(expected.y).Within(0.01f),
-                    $"{table.Name} Frame_{i} 裁切偏移 Y 应为 {expected.y}，实际 {actual.y}。");
-
-                // 同时核对 textureRect 与表里的 rect 一致，保证期望值与真实资产是同一份数据。
-                Rect rect = frames[i].textureRect;
-                Vector4 expectedRect = table.Rects[i];
-                Assert.That(rect.x, Is.EqualTo(expectedRect.x).Within(0.01f), $"{table.Name} Frame_{i} rect.x");
-                Assert.That(rect.y, Is.EqualTo(expectedRect.y).Within(0.01f), $"{table.Name} Frame_{i} rect.y");
-                Assert.That(rect.width, Is.EqualTo(expectedRect.z).Within(0.01f), $"{table.Name} Frame_{i} rect.w");
-                Assert.That(rect.height, Is.EqualTo(expectedRect.w).Within(0.01f), $"{table.Name} Frame_{i} rect.h");
-
-                checkedFrames++;
-            }
-        }
-
-        Assert.That(checkedFrames, Is.EqualTo(34), "四个动画合计必须是 34 帧。");
+        Assert.That(changes, Is.EqualTo(0), "同状态 Request 不得派发 StateChanged。");
+        Assert.That(animator.CurrentFrame, Is.EqualTo(frameBefore), "同状态 Request 不得重播回第 0 帧。");
     }
 
-    /// <summary>
-    /// 脚部锚点不漂移：按 <see cref="SpriteFrameMath.ComputeLocalPosition"/> 逐帧算出位置后，
-    /// 反推「脚底」（画布 y=0 处）在 local space 的 Y。
-    ///
-    /// 内容框中心相对画布脚底的像素偏移是 <c>trimOffset.y + h/2</c>，换算到世界单位要除 PPU、
-    /// 再乘 <c>baseScale.y</c>（<c>ComputeLocalPosition</c> 的最后一乘）。
-    /// 所以 <c>feetY = pos.y - (trim.y + h/2) / ppu * baseScale.y</c>，
-    /// 34 帧里必须恒等于 <c>basePosition.y</c>，容差 1px（= 1/ppu）。
-    ///
-    /// 注意不能拿 <c>ComputeLocalScale</c> 的结果当高度：它算的是「相对画布的缩放比」，
-    /// 内容框的世界高度是 <c>h / ppu</c>，两者不是一回事。
-    /// </summary>
     [Test]
-    public void AllThirtyFourFramesKeepFeetAnchorFixed()
+    public void RequestDifferentStatePlaysItsClip()
     {
-        var canvas = new Vector2(256f, 256f);
-        const float ppu = 100f;
-        var baseScale = new Vector3(1f, 1f, 1f);
-        var basePosition = new Vector3(0f, 1.42f, 0f);
-        float tolerancePx = 1f;
+        SpriteAnimationLibrary library = MakeLibrary("idle",
+            MakeAnimation("idle", 4), MakeAnimation("walk", 4));
 
-        int checkedFrames = 0;
+        var (animator, machine) = CreateStateMachine(library,
+            Bind(PlayerAnimationState.Idle, "idle", true, PlayerAnimationState.Idle),
+            Bind(PlayerAnimationState.Walk, "walk", true, PlayerAnimationState.Walk));
 
-        foreach (TrimTable table in AllTrimTables)
+        machine.Request(PlayerAnimationState.Idle);
+        animator.Tick(0.2f);
+
+        PlayerAnimationState from = default;
+        PlayerAnimationState to = default;
+        machine.StateChanged += (f, t) =>
         {
-            if (!AssetExists(table.AssetPath))
-            {
-                Assert.Ignore($"资产不存在：{table.AssetPath}");
-                return;
-            }
+            from = f;
+            to = t;
+        };
 
-            Sprite[] frames = SpriteFrameImportUtility.LoadFramesInOrder(table.AssetPath);
-            float referenceFeetY = float.NaN;
+        machine.Request(PlayerAnimationState.Walk);
 
-            for (int i = 0; i < frames.Length; i++)
-            {
-                Rect rect = frames[i].textureRect;
-                Vector2 trim = SpriteFrameMath.ComputeTrimOffset(frames[i], canvas);
-                Vector3 pos = SpriteFrameMath.ComputeLocalPosition(trim, rect, canvas, ppu, baseScale, basePosition);
-
-                // 内容框中心相对脚底的像素偏移 → 世界单位 → 乘 baseScale。
-                float centerOffsetPx = trim.y + rect.height * 0.5f;
-                float feetY = pos.y - centerOffsetPx / ppu * baseScale.y;
-
-                if (float.IsNaN(referenceFeetY))
-                {
-                    referenceFeetY = feetY;
-                }
-
-                // 漂移量换算回像素再和 1px 比较，报错信息更直观。
-                float driftPx = Mathf.Abs(feetY - referenceFeetY) * ppu;
-
-                Assert.That(driftPx, Is.LessThanOrEqualTo(tolerancePx),
-                    $"{table.Name} Frame_{i} 的脚底 Y 漂移了 {driftPx:F4}px（{feetY:F6} vs {referenceFeetY:F6}）。");
-                checkedFrames++;
-            }
-        }
-
-        Assert.That(checkedFrames, Is.EqualTo(34));
+        Assert.That(machine.Current, Is.EqualTo(PlayerAnimationState.Walk));
+        Assert.That(animator.CurrentClipId, Is.EqualTo("walk"), "状态机必须把 clipId 交给播放器。");
+        Assert.That(animator.CurrentFrame, Is.EqualTo(0), "切状态从新 clip 的第 0 帧开始。");
+        Assert.That(from, Is.EqualTo(PlayerAnimationState.Idle));
+        Assert.That(to, Is.EqualTo(PlayerAnimationState.Walk));
     }
 
-    /// <summary>
-    /// gongji 里 pivot 最极端的两帧（Frame_4 ≈ 0.751、Frame_9 ≈ 0.425），
-    /// 单独立断言，避免全表测试被表本身的问题掩盖。
-    /// </summary>
     [Test]
-    public void GongjiExtremePivotFramesMatchHardcodedOffsets()
+    public void NonLoopStateReturnsToNextWhenFinished()
     {
-        const string path = "Assets/Textures/主角动作/攻击/gamejamzhujiao_gongji.aseprite";
-        if (!AssetExists(path))
-        {
-            Assert.Ignore($"资产不存在：{path}");
-            return;
-        }
+        SpriteAnimationLibrary library = MakeLibrary("idle",
+            MakeAnimation("idle", 2), MakeAnimation("attack", 2, loop: false));
 
-        Sprite[] frames = SpriteFrameImportUtility.LoadFramesInOrder(path);
-        Assert.That(frames.Length, Is.EqualTo(12));
+        var (animator, machine) = CreateStateMachine(library,
+            Bind(PlayerAnimationState.Idle, "idle", true, PlayerAnimationState.Idle),
+            Bind(PlayerAnimationState.Attack, "attack", false, PlayerAnimationState.Idle));
 
-        // Frame_4: pivot ≈ 0.7514793 → 裁切偏移 (1, 1)
-        Assert.That(frames[4].pivot.x / frames[4].textureRect.width, Is.EqualTo(0.7514793f).Within(1e-4f),
-            "Frame_4 的归一化 pivot.x 应约 0.751。");
-        Vector2 frame4 = SpriteFrameMath.ComputeTrimOffset(frames[4], new Vector2(256f, 256f));
-        Assert.That(frame4.x, Is.EqualTo(1f).Within(0.01f));
-        Assert.That(frame4.y, Is.EqualTo(1f).Within(0.01f));
+        machine.Request(PlayerAnimationState.Attack);
+        Assert.That(machine.Current, Is.EqualTo(PlayerAnimationState.Attack));
 
-        // Frame_9: pivot ≈ 0.42533937 → 裁切偏移 (34, 1)
-        Assert.That(frames[9].pivot.x / frames[9].textureRect.width, Is.EqualTo(0.42533937f).Within(1e-4f),
-            "Frame_9 的归一化 pivot.x 应约 0.425。");
-        Vector2 frame9 = SpriteFrameMath.ComputeTrimOffset(frames[9], new Vector2(256f, 256f));
-        Assert.That(frame9.x, Is.EqualTo(34f).Within(0.01f));
-        Assert.That(frame9.y, Is.EqualTo(1f).Within(0.01f));
+        // 2 帧 × 0.1s：再推一格越过末帧触发完成。
+        animator.Tick(0.1f);
+        Assert.That(machine.Current, Is.EqualTo(PlayerAnimationState.Attack), "还没播完。");
+        animator.Tick(0.1f);
+
+        Assert.That(machine.Current, Is.EqualTo(PlayerAnimationState.Idle), "非循环播完必须回到 nextWhenFinished。");
+        Assert.That(animator.CurrentClipId, Is.EqualTo("idle"));
     }
 
-    // ------------------------------------------------------------------ 真实资产：帧顺序与 canvasSize
+    [Test]
+    public void MissingClipIdKeepsCurrentState()
+    {
+        SpriteAnimationLibrary library = MakeLibrary("idle", MakeAnimation("idle", 2));
+
+        var (_, machine) = CreateStateMachine(library,
+            Bind(PlayerAnimationState.Idle, "idle", true, PlayerAnimationState.Idle),
+            Bind(PlayerAnimationState.Attack, "does_not_exist", false, PlayerAnimationState.Idle));
+
+        machine.Request(PlayerAnimationState.Idle);
+        PlayerAnimationState before = machine.Current;
+
+        UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+        try
+        {
+            machine.Request(PlayerAnimationState.Attack);
+        }
+        finally
+        {
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = false;
+        }
+
+        Assert.That(machine.Current, Is.EqualTo(before), "找不到 clipId 时必须保持当前状态，不静默切走。");
+    }
+
+    [Test]
+    public void ForceSameStateRestartsFromFrameZero()
+    {
+        SpriteAnimationLibrary library = MakeLibrary("idle", MakeAnimation("idle", 4));
+
+        var (animator, machine) = CreateStateMachine(library,
+            Bind(PlayerAnimationState.Idle, "idle", true, PlayerAnimationState.Idle));
+
+        machine.Request(PlayerAnimationState.Idle);
+        animator.Tick(0.2f);
+        Assert.That(animator.CurrentFrame, Is.EqualTo(2));
+
+        machine.Force(PlayerAnimationState.Idle);
+
+        Assert.That(animator.CurrentFrame, Is.EqualTo(0), "Force 即使同状态也要从第 0 帧重播。");
+    }
+
+    // ------------------------------------------------------------------ 真实资产：网格填充
 
     private const string ZhanliPath =
         "Assets/Textures/主角动作/待机/gamejamzhujiao_zhanli.aseprite";
@@ -1163,9 +1090,70 @@ public sealed class SpriteFrameAnimatorTests
     private const string GongjiPath =
         "Assets/Textures/主角动作/攻击/gamejamzhujiao_gongji.aseprite";
 
+    private const string ZhanliPngPath =
+        "Assets/Textures/主角动作/精灵图/gamejamzhujiao_zhanli.png";
+
+    private const string GongjiPngPath =
+        "Assets/Textures/主角动作/精灵图/gamejamzhujiao_gongji.png";
+
     /// <summary>
-    /// 真实 Aseprite 资产的帧填充：数字顺序、帧数、canvasSize 全部对照 brief 里核实过的硬事实。
-    /// 这些断言一旦失败，说明「按数字排序」或 pivot/canvasSize 的假设崩了。
+    /// 预导出 PNG 的网格切片：帧数按「列数」为准，顺序按 rect 阅读顺序，
+    /// 单帧尺寸必须是 256×256（未裁切网格）。
+    /// </summary>
+    [Test]
+    public void GridFillReadsSingleRowPngInReadingOrder()
+    {
+        if (!AssetExists(ZhanliPngPath))
+        {
+            Assert.Ignore($"资产不存在：{ZhanliPngPath}");
+        }
+
+        SpriteFrameImportUtility.GridFrames grid =
+            SpriteFrameImportUtility.LoadFramesFromTextureGrid(ZhanliPngPath, 8);
+
+        Assert.That(grid.Frames.Length, Is.EqualTo(8), "2048×256 的 256×256 网格是 8 帧。");
+        Assert.That(grid.FrameSize, Is.EqualTo(new Vector2Int(256, 256)), "未裁切网格的单帧恒为 256×256。");
+
+        for (int i = 0; i < grid.Frames.Length; i++)
+        {
+            Assert.That(grid.Frames[i].rect.x, Is.EqualTo(i * 256f).Within(0.01f),
+                $"第 {i} 帧必须按 rect.x 升序排在第 {i} 格。");
+            Assert.That(grid.Frames[i].textureRect, Is.EqualTo(new Rect(i * 256f, 0f, 256f, 256f)),
+                "PNG 切片必须铺满整格，不带裁切。");
+        }
+    }
+
+    [Test]
+    public void GridFillHandlesTwelveFramePng()
+    {
+        if (!AssetExists(GongjiPngPath))
+        {
+            Assert.Ignore($"资产不存在：{GongjiPngPath}");
+        }
+
+        SpriteFrameImportUtility.GridFrames grid =
+            SpriteFrameImportUtility.LoadFramesFromTextureGrid(GongjiPngPath, 12);
+
+        Assert.That(grid.Frames.Length, Is.EqualTo(12), "3072×256 的 256×256 网格是 12 帧。");
+        Assert.That(grid.FrameSize, Is.EqualTo(new Vector2Int(256, 256)));
+    }
+
+    [Test]
+    public void GridFillDerivesFpsFromSiblingJson()
+    {
+        if (!AssetExists(ZhanliPngPath))
+        {
+            Assert.Ignore($"资产不存在：{ZhanliPngPath}");
+        }
+
+        Assert.That(SpriteFrameImportUtility.ReadFpsFromSiblingJson(ZhanliPngPath, out float fps), Is.True,
+            "Aseprite 导出的同名 .json 里必须有 duration。");
+        Assert.That(fps, Is.EqualTo(10f).Within(1e-4f), "duration = 100ms → 10 fps。");
+    }
+
+    /// <summary>
+    /// 真实 Aseprite 资产的帧填充：数字顺序与帧数，对照核实过的硬事实。
+    /// 这些断言一旦失败，说明「按数字排序」崩了。
     /// </summary>
     [Test]
     public void LoadFramesInOrderUsesNumericOrderOnRealAsset()
@@ -1212,11 +1200,11 @@ public sealed class SpriteFrameAnimatorTests
     }
 
     /// <summary>
-    /// 真实资产的 pivot 与裁切偏移：用 zhanli 的第 0 帧与第 3 帧交叉验证
-    /// 「pivotPx = (canvasW/2 - offsetX, -offsetY)」这条公式，而不是只看人造 Sprite。
+    /// 真实资产的共享图集前提：只换 <c>_MainTex_ST</c> 就能切帧，靠的是同一动画的所有帧
+    /// 指向同一张贴图。
     /// </summary>
     [Test]
-    public void RealFramePivotsMatchTrimOffsets()
+    public void RealFramesShareSingleTexture()
     {
         if (!AssetExists(ZhanliPath))
         {
@@ -1226,17 +1214,6 @@ public sealed class SpriteFrameAnimatorTests
         Sprite[] frames = SpriteFrameImportUtility.LoadFramesInOrder(ZhanliPath);
         Assert.That(frames.Length, Is.EqualTo(8));
 
-        // 第 0 帧：rect (149,518,130,252)、pivot (0.5, -0.003968254) → 裁切偏移 (63, 1)。
-        Vector2 frame0 = SpriteFrameMath.ComputeTrimOffset(frames[0], new Vector2(256f, 256f));
-        Assert.That(frame0.x, Is.EqualTo(63f).Within(0.01f), "zhanli Frame_0 裁切偏移 X。");
-        Assert.That(frame0.y, Is.EqualTo(1f).Within(0.01f), "zhanli Frame_0 裁切偏移 Y。");
-
-        // 第 3 帧：rect (4,4,137,247)、pivot (0.50364965, -0.004048583) → 裁切偏移 (59, 1)。
-        Vector2 frame3 = SpriteFrameMath.ComputeTrimOffset(frames[3], new Vector2(256f, 256f));
-        Assert.That(frame3.x, Is.EqualTo(59f).Within(0.01f), "zhanli Frame_3 裁切偏移 X。");
-        Assert.That(frame3.y, Is.EqualTo(1f).Within(0.01f), "zhanli Frame_3 裁切偏移 Y。");
-
-        // 同一动画所有帧共用一张图集，这是「只换 _MainTex_ST 就能切帧」的前提。
         for (int i = 1; i < frames.Length; i++)
         {
             Assert.That(frames[i].texture, Is.SameAs(frames[0].texture), "同一动画必须共用一个图集贴图。");

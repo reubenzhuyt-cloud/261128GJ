@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
@@ -19,8 +20,45 @@ namespace ExpeditionAnew.UI
         private UiTween tweenSource;
         private Coroutine closing;
         private int openToken;
+        private bool openNotified;
 
         public bool IsOpen { get; private set; }
+
+        /// <summary>
+        /// 当前处于打开状态的 SheetBase 数量。**这是零接线的自动发现源**：
+        /// <see cref="PagePager"/> 直接读它屏蔽手势，不需要在 Inspector 里拖任何引用，
+        /// 新增弹层只要继承本类就自动计入，不可能漏接。
+        ///
+        /// 维护严格配平：<see cref="NotifyOpened"/> 加一，<see cref="NotifyClosed"/> 减一
+        /// （并 clamp 到 0 防负）。每个实例由 <see cref="openNotified"/> 保证最多各加减一次，
+        /// 因此重复 <see cref="Show"/> 不会重复计数，重复关闭也不会把计数减成负数。
+        /// </summary>
+        public static int OpenCount { get; private set; }
+
+        /// <summary>
+        /// 有任一弹层刚打开。`PagePager` 订阅它以便**即时**取消正在进行的拖拽 ——
+        /// 每帧轮询只能保证「下一帧不再响应」，事件负责消除这一帧的漏网。
+        /// 静态事件在域重载时由 <see cref="ResetStatics"/> 置空。
+        /// </summary>
+        public static event Action AnyOpened;
+
+        /// <summary>
+        /// 域重载兜底：关闭 Domain Reload 时静态字段会跨 Play 残留，必须显式归零，
+        /// 否则上一次 Play 遗留的计数会让新一次 Play 永久屏蔽手势。
+        /// </summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void ResetStatics()
+        {
+            OpenCount = 0;
+            AnyOpened = null;
+        }
+
+        /// <summary>
+        /// 开关状态变化通知（true = 已打开，false = 已真正关闭），供订阅**单个**弹层的场景使用。
+        /// `PagePager` 不再依赖它（改用静态 <see cref="OpenCount"/> / <see cref="AnyOpened"/>），
+        /// 但保留给需要精确区分「哪一张表开了」的调用方。
+        /// </summary>
+        public event Action<bool> OpenChanged;
 
         protected IUiTween Tween
         {
@@ -42,6 +80,22 @@ namespace ExpeditionAnew.UI
         protected virtual void OnDestroy()
         {
             if (backdropButton) backdropButton.onClick.RemoveListener(OnBackdropClicked);
+            // 弹层被直接销毁（而非 Hide）时也要解除屏蔽，否则订阅方的计数会永久卡住。
+            NotifyClosed();
+        }
+
+        /// <summary>
+        /// 防泄漏：弹层在打开状态下被 <c>SetActive(false)</c> 直接关掉（绕过 <see cref="Hide"/>）
+        /// 时不会再走到任何关闭路径，静态计数会永久 +1 从而锁死手势。
+        /// 这里用 <see cref="openNotified"/> 与 <see cref="NotifyClosed"/> 的幂等位兜底，
+        /// 正常 <see cref="Hide"/> 已经先通知过，本方法随即变成空操作。
+        /// </summary>
+        protected virtual void OnDisable()
+        {
+            if (!openNotified) return;
+            // 绕过 Hide 的强制关停：可见性已不属于本类，一并收敛到关闭态，避免留下「假打开」。
+            IsOpen = false;
+            NotifyClosed();
         }
 
         private void OnBackdropClicked() => Hide();
@@ -56,6 +110,11 @@ namespace ExpeditionAnew.UI
             }
 
             IsOpen = true;
+
+            // 先计数再激活：SetActive(true) 会同步触发 Awake → HideImmediate，
+            // 而 HideImmediate 看到 IsOpen 已为 true 会直接放弃接管，不会误发关闭。
+            NotifyOpened();
+
             gameObject.SetActive(true);
 
             if (group)
@@ -86,6 +145,7 @@ namespace ExpeditionAnew.UI
             {
                 if (group) group.alpha = 0f;
                 gameObject.SetActive(false);
+                NotifyClosed();
                 return;
             }
 
@@ -100,6 +160,32 @@ namespace ExpeditionAnew.UI
             closing = null;
             if (token != openToken || IsOpen) yield break;
             gameObject.SetActive(false);
+            NotifyClosed();
+        }
+
+        /// <summary>
+        /// 真正落到关闭态时通知一次。重复关闭不会再发（<see cref="openNotified"/> 清空后才可能重发），
+        /// 因此静态计数 <see cref="OpenCount"/> 不会因为多发事件而失衡或减成负数。
+        /// </summary>
+        private void NotifyClosed()
+        {
+            if (!openNotified) return;
+            openNotified = false;
+            OpenCount = Mathf.Max(0, OpenCount - 1);
+            OpenChanged?.Invoke(false);
+        }
+
+        /// <summary>
+        /// 真正进入打开态时通知一次。<see cref="openNotified"/> 保证重复 <see cref="Show"/>
+        /// （淡出未完成时再次打开等）不会重复加计数，<see cref="AnyOpened"/> 也只发一次。
+        /// </summary>
+        private void NotifyOpened()
+        {
+            if (openNotified) return;
+            openNotified = true;
+            OpenCount++;
+            OpenChanged?.Invoke(true);
+            AnyOpened?.Invoke();
         }
 
         /// <summary>
@@ -122,6 +208,7 @@ namespace ExpeditionAnew.UI
             }
             if (card) card.localScale = Vector3.one;
             gameObject.SetActive(false);
+            NotifyClosed();
         }
     }
 }

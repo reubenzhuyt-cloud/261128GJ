@@ -38,6 +38,7 @@ Shader "Expedition/IconLit3D"
             "RenderType" = "TransparentCutout"
             "Queue" = "AlphaTest"
             "IgnoreProjector" = "True"
+            "UniversalMaterialType" = "Lit"
         }
 
         HLSLINCLUDE
@@ -104,11 +105,15 @@ Shader "Expedition/IconLit3D"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _LIGHT_COOKIES
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            // URP 17 起 Forward+/Deferred+ 的关键字是 _CLUSTER_LIGHT_LOOP（_FORWARD_PLUS 已废弃）。
+            // 缺这行时 cluster 变体不会被编译，LIGHT_LOOP_BEGIN 退化为「按 _AdditionalLightsCount 的手写循环」，
+            // 而 Forward+/Deferred+ 下 GetAdditionalLightsCount() 恒返回 0 → 附加光整段被跳过。
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_instancing
             #pragma shader_feature_local_fragment _BACKFACEFLIP_ON
 
@@ -202,40 +207,72 @@ Shader "Expedition/IconLit3D"
                 float2 c = uv * 2.0 - 1.0;
                 float r2 = saturate(dot(c, c));
 
-                float3 albedo = tex.rgb * _BaseColor.rgb;
-                half  alpha  = tex.a * _BaseColor.a * mask;
+                // ---- 交给 URP 官方 PBR ----
+                // UniversalFragmentPBR 内部会跑完：主光 + 所有附加光（点 / 聚 / 面，含 cluster 与
+                // per-object 两条路径）+ 附加光阴影 + cookies + SH 环境光 + GGX 高光。
+                // 手感写累加时容易漏掉某一分支，这里一律不手写。
+                SurfaceData surfaceData = (SurfaceData)0;
+                surfaceData.albedo     = tex.rgb * _BaseColor.rgb;
+                surfaceData.alpha      = tex.a * _BaseColor.a * mask;
+                surfaceData.metallic   = 0.0h;
+                // _Gloss 是 1..64 的「光泽度」，映射到 PBR 的 smoothness 0..1。
+                surfaceData.smoothness = saturate(_Gloss / 64.0h);
+                surfaceData.occlusion  = 1.0h;
+                surfaceData.normalTS   = half3(0, 0, 1);
+                surfaceData.specular   = half3(0, 0, 0);
+                surfaceData.emission   = half3(0, 0, 0);
+                surfaceData.clearCoatMask       = 0.0h;
+                surfaceData.clearCoatSmoothness = 0.0h;
 
+                InputData inputData = (InputData)0;
+                inputData.positionWS              = input.positionWS;
+                inputData.positionCS              = input.positionCS;
+                inputData.normalWS                = N;
+                inputData.viewDirectionWS         = V;
+                inputData.shadowCoord             = input.shadowCoord;
+                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
+                inputData.shadowMask              = half4(1, 1, 1, 1);
+                inputData.bakedGI                 = SampleSH(N);
+                inputData.vertexLighting          = half3(0, 0, 0);
+                inputData.fogCoord                = 0.0h;
+
+                half4 color = UniversalFragmentPBR(inputData, surfaceData);
+
+                // ---- 风格化后处理 ----
+                // 只做「叠加 / 缩放」，绝不 `color = ...` 覆盖，
+                // 否则 UniversalFragmentPBR 已经算进去的附加光会被整个抹掉。
                 Light mainLight = GetMainLight(input.shadowCoord);
-                half3 direct = 0;
-
-                half ndl = dot(N, mainLight.direction);
-                half wrapped = saturate((ndl + _DiffuseWrap) / (1.0h + _DiffuseWrap));
                 half mainAtten = mainLight.distanceAttenuation *
                                  lerp(1.0h, mainLight.shadowAttenuation, _ShadowStrength);
-                direct += mainLight.color * (wrapped * mainAtten);
 
-                #if defined(_ADDITIONAL_LIGHTS)
-                uint lightCount = GetAdditionalLightsCount();
-                LIGHT_LOOP_BEGIN(lightCount)
-                    Light l = GetAdditionalLight(lightIndex, input.positionWS);
-                    half ndlA = dot(N, l.direction);
-                    half wrappedA = saturate((ndlA + _DiffuseWrap) / (1.0h + _DiffuseWrap));
-                    half attenA = l.distanceAttenuation *
-                                  lerp(1.0h, l.shadowAttenuation, _ShadowStrength);
-                    direct += l.color * (wrappedA * attenA);
-                LIGHT_LOOP_END
-                #endif
+                // _DiffuseWrap：把主光 NdotL 软化成 wrap diffuse，只补「多出来的那部分」，
+                // 背光面因此不会直接掉到全黑。
+                half ndlRaw  = dot(N, mainLight.direction);
+                half ndl     = saturate(ndlRaw);
+                half wrapped = saturate((ndlRaw + _DiffuseWrap) / (1.0h + _DiffuseWrap));
+                half3 stylized = surfaceData.albedo * mainLight.color *
+                                 (max(wrapped - ndl, 0.0h) * mainAtten);
 
-                half3 ambient = SampleSH(N) * _AmbientBoost;
+                // _ShadowStrength < 1 表示「少接收阴影」，把被压掉的那部分主光补回来。
+                stylized += surfaceData.albedo * mainLight.color *
+                            ((1.0h - mainLight.shadowAttenuation) * (1.0h - _ShadowStrength) *
+                             mainLight.distanceAttenuation * ndl);
 
+                // _SpecStrength / _Gloss：保留原本的 Blinn-Phong 高光，叠加在 PBR 的 GGX 之上。
                 half3 H = normalize(mainLight.direction + V);
                 half  sheen = pow(saturate(dot(N, H)), _Gloss) * _SpecStrength * mainAtten;
+                stylized += surfaceData.albedo * mainLight.color * sheen;
 
-                half3 color = albedo * (ambient + direct * _LightBoost);
-                color += albedo * mainLight.color * sheen;
-                color *= lerp(1.0h, 1.0h - _EdgeDarken, r2);
+                // 先把 PBR 的整体结果按 _LightBoost 缩放（含主光 + 全部附加光），
+                // 再用 (_AmbientBoost - _LightBoost) 把环境项校正到 albedo * SH * _AmbientBoost。
+                half3 outColor = color.rgb * _LightBoost;
+                outColor += surfaceData.albedo * inputData.bakedGI * (_AmbientBoost - _LightBoost);
+                outColor += stylized * _LightBoost;
 
-                return half4(color, alpha);
+                outColor *= lerp(1.0h, 1.0h - _EdgeDarken, r2);
+                outColor = max(outColor, 0.0h);
+
+                return half4(outColor, surfaceData.alpha);
             }
             ENDHLSL
         }

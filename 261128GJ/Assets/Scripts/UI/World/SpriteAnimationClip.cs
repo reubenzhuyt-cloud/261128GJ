@@ -4,18 +4,20 @@ using UnityEngine;
 namespace ExpeditionAnew.UI
 {
     /// <summary>
-    /// 一条 Sprite3D 帧动画：帧数组 + 播放节奏。纯数据，不含播放状态，也不依赖 UnityEditor。
+    /// 一条 Sprite3D 帧动画资产：帧数组 + 播放节奏。可以在 Inspector 里拖拽替换、在多个角色间复用。
     ///
-    /// 帧来源是 AsepriteImporter 产出的共享图集 Sprite（同一动画全部帧共用一张贴图），
+    /// 帧来源是预导出的等宽网格 PNG 切片（同一动画全部帧共用一张贴图），
     /// 所以「换帧」= 换 <c>_MainTex_ST</c>，而不是换贴图。
+    ///
+    /// 本类型**不包含播放状态**，也不认识状态机；状态机只通过 <see cref="id"/> 查表。
     /// </summary>
-    [Serializable]
-    public sealed class SpriteAnimationData
+    [CreateAssetMenu(menuName = "Expedition/Animation/Clip", fileName = "Clip")]
+    public sealed class SpriteAnimationClip : ScriptableObject
     {
-        [Tooltip("动画名，供 Play(name) 查找。建议用中文或与 Aseprite 文件名一致。")]
-        public string name;
+        [Tooltip("状态机 / 播放器用来查表的键，例如 idle / walk / attack / hit。")]
+        public string id;
 
-        [Tooltip("帧列表，顺序即播放顺序。必须按 Frame_<n> 的数字升序排列，不能按字符串排序。")]
+        [Tooltip("帧列表，顺序即播放顺序。网格填充时按 rect 阅读顺序写入。")]
         public Sprite[] frames;
 
         [Tooltip("每秒帧数。Aseprite 导出每帧 100ms，即 10 fps。")]

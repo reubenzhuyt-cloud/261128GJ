@@ -1110,7 +1110,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &180557072
 Transform:
   m_ObjectHideFlags: 0
@@ -2761,6 +2761,7 @@ GameObject:
   - component: {fileID: 488283509}
   - component: {fileID: 488283508}
   - component: {fileID: 488283511}
+  - component: {fileID: 488283512}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -2776,13 +2777,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 488283506}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.7071068, y: 0, z: 0, w: 0.7071068}
-  m_LocalPosition: {x: 0, y: 1.42, z: 0}
+  m_LocalRotation: {x: 0, y: -0.7071068, z: 0.7071068, w: 0}
+  m_LocalPosition: {x: 0, y: 1.43, z: 0.47}
   m_LocalScale: {x: 0.29, y: 0.29, z: 0.29}
   m_ConstrainProportionsScale: 1
   m_Children: []
   m_Father: {fileID: 1363215489}
-  m_LocalEulerAnglesHint: {x: -90, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 90, y: 0, z: 180}
 --- !u!64 &488283508
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -2830,7 +2831,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: a488fa9aea003b3418eb30f5e2de41ce, type: 2}
+  - {fileID: 2100000, guid: 0588dfec422941648be5d5760b12fc73, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -2874,44 +2875,44 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 21ff3f58feb6cf64daeebfbab032fd7f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Expedition.UI::ExpeditionAnew.UI.SpriteFrameAnimator
-  animations:
-  - name: "\u5F85\u673A"
-    frames:
-    - {fileID: -4618393864014155895, guid: 9ab52193856e34241bd5dcb8d35653c3, type: 3}
-    - {fileID: -5404510855260805187, guid: 9ab52193856e34241bd5dcb8d35653c3, type: 3}
-    - {fileID: 7898042623848616080, guid: 9ab52193856e34241bd5dcb8d35653c3, type: 3}
-    - {fileID: -9131267728863259548, guid: 9ab52193856e34241bd5dcb8d35653c3, type: 3}
-    - {fileID: -2946753159083222498, guid: 9ab52193856e34241bd5dcb8d35653c3, type: 3}
-    - {fileID: 2101073243178381106, guid: 9ab52193856e34241bd5dcb8d35653c3, type: 3}
-    - {fileID: 6203089744142030504, guid: 9ab52193856e34241bd5dcb8d35653c3, type: 3}
-    - {fileID: -8304805319392362863, guid: 9ab52193856e34241bd5dcb8d35653c3, type: 3}
-    fps: 10
-    loop: 1
-    frameDurations: []
-  - name: "\u653B\u51FB"
-    frames:
-    - {fileID: 6068568404160881598, guid: 4cbec95d91e5aaa4ab534ffe3d3c942a, type: 3}
-    - {fileID: -5599033372385721004, guid: 4cbec95d91e5aaa4ab534ffe3d3c942a, type: 3}
-    - {fileID: -7085881504666390863, guid: 4cbec95d91e5aaa4ab534ffe3d3c942a, type: 3}
-    - {fileID: -868631196265666786, guid: 4cbec95d91e5aaa4ab534ffe3d3c942a, type: 3}
-    - {fileID: -1238319663585630260, guid: 4cbec95d91e5aaa4ab534ffe3d3c942a, type: 3}
-    - {fileID: -921203963454827341, guid: 4cbec95d91e5aaa4ab534ffe3d3c942a, type: 3}
-    - {fileID: 7043832567258447130, guid: 4cbec95d91e5aaa4ab534ffe3d3c942a, type: 3}
-    - {fileID: -386218696902782228, guid: 4cbec95d91e5aaa4ab534ffe3d3c942a, type: 3}
-    - {fileID: 5851016302138426091, guid: 4cbec95d91e5aaa4ab534ffe3d3c942a, type: 3}
-    - {fileID: 6871878530455197795, guid: 4cbec95d91e5aaa4ab534ffe3d3c942a, type: 3}
-    - {fileID: 4352877784304878162, guid: 4cbec95d91e5aaa4ab534ffe3d3c942a, type: 3}
-    - {fileID: 6045229548357356928, guid: 4cbec95d91e5aaa4ab534ffe3d3c942a, type: 3}
-    fps: 10
-    loop: 0
-    frameDurations: []
-  defaultAnimation: "\u5F85\u673A"
+  library: {fileID: 11400000, guid: 7b3f2e64d1a94c0f8e5b6d7a9c1e0f23, type: 2}
+  defaultClipId: idle
   playOnEnable: 1
   target: {fileID: 488283509}
-  alignGeometry: 1
   canvasSize: {x: 256, y: 256}
   pixelsPerUnit: 100
   playbackSpeed: 1
+--- !u!114 &488283512
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 488283506}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 251cf47d1e8ea444f97c75ef477071c6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Expedition.UI::ExpeditionAnew.UI.PlayerAnimationStateMachine
+  bindings:
+  - state: 0
+    clipId: idle
+    loop: 1
+    nextWhenFinished: 0
+  - state: 1
+    clipId: walk
+    loop: 1
+    nextWhenFinished: 0
+  - state: 2
+    clipId: attack
+    loop: 0
+    nextWhenFinished: 0
+  - state: 3
+    clipId: hit
+    loop: 0
+    nextWhenFinished: 0
+  initialState: 0
+  enterInitialOnEnable: 1
 --- !u!1 &516147858
 GameObject:
   m_ObjectHideFlags: 0
@@ -2939,13 +2940,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 516147858}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0.97629607, z: -0.2164396, w: 0}
+  m_LocalRotation: {x: 0, y: 1, z: 0, w: 0}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1363215489}
-  m_LocalEulerAnglesHint: {x: 25, y: 180, z: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 180, z: 0}
 --- !u!64 &516147860
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -3300,6 +3301,7 @@ GameObject:
   - component: {fileID: 552938541}
   - component: {fileID: 552938540}
   - component: {fileID: 552938543}
+  - component: {fileID: 552938544}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -3369,7 +3371,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 632a58541c816d44ab92dd30e8418f7e, type: 2}
+  - {fileID: 2100000, guid: 0588dfec422941648be5d5760b12fc73, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -3413,40 +3415,44 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 21ff3f58feb6cf64daeebfbab032fd7f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Expedition.UI::ExpeditionAnew.UI.SpriteFrameAnimator
-  animations:
-  - name: "\u5F85\u673A"
-    frames:
-    - {fileID: -4618393864014155895, guid: 9ab52193856e34241bd5dcb8d35653c3, type: 3}
-    - {fileID: -5404510855260805187, guid: 9ab52193856e34241bd5dcb8d35653c3, type: 3}
-    - {fileID: 7898042623848616080, guid: 9ab52193856e34241bd5dcb8d35653c3, type: 3}
-    - {fileID: -9131267728863259548, guid: 9ab52193856e34241bd5dcb8d35653c3, type: 3}
-    - {fileID: -2946753159083222498, guid: 9ab52193856e34241bd5dcb8d35653c3, type: 3}
-    - {fileID: 2101073243178381106, guid: 9ab52193856e34241bd5dcb8d35653c3, type: 3}
-    - {fileID: 6203089744142030504, guid: 9ab52193856e34241bd5dcb8d35653c3, type: 3}
-    - {fileID: -8304805319392362863, guid: 9ab52193856e34241bd5dcb8d35653c3, type: 3}
-    fps: 10
-    loop: 1
-    frameDurations: []
-  - name: "\u8D70\u8DEF"
-    frames:
-    - {fileID: -3869170232860550496, guid: 6e82a7dcf241de643b99a232529bcb4e, type: 3}
-    - {fileID: -5546887648080781646, guid: 6e82a7dcf241de643b99a232529bcb4e, type: 3}
-    - {fileID: 7104081082603460235, guid: 6e82a7dcf241de643b99a232529bcb4e, type: 3}
-    - {fileID: 5506047353668486967, guid: 6e82a7dcf241de643b99a232529bcb4e, type: 3}
-    - {fileID: -8274625216738589465, guid: 6e82a7dcf241de643b99a232529bcb4e, type: 3}
-    - {fileID: -3703903265432693422, guid: 6e82a7dcf241de643b99a232529bcb4e, type: 3}
-    - {fileID: -6150762022790545995, guid: 6e82a7dcf241de643b99a232529bcb4e, type: 3}
-    - {fileID: -1298591009746656486, guid: 6e82a7dcf241de643b99a232529bcb4e, type: 3}
-    fps: 10
-    loop: 1
-    frameDurations: []
-  defaultAnimation: "\u5F85\u673A"
+  library: {fileID: 11400000, guid: 7b3f2e64d1a94c0f8e5b6d7a9c1e0f23, type: 2}
+  defaultClipId: idle
   playOnEnable: 1
   target: {fileID: 552938541}
-  alignGeometry: 1
   canvasSize: {x: 256, y: 256}
   pixelsPerUnit: 100
   playbackSpeed: 1
+--- !u!114 &552938544
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 552938538}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 251cf47d1e8ea444f97c75ef477071c6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Expedition.UI::ExpeditionAnew.UI.PlayerAnimationStateMachine
+  bindings:
+  - state: 0
+    clipId: idle
+    loop: 1
+    nextWhenFinished: 0
+  - state: 1
+    clipId: walk
+    loop: 1
+    nextWhenFinished: 0
+  - state: 2
+    clipId: attack
+    loop: 0
+    nextWhenFinished: 0
+  - state: 3
+    clipId: hit
+    loop: 0
+    nextWhenFinished: 0
+  initialState: 0
+  enterInitialOnEnable: 1
 --- !u!1 &554545829
 GameObject:
   m_ObjectHideFlags: 0
@@ -8184,7 +8190,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!4 &1363215489
 Transform:
   m_ObjectHideFlags: 0
@@ -8194,7 +8200,7 @@ Transform:
   m_GameObject: {fileID: 1363215488}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: 0, y: 1.9, z: 1.2}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:

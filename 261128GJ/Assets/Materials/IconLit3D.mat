@@ -8,10 +8,11 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: IconLit3D
-  m_Shader: {fileID: 4800000, guid: fbcda26f0c0269d449d7871cfbe3126f, type: 3}
+  m_Shader: {fileID: 4800000, guid: f56a6d9b33586c64eb986ec34413312d, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords: []
+  m_ValidKeywords:
+  - _ALPHATEST_ON
   m_InvalidKeywords:
   - _BACKFACEFLIP_ON
   m_LightmapFlags: 4
@@ -20,10 +21,14 @@ Material:
   m_CustomRenderQueue: -1
   stringTagMap: {}
   disabledShaderPasses: []
-  m_LockedProperties: 
+  m_LockedProperties: _MainTex
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
+    - _BumpMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _MainTex:
         m_Texture: {fileID: 2800000, guid: 9a24a02c867a68146a7b49bc39a2391c, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -32,23 +37,42 @@ Material:
         m_Texture: {fileID: 2800000, guid: 72455ffbdd4387646a3dfc9bfa738014, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _MetallicGlossMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _OcclusionMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _AmbientBoost: 4
+    - _AlphaClip: 1
+    - _AmbientBoost: 0.66
+    - _AspectMode: 0
     - _BackfaceFlip: 1
+    - _BumpScale: 1
     - _Cull: 0
     - _Cutoff: 0.039
     - _DiffuseWrap: 0.447
     - _EdgeDarken: 1
+    - _FlipU: 0
+    - _FlipV: 0
     - _Gloss: 13.8
-    - _LightBoost: 2.13
+    - _LightBoost: 1
     - _MaskChannel: 0
-    - _MaskCutoff: 0.01
+    - _MaskCutoff: 0
     - _MaskStrength: 1
+    - _Metallic: 0.599
+    - _OcclusionStrength: 1
+    - _QuadAspect: 1
     - _ReliefStrength: 1
     - _ShadowCutoff: 0.493
     - _ShadowStrength: 0.072
+    - _Smoothness: 0.5
     - _SpecStrength: 0.62
+    - _UseBumpMap: 0
+    - _UseMetallicMap: 0
     - _ZWrite: 1
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
