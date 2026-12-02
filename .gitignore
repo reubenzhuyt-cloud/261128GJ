@@ -130,3 +130,7 @@ docs/evidence/ui/logs/
 AgentScripts/
 261128GJ/AgentScripts/
 
+# Agent batchmode verification logs (test results, shader probes)
+Logs/
+
+
