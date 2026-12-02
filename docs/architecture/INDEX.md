@@ -8,6 +8,6 @@
 | core | 纯 C# 领域类型与规则解析，无 UnityEngine 依赖 | core/INDEX.md |
 | data | 平衡 JSON、物品 ScriptableObject 目录 | data/INDEX.md |
 | gameplay | 单趟模拟、正式日循环、本地存档 | gameplay/INDEX.md |
-| ui | P1/P2/P3 独立 UI 单元、预制体契约、视觉适配 | ui/INDEX.md |
+| ui | P1/P2/P3 独立 UI 单元、弹层、世界层、预制体契约、视觉适配 | ui/INDEX.md |
 | bootstrap | 组合根、场景与构建设置 | bootstrap/INDEX.md |
 | tests | EditMode 与 PlayMode 测试程序集 | tests/INDEX.md |

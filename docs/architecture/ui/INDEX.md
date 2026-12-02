@@ -5,8 +5,12 @@
 | Module | Covers | Doc |
 |--------|--------|-----|
 | 导航 | P1/P2/P3 页面切换与拖拽轴裁决 | navigation.md |
-| P1 远征 | 战斗画面、HUD、背包/仓库页签与撤离 | p1-expedition.md |
+| P1 远征 | 顶栏、阶段状态条、背包/仓库页签与撤离入口 | p1-expedition.md |
 | P2 角色 | 装备槽、属性加点、藏身处设施 | p2-character.md |
 | P3 设置 | 设置行与偏好持久化路径 | p3-settings.md |
-| 预制体 | 仓库格/物品详情/对比/结算四类预制体契约 | prefabs.md |
-| 视觉适配 | 安全区锚定、像素肖像与贴图目录 | visuals.md |
+| 弹层 | 物品详情检视（RenderTexture + 拖拽旋转）、对比、结算 | sheets.md |
+| 存储网格 | 背包/仓库格与预制体驱动的列数推导 | storage-grid.md |
+| 世界层 | 页面状态驱动的世界场景表现（精灵、相机） | world.md |
+| 调试探针 | 布局占位块与编辑器开关 | debug-probes.md |
+| 预制体 | 仓库格/物品详情/对比/结算等预制体契约 | prefabs.md |
+| 视觉适配 | 安全区锚定、主题令牌与贴图目录 | visuals.md |
