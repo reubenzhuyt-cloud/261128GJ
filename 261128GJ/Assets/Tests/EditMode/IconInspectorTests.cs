@@ -1,5 +1,6 @@
 using ExpeditionAnew.UI;
 using NUnit.Framework;
+using System.Linq;
 using UnityEngine;
 
 /// <summary>
@@ -470,5 +471,125 @@ public sealed class IconInspectorTests
         {
             Object.DestroyImmediate(root);
         }
+    }
+
+    // ------------------------------------------------------------------ 3D 检视换图 / 底板着色
+
+    /// <summary>建一个带 MeshRenderer + IconLit3D 材质的临时主体，并把 iconPivot 绑到它。</summary>
+    private static IconInspector NewMeshInspector(out GameObject root, out MeshRenderer meshRenderer)
+    {
+        root = new GameObject("IconSubject");
+
+        var pivotGo = new GameObject("IconPivot");
+        pivotGo.transform.SetParent(root.transform, false);
+
+        meshRenderer = pivotGo.AddComponent<MeshRenderer>();
+        // Shader.Find 在 EditMode 下偶尔拿不到项目 shader；退回 URP/Lit 也足以验证 PropertyBlock 路径。
+        var shader = Shader.Find("Expedition/IconLit3D")
+                     ?? Shader.Find("Universal Render Pipeline/Lit");
+        meshRenderer.sharedMaterial = new Material(shader);
+
+        var inspector = root.AddComponent<IconInspector>();
+        var serialized = new UnityEditor.SerializedObject(inspector);
+        serialized.FindProperty("iconPivot").objectReferenceValue = pivotGo.transform;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        return inspector;
+    }
+
+    /// <summary>临时 4×4 精灵，避免依赖项目贴图资产。</summary>
+    private static Sprite NewSprite()
+    {
+        var tex = new Texture2D(4, 4, TextureFormat.RGBA32, false);
+        tex.SetPixels(Enumerable.Repeat(Color.white, 16).ToArray());
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f));
+    }
+
+    [Test]
+    public void MeshRendererReceivesIconTextureViaPropertyBlock()
+    {
+        var sprite = NewSprite();
+        var inspector = NewMeshInspector(out var root, out var meshRenderer);
+        try
+        {
+            Material materialBefore = meshRenderer.sharedMaterial;
+            var mpbBefore = new MaterialPropertyBlock();
+            meshRenderer.GetPropertyBlock(mpbBefore);
+            Texture before = mpbBefore.GetTexture("_MainTex");
+
+            inspector.SetIcon(sprite);
+
+            var mpb = new MaterialPropertyBlock();
+            meshRenderer.GetPropertyBlock(mpb);
+            Assert.That(mpb.GetTexture("_MainTex"), Is.EqualTo(sprite.texture),
+                "MeshRenderer 的 _MainTex 必须通过 MaterialPropertyBlock 换成精灵贴图。");
+            Assert.That(mpb.GetTexture("_MainTex"), Is.Not.EqualTo(before));
+            Assert.That(meshRenderer.sharedMaterial, Is.SameAs(materialBefore),
+                "禁止用 renderer.material 造材质实例。");
+        }
+        finally
+        {
+            Object.DestroyImmediate(meshRenderer.sharedMaterial);
+            Object.DestroyImmediate(sprite.texture);
+            Object.DestroyImmediate(sprite);
+            Object.DestroyImmediate(root);
+        }
+    }
+
+    [Test]
+    public void NullIconClearsToTransparentTexture()
+    {
+        var sprite = NewSprite();
+        var inspector = NewMeshInspector(out var root, out var meshRenderer);
+        try
+        {
+            inspector.SetIcon(sprite);
+            inspector.SetIcon(null);
+
+            var mpb = new MaterialPropertyBlock();
+            meshRenderer.GetPropertyBlock(mpb);
+            Texture cleared = mpb.GetTexture("_MainTex");
+
+            Assert.That(cleared, Is.Not.Null, "清图必须写透明纹理，不能写 null。");
+            Assert.That(cleared, Is.Not.EqualTo(sprite.texture));
+
+            var tex = (Texture2D)cleared;
+            Assert.That(tex.GetPixel(0, 0).a, Is.EqualTo(0f).Within(1e-4f), "清图用的纹理必须全透明。");
+        }
+        finally
+        {
+            Object.DestroyImmediate(meshRenderer.sharedMaterial);
+            Object.DestroyImmediate(sprite.texture);
+            Object.DestroyImmediate(sprite);
+            Object.DestroyImmediate(root);
+        }
+    }
+
+    [Test]
+    public void ShowPlaneColorForMapsRarity()
+    {
+        var neutral = new Color(0.5f, 0.5f, 0.5f, 1f);
+
+        var colors = new Color[6];
+        for (int r = 1; r <= 5; r++) colors[r] = ItemDetailSheet.ShowPlaneColorFor(r, neutral, 1f);
+
+        for (int r = 1; r <= 5; r++)
+        {
+            for (int o = r + 1; o <= 5; o++)
+            {
+                Assert.That(colors[r], Is.Not.EqualTo(colors[o]),
+                    $"稀有度 {r} 与 {o} 必须给出不同颜色。");
+            }
+        }
+
+        Assert.That(ItemDetailSheet.ShowPlaneColorFor(3, neutral, 0f), Is.EqualTo(neutral),
+            "strength=0 必须恒为 neutral。");
+
+        Assert.DoesNotThrow(() => ItemDetailSheet.ShowPlaneColorFor(0, neutral, 1f));
+        Assert.DoesNotThrow(() => ItemDetailSheet.ShowPlaneColorFor(9, neutral, 1f));
+        Assert.That(ItemDetailSheet.ShowPlaneColorFor(0, neutral, 1f),
+            Is.EqualTo(ItemDetailSheet.ShowPlaneColorFor(1, neutral, 1f)), "越界必须 clamp 到 1。");
+        Assert.That(ItemDetailSheet.ShowPlaneColorFor(9, neutral, 1f),
+            Is.EqualTo(ItemDetailSheet.ShowPlaneColorFor(5, neutral, 1f)), "越界必须 clamp 到 5。");
     }
 }

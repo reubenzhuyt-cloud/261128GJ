@@ -87,8 +87,8 @@ namespace ExpeditionAnew.UI
         [Tooltip("实际被旋转的节点（立绘主体，不是相机）。")]
         [SerializeField] private Transform iconPivot;
 
-        [Tooltip("主体上的 SpriteRenderer（可选）；留空时按类型在 iconPivot 下自动查找。")]
-        [SerializeField] private SpriteRenderer iconRenderer;
+        [Tooltip("主体上的渲染器（SpriteRenderer 或 MeshRenderer，可选）；留空时按类型在 iconPivot 下自动查找。")]
+        [SerializeField] private Renderer iconRenderer;
 
         [Header("手感")]
         [Tooltip("拖动 1 像素映射多少度（未含 followFactor）。")]
@@ -111,11 +111,21 @@ namespace ExpeditionAnew.UI
         [Tooltip("打印检视手势与回正的状态变化，用于确认「松手立即回正」是否生效。")]
         [SerializeField] private bool logInspect = false;
 
+        /// <summary>`_MainTex` 的属性 id（避免每帧字符串哈希）。</summary>
+        private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
+
+        /// <summary>全透明 1×1 纹理的惰性缓存：清图时写它而不是写 null（null 在某些 shader 路径退化成白块）。</summary>
+        private static Texture2D transparentTexture;
+
         private Vector2 accumulated;
         private float targetYaw, targetPitch;
         private float appliedYaw, appliedPitch;
         private bool dragging;
         private bool warnedNoPivot;
+        private bool warnedNoRenderer;
+
+        /// <summary>写 <see cref="Renderer"/> 属性块用的复用实例；绝不用 <c>renderer.material</c>（会造材质实例）。</summary>
+        private MaterialPropertyBlock propertyBlock;
 
         /// <summary>松手回正是否在进行中（已启动缓动、尚未精确落位）。</summary>
         private bool returning;
@@ -198,8 +208,20 @@ namespace ExpeditionAnew.UI
                 return;
             }
 
-            if (!iconRenderer) iconRenderer = iconPivot.GetComponentInChildren<SpriteRenderer>(true);
+            if (!iconRenderer) ResolveRenderer();
             ApplyRotation();
+        }
+
+        /// <summary>
+        /// 按类型在 iconPivot 下解析渲染器：先找 SpriteRenderer（老的 2D 立绘路径），
+        /// 找不到再找 MeshRenderer（当前场景是内置 Plane + Expedition/IconLit3D）。
+        /// 两次都找不到时返回 null，调用方降级为「只旋转不换图」。
+        /// </summary>
+        private void ResolveRenderer()
+        {
+            if (!iconPivot) return;
+            iconRenderer = iconPivot.GetComponentInChildren<SpriteRenderer>(true);
+            if (!iconRenderer) iconRenderer = iconPivot.GetComponentInChildren<MeshRenderer>(true);
         }
 
         private void OnEnable() => ApplyRotation();
@@ -226,9 +248,56 @@ namespace ExpeditionAnew.UI
         /// <summary>换图：把大图交给主体渲染器（类型取用，不按名字查找）。</summary>
         public void SetIcon(Sprite sprite)
         {
-            if (!iconRenderer && iconPivot) iconRenderer = iconPivot.GetComponentInChildren<SpriteRenderer>(true);
-            if (!iconRenderer) return;
-            iconRenderer.sprite = sprite;
+            if (!iconRenderer && iconPivot) ResolveRenderer();
+
+            if (!iconRenderer)
+            {
+                if (!warnedNoRenderer)
+                {
+                    warnedNoRenderer = true;
+                    Debug.LogWarning($"[{nameof(IconInspector)}] iconPivot 下找不到 SpriteRenderer / MeshRenderer，检视只能旋转、不会换图。");
+                }
+                return;
+            }
+
+            // 老路径：SpriteRenderer 直接吃 Sprite。
+            if (iconRenderer is SpriteRenderer spriteRenderer)
+            {
+                spriteRenderer.sprite = sprite;
+                return;
+            }
+
+            // 新路径：MeshRenderer（内置 Plane + Expedition/IconLit3D）走 MaterialPropertyBlock。
+            // 绝不用 renderer.material —— 那会克隆材质资产、产生孤儿实例，还会污染共用同一材质的其它对象。
+            //
+            // 前提：本项目图标是独立 Sprite（单图 textureType:8，非 atlas 打包），
+            // 因此 sprite.texture 就是完整的原图；若将来改成 atlas，需要换成 sprite 对应的图集页。
+            if (propertyBlock == null) propertyBlock = new MaterialPropertyBlock();
+            iconRenderer.GetPropertyBlock(propertyBlock);
+            propertyBlock.SetTexture(MainTexId, sprite != null ? sprite.texture : TransparentTexture);
+            iconRenderer.SetPropertyBlock(propertyBlock);
+        }
+
+        /// <summary>
+        /// 全透明 1×1 纹理（惰性创建、跨实例共享）。用于清空 `_MainTex`：
+        /// 写 null 会让部分 shader 采样退化成白块，因此必须给一张真正全透明的图。
+        /// </summary>
+        private static Texture2D TransparentTexture
+        {
+            get
+            {
+                if (transparentTexture) return transparentTexture;
+                transparentTexture = new Texture2D(1, 1, TextureFormat.RGBA32, false)
+                {
+                    name = "IconInspector_Transparent",
+                    filterMode = FilterMode.Point,
+                    wrapMode = TextureWrapMode.Clamp,
+                    hideFlags = HideFlags.HideAndDontSave,
+                };
+                transparentTexture.SetPixel(0, 0, Color.clear);
+                transparentTexture.Apply(false);
+                return transparentTexture;
+            }
         }
 
         /// <summary>切换到新物品时清零：拖动累计、目标、已应用角度与静止预置一起复位。</summary>

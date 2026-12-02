@@ -25,6 +25,15 @@ namespace ExpeditionAnew.UI
         [SerializeField] private Image artGlyphBackground;
         [SerializeField] private Text artGlyph;
 
+        [Header("展示底板着色")]
+        [Tooltip("检视场景里铺在立绘下方的地板（ShowPlane，内置 Plane + URP/Lit）。留空时不改色。")]
+        [SerializeField] private Renderer showPlaneRenderer;
+        [Tooltip("稀有度对底板底色的着色强度：0 = 完全不染色（恒为 neutral），1 = 完全用稀有度色。")]
+        [Range(0f, 1f)]
+        [SerializeField] private float showPlaneRarityStrength = 1f;
+        [Tooltip("无稀有度 / 关闭时的回落底色，与场景现状 _BaseColor=(0.5,0.5,0.5,1) 一致。")]
+        [SerializeField] private Color showPlaneNeutralColor = new Color(0.5f, 0.5f, 0.5f, 1f);
+
         [Header("信息表 4 行")]
         [SerializeField] private Text stackValue;
         [SerializeField] private Text rarityValue;
@@ -39,6 +48,13 @@ namespace ExpeditionAnew.UI
         private bool warnedNoTexture;
         private bool warnedNoIconTexture;
         private bool warnedNoInspector;
+        private bool warnedNoShowPlane;
+
+        /// <summary>展示底板 `_BaseColor` 的属性 id（URP/Lit 的主色叫 `_BaseColor`，不是 `_Color`）。</summary>
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+
+        /// <summary>写底板颜色用的复用属性块；绝不用 <c>renderer.material</c>（会造材质实例）。</summary>
+        private MaterialPropertyBlock showPlaneBlock;
 
         public ItemEntry Current => current;
 
@@ -68,6 +84,44 @@ namespace ExpeditionAnew.UI
 
         public void Close() => Hide();
 
+        /// <summary>关闭时把底板颜色复原为中性色，避免下一件物品继承上一件的稀有度色。</summary>
+        public override void Hide()
+        {
+            ApplyShowPlaneColor(showPlaneNeutralColor);
+            base.Hide();
+        }
+
+        /// <summary>
+        /// 稀有度 → 底板底色的纯函数：把 <see cref="UiTheme.RarityBadge"/> 的色按
+        /// <paramref name="strength"/> 从 <paramref name="neutral"/> 线性混过去。
+        /// rarity 会 clamp 到 [1,5]；strength = 0 时恒等于 neutral。
+        /// </summary>
+        public static Color ShowPlaneColorFor(int rarity, Color neutral, float strength)
+        {
+            Color target = UiTheme.RarityBadge(Mathf.Clamp(rarity, 1, 5));
+            target.a = neutral.a;
+            return Color.Lerp(neutral, target, Mathf.Clamp01(strength));
+        }
+
+        /// <summary>把颜色写进底板的 `_BaseColor`；缺引用只告警一次并静默跳过。</summary>
+        private void ApplyShowPlaneColor(Color color)
+        {
+            if (!showPlaneRenderer)
+            {
+                if (!warnedNoShowPlane)
+                {
+                    warnedNoShowPlane = true;
+                    Debug.LogWarning($"[{nameof(ItemDetailSheet)}] 缺少序列化引用「showPlaneRenderer」，展示底板不随稀有度着色。");
+                }
+                return;
+            }
+
+            if (showPlaneBlock == null) showPlaneBlock = new MaterialPropertyBlock();
+            showPlaneRenderer.GetPropertyBlock(showPlaneBlock);
+            showPlaneBlock.SetColor(BaseColorId, color);
+            showPlaneRenderer.SetPropertyBlock(showPlaneBlock);
+        }
+
         private void Apply(ItemEntry entry)
         {
             if (!inspector && !warnedNoInspector)
@@ -88,6 +142,7 @@ namespace ExpeditionAnew.UI
                 if (artGlyph) artGlyph.text = string.Empty;
                 if (artTexture) artTexture.enabled = false;
                 if (inspector) inspector.SetIcon(null);
+                ApplyShowPlaneColor(showPlaneNeutralColor);
                 return;
             }
 
@@ -97,6 +152,7 @@ namespace ExpeditionAnew.UI
             bool hasIcon = entry.HasIcon && sprite != null;
 
             if (inspector) inspector.SetIcon(sprite);
+            ApplyShowPlaneColor(ShowPlaneColorFor(rarity, showPlaneNeutralColor, showPlaneRarityStrength));
 
             if (titleText) titleText.text = entry.Name;
 
