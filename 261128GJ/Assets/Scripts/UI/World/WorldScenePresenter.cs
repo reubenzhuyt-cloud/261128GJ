@@ -19,6 +19,7 @@ namespace ExpeditionAnew.UI
     ///
     /// 注意：本类只管「世界画面」，不写任何页面 CanvasGroup —— 页面可见性归 PagePager 独占。
     /// </summary>
+    [System.Obsolete("由 GameManager 取代，见 ui/world.md")]
     public sealed class WorldScenePresenter : MonoBehaviour
     {
         /// <summary>一个世界画面条目。`state` 显式声明它代表哪一页的世界。</summary>

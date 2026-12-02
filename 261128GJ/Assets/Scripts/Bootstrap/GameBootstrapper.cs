@@ -37,8 +37,8 @@ namespace ExpeditionAnew.Bootstrap
         [SerializeField] private P3View p3;
         [SerializeField] private PagePager pager;
 
-        [Tooltip("界面背后的世界画面呈现器；缺失时只告警，不影响 UI 翻页。")]
-        [SerializeField] private WorldScenePresenter world;
+        [Tooltip("界面背后的世界层状态机；缺失时只告警，不影响 UI 翻页。")]
+        [SerializeField] private GameManager world;
 
         [Header("弹层")]
         [SerializeField] private ItemDetailSheet itemSheet;
