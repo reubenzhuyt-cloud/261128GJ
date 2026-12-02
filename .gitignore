@@ -122,3 +122,6 @@ opencode.json
 
 # MCP for Unity (coplaydev)
 261128GJ/Packages/com.coplaydev.unity-mcp/
+
+# UI acceptance harness logs (tools/ui-check.ps1) - build artifacts, not sources
+docs/evidence/ui/logs/

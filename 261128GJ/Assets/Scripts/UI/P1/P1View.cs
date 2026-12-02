@@ -74,15 +74,78 @@ namespace ExpeditionAnew.UI
         private bool tweenResolved;
         private int activeTab = TabBag;
         private bool visible = true;
+        private bool tabsWired;
+        private bool stageBarWired;
+        private P1Snapshot lastSnapshot;
+        private bool hasSnapshot;
 
         private IUiTween Tween =>
             P1Tween.Resolve(tweenProvider, this, nameof(P1View), ref tween, ref tweenResolved);
+
+        /// <summary>当前页签（<see cref="TabBag"/> / <see cref="TabWarehouse"/>）。</summary>
+        public int ActiveTab => activeTab;
+
+        /// <summary>「继续深入」请求；由 Bootstrap 转发到 Gameplay 的下层动作。</summary>
+        public event Action NextFloorRequested;
+
+        /// <summary>「撤离」请求；仅在教程/强制结算态可见。</summary>
+        public event Action ExtractRequested;
 
         private void OnEnable()
         {
             ApplyTabLabels();
             if (pageGroup) pageGroup.alpha = visible ? 1f : 0f;
+            WireTabs();
+            WireStageBar();
             SetTabs(activeTab);
+        }
+
+        private void OnDestroy()
+        {
+            if (bagTabButton) bagTabButton.onClick.RemoveListener(OnBagTab);
+            if (warehouseTabButton) warehouseTabButton.onClick.RemoveListener(OnWarehouseTab);
+            if (stageBar)
+            {
+                stageBar.NextFloorClicked -= ForwardNextFloor;
+                stageBar.ExtractClicked -= ForwardExtract;
+            }
+        }
+
+        /// <summary>StageStatusBar 只负责广播点击；这里原样上抛，不改玩法。</summary>
+        private void WireStageBar()
+        {
+            // 引用可能在 OnEnable 之后才绑定；没绑定就保持未接线，等下次 OnEnable 再来。
+            if (stageBarWired || !stageBar) return;
+            stageBarWired = true;
+            stageBar.NextFloorClicked += ForwardNextFloor;
+            stageBar.ExtractClicked += ForwardExtract;
+        }
+
+        private void ForwardNextFloor() => NextFloorRequested?.Invoke();
+
+        private void ForwardExtract() => ExtractRequested?.Invoke();
+
+        /// <summary>
+        /// 页签按钮以前只有引用、没有订阅，背包/仓库切换实际上是死的。
+        /// 订阅放在视图内部（不经过 Bootstrap），切换只改展示状态。
+        /// </summary>
+        private void WireTabs()
+        {
+            if (tabsWired) return;
+            tabsWired = true;
+            if (bagTabButton) bagTabButton.onClick.AddListener(OnBagTab);
+            if (warehouseTabButton) warehouseTabButton.onClick.AddListener(OnWarehouseTab);
+        }
+
+        private void OnBagTab() => SetStorageTab(TabBag);
+
+        private void OnWarehouseTab() => SetStorageTab(TabWarehouse);
+
+        /// <summary>外部也可直接切页签；越界值落到背包。</summary>
+        public void SetStorageTab(int tab)
+        {
+            SetTabs(tab);
+            RefreshLootSummary();
         }
 
         /// <summary>
@@ -169,6 +232,8 @@ namespace ExpeditionAnew.UI
 
             if (bagGrid) bagGrid.SetItems(snapshot.BagItems ?? EmptyItems, StorageGridMode.Bag);
             if (warehouseGrid) warehouseGrid.SetItems(snapshot.WarehouseItems ?? EmptyItems, StorageGridMode.Ware);
+            lastSnapshot = snapshot;
+            hasSnapshot = true;
             if (lootSummary)
             {
                 lootSummary.enabled = true;
@@ -176,6 +241,14 @@ namespace ExpeditionAnew.UI
             }
 
             SetTabs(activeTab);
+        }
+
+        /// <summary>页签切换后重算摘要；还没有快照时保持原有文案。</summary>
+        private void RefreshLootSummary()
+        {
+            if (!lootSummary || !hasSnapshot) return;
+            lootSummary.enabled = true;
+            lootSummary.text = Summary(lastSnapshot);
         }
 
         private string Summary(P1Snapshot snapshot)

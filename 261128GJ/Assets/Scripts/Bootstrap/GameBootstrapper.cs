@@ -97,6 +97,11 @@ namespace ExpeditionAnew.Bootstrap
             if (pager) pager.PageChanged -= OnPageChanged;
             for (int i = 0; i < p1Grids.Length; i++)
                 if (p1Grids[i]) p1Grids[i].CellSelected -= OnItemSelected;
+            if (p1)
+            {
+                p1.NextFloorRequested -= OnNextFloorRequested;
+                p1.ExtractRequested -= OnExtractRequested;
+            }
             if (p2)
             {
                 p2.SlotClicked -= OnSlotClicked;
@@ -126,6 +131,8 @@ namespace ExpeditionAnew.Bootstrap
                 p1Grids = p1.GetComponentsInChildren<StorageGridView>(true);
                 for (int i = 0; i < p1Grids.Length; i++)
                     if (p1Grids[i]) p1Grids[i].CellSelected += OnItemSelected;
+                p1.NextFloorRequested += OnNextFloorRequested;
+                p1.ExtractRequested += OnExtractRequested;
             }
             else Warn(nameof(p1));
 
@@ -311,6 +318,28 @@ namespace ExpeditionAnew.Bootstrap
         private void OnAttributeClicked(UpgradeCardData data) => Change(() => game.Upgrade(data.id));
 
         private void OnFacilityClicked(UpgradeCardData data) => Change(() => game.Build(data.id));
+
+        /// <summary>
+        /// 「继续深入」：Bootstrap 只转发到 Gameplay 既有的 <see cref="ExpeditionGame.Descend"/>。
+        /// 若 Gameplay 没有可推进的动作，按钮要永久隐藏而不是假装能点（见 P1View 的可用性检查）。
+        /// </summary>
+        private void OnNextFloorRequested() => Change(game.Descend);
+
+        /// <summary>
+        /// 「撤离」：v2 没有玩家主动撤离，这个按钮只服务教程/强制结算态。
+        /// <see cref="ExpeditionGame.Extract"/> 的守卫（非正式局 + 首领门）与按钮可见条件
+        /// （<c>run.atGate &amp;&amp; !IsFormal</c>）完全一致，因此复用它而不是新增动作；
+        /// 结算表由后续的 CheckSettlements 打开。无法撤离时退回既有的回主页路径。
+        /// </summary>
+        private void OnExtractRequested()
+        {
+            if (game == null)
+            {
+                OnSettlementHome();
+                return;
+            }
+            Change(game.Extract);
+        }
 
         private void OnMusicChanged(float value)
         {
