@@ -5,17 +5,20 @@
 >
 > 追加 delta 的格式见 `AGENTS.md` 的 `## 架构文档维护格式约定`。
 >
-> 2026-12-03 归档核对：下列 15 条全部带 `- Blocked:` 标记，原因是对应代码仍在工作区未提交（HEAD = `b11888e`）。按「未提交代码不并入叶子文档」的规则整条保留；对应文件提交后用 `git log` 复核并删除该 `Blocked` 标记即可归档。
+> 2026-12-03（HEAD = `8be1d2a`）归档核对：`Sprite3D 帧动画机 + _FlipU` 已归档进 `ui/world-frame-animation.md` 并从本文件删除；其余 15 条仍未满足「代码已在 HEAD」条件，全部保留。每条末尾的 `- HEAD 状态:` 行给出当前具体未提交文件；此前记录的 Blocked 原因在 `b11888e` 之后未变。文末另有本轮核对出的旁支事实，待并入叶子文档。
 
 ## Delta: 世界精灵恢复渲染 + 图标批量转为 Sprite + P2/P3 取消整页背景
+
 - Task/source: 交接稿 Part A–D（世界层不可见 / 图标导入类型错误 / 页面整页背景挡住世界）
 - Affected paths: `261128GJ/Assets/Scenes/ExpeditionPreview.unity`, `261128GJ/Assets/Textures/Icon/**/*.png.meta`
 - Change: `ExpeditionPreview` 场景内 `/Background Camera` 改为 cullingMask=Everything、clearFlags=SolidColor、背景 `#F4EFE3`、position `(0,0,-10)`、tag=MainCamera；`/Game` 归零，`/Game/Battle` localPosition `(0,0,0)`、localScale `0.78125`（=2 世界单位，因图标 PPU 100 且图幅 256px），SpriteRenderer 改用项目内 `Assets/Textures/Icon/4.1_消耗品/生命泉.png`（guid `3be70a7cb5846eb4aaede49207185739`），不再依赖包内置 Editor-only `Square`。`Assets/Textures/Icon` 下 66 张 PNG 的 importer 就地改为 Sprite/Single/PPU100/alphaIsTransparency/Bilinear/Clamp/无 mipmap，GUID 全部保留。P2、P3 页根 `Image` 置 `enabled=false`（组件保留），内容区 `EquipCard`/`AttributeCard`/`FacilityCard`/`Row0..Row4` 的 alpha 设 0.82 以保留可读性。
 - Verification: 编辑器读回 camera cullingMask=-1 / clearFlags=SolidColor / bg RGBA(0.957,0.937,0.89,1) / pos (0,0,-10) / tag MainCamera（`Camera.main` 非空）；Battle 世界 bounds 2.00×2.00，屏幕 554×554px = 43.3%×20.0%（1280×2772）。Play Mode 截图 `docs/evidence/ui/{p1-world-sprite,p2-nobg,p3-nobg}.png`（1280×2772）确认精灵可见、P2/P3 无整页底色且文字可读；Console 0 error 0 warning。图标 66/66 转为 Sprite（7 个分类目录各抽样 `textureType=8 spriteMode=1`，`LoadAssetAtPath<Sprite>` 非空）。
 - 保留原因: 该 delta 完全落在 `261128GJ/Assets/Scenes/ExpeditionPreview.unity`，而该文件工作区有未提交改动；场景侧的相机/节点接线无法与已提交快照区分，按约定不归档。仅代码侧事实（`Icon/` 66 张 Sprite、P2/P3 页根背景）已并入 `ui/visuals.md` 与 `ui/world.md`。
 - Blocked: 待 `261128GJ/Assets/Scenes/ExpeditionPreview.unity` 提交后归档（2026-12-03 核对：该文件仍 `M`，HEAD 不含相机/节点改动）
+- HEAD 状态: 仍未提交（`261128GJ/Assets/Scenes/ExpeditionPreview.unity` 为 `M`；`8be1d2a` 只提交了帧动画接线，HEAD 仍不含本条相机/节点改动）
 
 ## Delta: 物品详情「检视」——IconCamera RenderTexture + 拖拽转动
+
 - Task/source: 人类需求「物品详情立绘用专用 IconCamera 渲染到 RenderTexture，并可在立绘区拖动轻微转动（检视/转台手感）」；随后追加指定：正交相机 + 斜置构图、跟手一部分、30°/45° 软钳制
 - Affected paths: `261128GJ/Assets/Scripts/UI/Sheets/IconInspector.cs`（新增）, `261128GJ/Assets/Scripts/UI/Sheets/ItemDetailSheet.cs`, `261128GJ/Assets/Tests/EditMode/IconInspectorTests.cs`（新增）
 - Change:
@@ -29,32 +32,40 @@
 - 保留原因: 本 delta 的「待场景侧完成」依赖 `ExpeditionPreview.unity` 的未提交改动，属在途工作；代码侧（`IconInspector` 旋转/软钳制/取消归位、`ItemDetailSheet` API、`IconInspect.renderTexture`）已并入 `ui/sheets.md`。
 - Blocked: 待 `261128GJ/Assets/Scenes/ExpeditionPreview.unity` 提交后归档（代码侧 `IconInspector.cs`/`ItemDetailSheet.cs` 已在 HEAD，场景接线仍在工作区）
 - 已与源码核对（2026-12-03）: 场景 `IconCamera` 实际为 `orthographic: 0`（透视）+ 斜置构图，不是正交；`ui/sheets.md` 已按场景改正。
+- HEAD 状态: 仍未提交（`261128GJ/Assets/Scenes/ExpeditionPreview.unity` 的 IconCamera / IconPivot / ArtImage 接线；代码侧已在 `ui/sheets.md`）
 
 ## Delta: P1 战斗区分支彻底移除（残留预制体）
+
 - Task/source: 战斗区分支已删除后的人工审计——`Assets/Prefabs/UI/` 与 `Assets/Materials/` 中仍有引用已删脚本的残留
 - Affected paths: `261128GJ/Assets/Prefabs/UI/FloatingText.prefab`, `261128GJ/Assets/Materials/IconLit3D.mat`（疑似）
 - Change: 2026-12-02 只读核对发现 `261128GJ/Assets/Prefabs/UI/FloatingText.prefab` 仍在磁盘与 git 中，但其根组件 `FloatingTextView` 已随战斗区分支删除，属**悬浮脚本预制体**；`HeroUnit.prefab`、`MobUnit.prefab` 已不存在。尚未删除、尚未核实 `IconLit3D.mat` 是否引用被删脚本。
 - Verification: 未验证（未在编辑器打开预制体；`git ls-files 261128GJ/Assets/Prefabs/UI` 仍列出 `FloatingText.prefab`）。
 - 保留原因: 涉及 `Assets/` 下资源删除与 3D 图标管线未提交改动，需人工决定，archivist 不自行改动源码/资源。
 - Blocked: 待人工决定删除 `FloatingText.prefab` 并提交后归档（2026-12-03 核对：该 `.prefab` 仍在磁盘，`Prefabs/UI` 共 11 个；`ui/prefabs.md` 已把清单写成 11 个，本 delta 删除动作仍未发生）
+- HEAD 状态: 仍未提交（删除动作未发生；`261128GJ/Assets/Prefabs/UI/FloatingText.prefab` 仍受版本控制）
 
 ## Delta: IconInspector 松手归正改为 0.5s 弹性缓动
+
 - Task/source: 交接稿「RT 检视视图松手回正从硬切改为弹性回正（0.5s 内到位）」
 - Affected paths: `261128GJ/Assets/Scripts/UI/Sheets/IconInspector.cs`, `261128GJ/Assets/Tests/EditMode/IconInspectorTests.cs`
 - Change: `OnEndDrag` 不再调 `RestoreRestPose` 硬切，改为 `BeginReturn()`：快照 `returnFromYaw/returnFromPitch` + 清零 `returnElapsed` + 置 `returning=true`，本帧不写任何角度。`Tick(float)` 分两路：`returning` 时走新增 `TickReturn`，按 `EaseOutBack`（纯静态函数，过冲系数 `ReturnOvershoot=0.85`，峰值 1.02658 @ t≈0.694，即 2.66% 过冲）插值，取 `Mathf.LerpUnclamped` 以保留过冲负角、**绕开 `SoftClamp`**；累加时间 >= `returnDuration-1e-6` 时精确赋 0 并精确写 `(RestPitch,0,RestRoll)`。新增序列化 `returnDuration`（默认 0.5f，`OnValidate` clamp 到 `[MinReturnDuration=0.01f, MaxReturnDuration=0.5f]`），新增只读 `IsReturning`/`ReturnDuration`。`OnBeginDrag`/`OnDrag`/`DragBy` 调 `CancelReturn()` 立刻打断缓动。
 - Verification: 镜像工程 `Unity.exe -batchmode -runTests -testPlatform EditMode` 实跑 `IconInspectorTests` 16/16 passed、全量 EditMode 98/98 passed。
 - 保留原因: 同一工作流里存在未提交的 `IconInspector.cs` / `IconInspectorTests.cs`（3D 图标管线），代码与测试原文与已提交版本无法逐行区分；正文已并入 `ui/sheets.md`，整条在未提交改动落地后再删。
 - Blocked: 待 `261128GJ/Assets/Scripts/UI/Sheets/IconInspector.cs` 提交后归档（2026-12-03 核对：`returnDuration`/`IsReturning` 已在 HEAD `IconInspector.cs`，HEAD 的 `IconInspectorTests.cs` 有 19 个 `[Test]`；delta 正文的 0.5s `EaseOutBack` 已在 `ui/sheets.md`）
+- HEAD 状态: 代码侧已在 HEAD（`261128GJ/Assets/Scripts/UI/Sheets/IconInspector.cs`、`261128GJ/Assets/Tests/EditMode/IconInspectorTests.cs` 均不在未提交列表，事实已并入 `ui/sheets.md`）；仅因原文无法与已提交版本逐行区分而保留
 
 ## Delta: 3D 图标光照管线（IconLit3D）场景接线
+
 - Task/source: 交接稿「物品图标用 3D 光照渲染，而不是平面 Sprite」
 - Affected paths: `261128GJ/Assets/Materials/IconLit3D.mat`, `261128GJ/Assets/Shaders/IconLit3D.shader`, `261128GJ/Assets/Meshes/IconQuad.asset`, `261128GJ/Assets/Textures/Utility/MaskWhite.png`, `261128GJ/Assets/Scenes/ExpeditionPreview.unity`
 - Change: 新增 lit 3D 图标着色器、四边形网格与遮罩贴图（提交 `8de0b93`）；场景侧接线与 `IconInspector` 旋转主体/测试仍在并行编辑（工作区未提交）。
 - Verification: 截图 `docs/evidence/ui/icon3d-*.png`（front / lit-yaw0 / lit-yaw35 / lit-yawm35 / shadow-proof）；无测试结论。
 - 保留原因: 全部依赖工作区未提交的 3D 图标管线文件与场景改动，属在途工作，不能作为已归档事实。
 - Blocked: 待 `261128GJ/Assets/Scenes/ExpeditionPreview.unity` 的场景接线提交后归档（shader/网格/材质已在 `8de0b93`；场景接线仍在工作区）
+- HEAD 状态: 仍未提交（`261128GJ/Assets/Materials/IconLit3D.mat`、`261128GJ/Assets/Shaders/IconLit3D.shader` 为 `M`；场景接线不在 HEAD）
 
 ## Delta: 3D 检视换图走 MaterialPropertyBlock + 展示底板稀有度着色 + 新增 Expedition/SpriteLit2D
+
 - Task/source: 人类需求「修复 3D 检视贴图不切换 / 展示底板按稀有度着色 / 新增同款受光 2D Sprite shader」
 - Affected paths: `261128GJ/Assets/Scripts/UI/Sheets/IconInspector.cs`, `261128GJ/Assets/Scripts/UI/Sheets/ItemDetailSheet.cs`, `261128GJ/Assets/Tests/EditMode/IconInspectorTests.cs`, `261128GJ/Assets/Shaders/SpriteLit2D.shader`（新增）, `261128GJ/Assets/Materials/SpriteLit2D.mat`（新增）
 - Change: `IconInspector.iconRenderer`（`IconInspector.cs:91`）类型从 `SpriteRenderer` 放宽为基类 `Renderer`；解析顺序改为 `IconInspector.ResolveRenderer`（`IconInspector.cs:220`）`GetComponentInChildren<SpriteRenderer>` → 未命中再 `GetComponentInChildren<MeshRenderer>`。`IconInspector.SetIcon`（`IconInspector.cs:249`）对 `SpriteRenderer` 保留老的 `.sprite` 路径，对 `MeshRenderer` 改用 `MaterialPropertyBlock` 写 `_MainTex`（**禁止 `renderer.material`**）；`sprite == null` 时写入缓存的 1×1 全透明 `Texture2D`（`IconInspector.TransparentTexture`，`IconInspector.cs:285`）而非 `null`。`ItemDetailSheet` 新增序列化字段 `showPlaneRenderer` / `showPlaneRarityStrength` / `showPlaneNeutralColor`，`ItemDetailSheet.Apply` 用纯函数 `ItemDetailSheet.ShowPlaneColorFor(int, Color, float)`（`UiTheme.RarityBadge` 结果按 strength 与 neutral 做 `Color.Lerp`，rarity clamp 到 [1,5]）经 `MaterialPropertyBlock` 写 `_BaseColor`；`Apply(null)` 与 `Hide()` 复原 neutral。新增 `Assets/Shaders/SpriteLit2D.shader`（`Expedition/SpriteLit2D`）：`Universal2D` + `UniversalForward` 两个主 pass 共用同一份 HLSL 光照数学（`_DiffuseWrap` / `_LightBoost` / `_AmbientBoost` / `_SpecStrength` / `_Gloss` / `_EdgeDarken` / `_ShadowStrength` 的属性名与默认值逐项对齐 `IconLit3D`），伪法线用 UV 穹顶 + 3 次贴图亮度梯度（`_MainTex_TexelSize`）按 `_ReliefStrength` 插值；遮罩不做 clip，改为乘进亮度并再乘一次 alpha。`Open(ItemEntry)` 签名未变。
@@ -62,16 +73,20 @@
 - 待场景接线（本次未改场景/预制体）: `/inspector/ShowPlane` 的 `MeshRenderer` 需绑到 `ItemDetailSheet.showPlaneRenderer`；`/inspector/IconPivot/Icon3D` 保持留空，由代码自动解析。
 - 保留原因: 场景（`ExpeditionPreview.unity`）与预制体有并行 agent 的未提交改动，本次按要求一律未触碰，接线由场景侧完成。
 - Blocked: 待 `261128GJ/Assets/Scenes/ExpeditionPreview.unity` 的 `/inspector/ShowPlane` 接线提交后归档（`IconInspector.cs`/`ItemDetailSheet.cs`/`SpriteLit2D` 已在 `efba0d5`；`ui/sheets.md` 已登记代码侧）
+- HEAD 状态: 仍未提交（`261128GJ/Assets/Scenes/ExpeditionPreview.unity` 的 `/inspector/ShowPlane` 接线；代码侧已在 `ui/sheets.md`）
 
 ## Delta: 世界层改用 GameManager（enum 状态机 + entry 表），WorldScenePresenter 废弃
+
 - Task/source: 交接要求「新建 GameManager 用纯 enum 状态机 + entry 表管理世界层渲染内容激活切换，替代 WorldScenePresenter」
 - Affected paths: `261128GJ/Assets/Scripts/UI/World/GameManager.cs`（新增，+ `.meta`）, `261128GJ/Assets/Scripts/UI/World/WorldScenePresenter.cs`（`WorldScenePresenter` 类加 `[System.Obsolete]`）, `261128GJ/Assets/Scripts/Bootstrap/GameBootstrapper.cs`（字段 `world` 类型）, `261128GJ/Assets/Tests/EditMode/GameManagerTests.cs`（新增，+ `.meta`）
 - Change: 新增 `ExpeditionAnew.UI.GameManager`（`Expedition.UI` asmdef 内）：`enum WorldState{P1,P2,P3}`、`[Serializable] class WorldEntry{state,root:GameObject,backgroundCamera,cameraBackground,fadeSeconds}`、`entries[]`/`initialState`/`pager`/`subscribeToPager`。`ApplyPage(int)` 经 `WorldSceneStateMap.FromPage` 的钳制规则再加显式翻译（越界→P1，不抛）；`ApplyState(WorldState,bool)` 幂等（`applied && state==current` 直接返回，不重写相机）；空 `root` 条目静默跳过；`OnEnable` 订阅 `PagePager.PageChanged` 并用 `CurrentPage` 对齐一次，`OnDisable`/`OnDestroy` 退订（带 `subscribed` 幂等位）。**不做淡入**：世界根只有 Transform + `SpriteRenderer`，`IUiTween` 入口只接受 `CanvasGroup`/`RectTransform`，且 AGENTS.md §5 禁止绕过门面调 XTween，故硬切 `SetActive`，`fadeSeconds` 仅保留为迁移字段。`WorldScenePresenter` 加 `[System.Obsolete]`（文件未删）；`GameBootstrapper.world` 字段类型改为 `GameManager`（字段名与 `OnPageChanged` 转发不变）。`WorldSceneState`/`WorldSceneStateMap` 未改。
 - Verification: 镜像 `E:\TempUnityCheck\proj` 跑 `Unity.exe -batchmode -runTests -testPlatform EditMode`：全量 `total=107 passed=107 failed=0`、`EXITCODE=0`；单跑 `-testFilter GameManagerTests` 为 `total=6 passed=6 failed=0`。日志 `error CS` / `warning CS` / `Shader error` 均为 0 处。
 - 待场景接线（未改场景）: 场景根需新建 `GameManager` 宿主（建议挂 `/Game`，其下已有 P1/P2/P3 子节点）并接 `entries`（P1→`/Game/P1`、P2→`/Game/P2`、P3→`/Game/P3`）、`pager`→`Game UI/Pages` 上的 `PagePager`；`GameBootstrapper.world` 指向该 `GameManager`；`/Game/P3` 占位子树尚不存在（代码已允许空 root）。
 - Blocked: 待 `261128GJ/Assets/Scenes/ExpeditionPreview.unity` 的 `GameManager` 宿主接线提交后归档（`GameManager.cs`/`GameBootstrapper.world` 已在 `a6149dc`，`ui/world.md` 已改为以 `GameManager` 为权威符号）
+- HEAD 状态: 仍未提交（`261128GJ/Assets/Scenes/ExpeditionPreview.unity` 的 `GameManager` 宿主接线；代码侧已在 `ui/world.md`）
 
 ## Delta: IconLit3D 背面 UV 镜像修复 + 新建 Expedition/Sprite3D（PBR 立牌）+ IconLit3D 1.mat → Sprite3D.mat
+
 - Task/source: 交接需求「修 IconLit3D 贴图左右镜像 / 新建 3D 立牌 shader / 预留金属度粗糙度贴图槽位」（含两轮补充指令：重命名材质换 shader、支持全部 URP 光照类型）
 - Affected paths: `261128GJ/Assets/Shaders/IconLit3D.shader`, `261128GJ/Assets/Shaders/Sprite3D.shader`（新建 + `.meta`）, `261128GJ/Assets/Materials/Sprite3D.mat`（由 `IconLit3D 1.mat` 重命名，`.meta` 同步重命名）, `261128GJ/docs/evidence/ui/sprite3d-*.png`
 - Change:
@@ -90,8 +105,10 @@
 - 已知约束：`Sprite3D` 只有 `UniversalForward`，Deferred 渲染器下走 forward 补充渲染路径（`AlphaTest` 队列本身就不会进 GBuffer），这是 URP 官方支持的行为；项目 `PC_Renderer.asset` 实际为 **Forward+**（`m_RenderingMode: 2`，枚举 `Forward=0 / Deferred=1 / ForwardPlus=2`），故 shader 声明 `_CLUSTER_LIGHT_LOOP`。`Sprite3D.mat` 被 `ExpeditionPreview.unity` 的 `/Game/P1/Background`（原 `IconLit3D 1.mat` 引用点，`MeshRenderer` 行 `guid: 08052d9f…`）引用，GUID 不变故引用未断。
 - 已与源码核对（2026-12-03）: `IconLit3D.shader` 的 `_BackfaceFlip`/`IS_FRONT_VFACE` 仍在 HEAD；但工作区中 `IconLit3D.mat` 与 `IconLit3D 2.mat` 已把 `m_Shader` 由 `IconLit3D`（`fbcda26f…`）改指 `Expedition/Sprite3D`（`f56a6d9b…`），正文「两者未改动」的假设已被工作区覆盖。
 - Blocked: 待 `261128GJ/Assets/Shaders/IconLit3D.shader`、`261128GJ/Assets/Materials/Sprite3D.mat` 及 `IconLit3D*.mat` 提交后归档（HEAD 的 `Sprite3D` 仍是带 `_BackfaceFlip` 的旧版；工作区没有 `_BackfaceFlip`，与正文「Sprite3D 删背面翻转」冲突）
+- HEAD 状态: 仍未提交（`261128GJ/Assets/Materials/IconLit3D.mat` 为 `M`；`IconLit3D 2.mat` 与 `Sprite3D.mat` 在工作区被删除；替代材质 `261128GJ/Assets/Materials/3D.mat` 等为 `??`）
 
 ## Delta: PagePager 手势改每帧轮询 + 轴分流（横向翻页 / 纵向让 ScrollRect）
+
 - Task/source: 用户要求「整块屏幕任意位置都能左右翻页」，且修正「命中 ScrollRect 就无条件让路」导致 P2/P3 永远翻不动的缺陷。
 - Affected paths: `261128GJ/Assets/Scripts/UI/Navigation/PagePager.cs`, `261128GJ/Assets/Tests/EditMode/ExpeditionPagerGestureTests.cs`
 - Symbols: `PagePager.PollPointer`/`StepGesture`/`StepPointer`/`BeginGesture`/`AdvanceGesture`/`LockGesture`/`TrackHorizontal`/`EndGesture`/`FinishDrag`/`CancelGesture`/`StopPointerGesture`/`ResetGesture`/`ReadPointerSample`, `GesturePhase`, `GestureOwner`/`GestureAxis`/`GestureDecision`, `ResolveOwner`/`LockAxis`/`DecideGesture`/`ControlTakesClick`/`ReevaluateAxis`, `ApplyTransitionVisuals`/`WarnCurrentPageAlpha`, `Tuning.VerticalDrag`
@@ -99,8 +116,10 @@
 - Verification: 未跑 Unity（并发约束：另一 agent 正在改 `Assets/Shaders/**`）。已用 Roslyn `csc`（`D:\U3D\u3d\6000.5.5f1\...\csc.dll`）对 `PagePager.cs` 与测试文件做类型检查，`EXIT=0`、0 error（仅 CS0649/CS0169 既有序列化字段告警）。EditMode 测试由 12 条增至 25 条，新增 `ResolveOwnerMapsScrollRectToScroll`/`ResolveOwnerMapsButtonToControl`/`ResolveOwnerMapsBareGraphicToNone`/`LockAxisHorizontal`/`LockAxisVertical`/`LockAxisAmbiguous`/`HorizontalAlwaysGoesToPager`/`VerticalOnScrollRectGoesToScroll`/`VerticalOnButtonGoesToNone`/`VerticalOnEmptyGoesToNone`/`ControlOwnerKeepsPendingUnderDragThreshold`/`HorizontalDragOnScrollRectStillPages`/`VerticalDragOnScrollRectHandsOff`/`AxisReevaluationOnlyOnce`/`AxisReevaluationCanHandBackOnce`/`PollingEdgeDetectionOpensAndClosesTheGesture`/`HandedOffGestureDoesNotRearmWhileFingerIsDown`。尚未执行 Test Runner。
 - 已与源码核对（2026-12-03）: `PollPointer`/`StepPointer`/`AxisLockDistance` 等只存在于工作区 `PagePager.cs`，HEAD 版仍是 `OnBeginDrag` 事件式；工作区 `ExpeditionPagerGestureTests.cs` 现含 35 个 `[Test]`（HEAD 为 12），本 delta 的「25 条」已被后续 delta 覆盖。
 - Blocked: 待 `261128GJ/Assets/Scripts/UI/Navigation/PagePager.cs` 与 `261128GJ/Assets/Tests/EditMode/ExpeditionPagerGestureTests.cs` 提交后归档（两者在 HEAD 均不含该轮询实现）
+- HEAD 状态: 仍未提交（`261128GJ/Assets/Scripts/UI/Navigation/PagePager.cs`、`261128GJ/Assets/Tests/EditMode/ExpeditionPagerGestureTests.cs` 均为 `M`）
 
 ## Delta: Sprite3D 删除背面翻转 + 默认 Cull Back + 新增 _FlipV（修 V 上下反）
+
 - Task/source: 用户要求「只从法线方向看，不需要背面支持」；随后反馈 `Expedition/Sprite3D` 贴图上下反，需可开关的 V 翻转。
 - Affected paths: `261128GJ/Assets/Shaders/Sprite3D.shader`, `261128GJ/Assets/Materials/Sprite3D.mat`
 - Symbols: `Shader "Expedition/Sprite3D"` Properties `_Cull`/`_FlipV`, `UnityPerMaterial` CBUFFER, `Frag`, `ApplyAspect`, `ApplyBackfaceFlipUV`（已删）, `FragInput`（已删）, `ShadowCaster` pass
@@ -112,8 +131,10 @@
 - 已知: 探针脚本放 `Assets/Editor/` 会参与编译并炸整个工程（曾因 `Light.intensity` 挂在 `GameObject` 而非 `Light` 组件上触发 CS1061），验证脚本只能放 `261128GJ/AgentScripts/`（已被 `.gitignore` 覆盖）。
 - 已与源码核对（2026-12-03）: 工作区 `Sprite3D.mat` 当前 `_Cull: 2`（`Sprite3D.mat:54`）、`_FlipV: 0`、`_AspectMode: 0`；`Sprite3D.shader` 主 pass `Cull [_Cull]`（`:205`），`ShadowCaster` `Cull Off`（`:393`），与后续 delta 一致。
 - Blocked: 待 `261128GJ/Assets/Shaders/Sprite3D.shader`、`261128GJ/Assets/Materials/Sprite3D.mat` 提交后归档（HEAD 版仍是带 `_BackfaceFlip` 的旧 shader）
+- HEAD 状态: 仍未提交（shader 侧部分内容已进 HEAD；`261128GJ/Assets/Materials/Sprite3D.mat` 在工作区被删除，替代材质多为 `??`）
 
 ## Delta: PagePager 修竖直让路阻断 P2/P3 滚动 + 判轴门槛上调到 12px
+
 - Task/source: 用户实测「改造后 P2 上下滑动被莫名阻断」，要求定位根因并修复（P3 同）。
 - Affected paths: `261128GJ/Assets/Scripts/UI/Navigation/PagePager.cs`, `261128GJ/Assets/Tests/EditMode/ExpeditionPagerGestureTests.cs`
 - Symbols: `Tuning.AxisLockDistance`（新增，12f）、`PagePager.AdvanceGesture`、`PagePager.HandOff`（新增）、`PagePager.ApplyTransitionVisuals`、`PagePager.HasAppliedVisual`/`WriteVisual`（新增）、`PagePager.appliedVisuals`（新增）
@@ -121,8 +142,10 @@
 - Verification: 镜像到 `E:\TempUnityCheck\proj` 后跑 `Unity.exe -batchmode -nographics -runTests -testPlatform EditMode`，结果 `total=126 passed=126 failed=0 skipped=0`（`EXITCODE=0`），`error CS` 0 条。`ExpeditionPagerGestureTests` 31 条全绿，其中新增 `VerticalHandoffLeavesScrollRectUntouched`（竖直拖 60px 后断言 `phase==Idle`、`ScrollRect.verticalNormalizedPosition` 未变、`CanvasGroup.alpha` 未变、`track.anchoredPosition.x` 未变、`scroll.enabled/vertical/horizontal` 未改、`blocksRaycasts` 未关）与 `VerticalDragWithLateralJitterIsNotStolenByPager`（9px 横抖 + 8px 竖维持在 Pending）。场景 P2/P3 的 `ScrollRect` 实测为 `m_Vertical: 1 / m_Horizontal: 0 / m_MovementType: 2(Elastic) / m_Inertia: 1`，非配置问题。
 - 已与源码核对（2026-12-03）: 工作区有 `Tuning.AxisLockDistance = 12f`（`PagePager.cs:106`）与 `HorizontalDrag = 8f`（`:89`）、`AxisRatio = 1.25f`（`:92`），与正文一致；但仍在 HEAD 之外（HEAD `PagePager.cs` 无 `AxisLockDistance`）。
 - Blocked: 待 `261128GJ/Assets/Scripts/UI/Navigation/PagePager.cs` 与 `261128GJ/Assets/Tests/EditMode/ExpeditionPagerGestureTests.cs` 提交后归档
+- HEAD 状态: 仍未提交（`261128GJ/Assets/Scripts/UI/Navigation/PagePager.cs`、`261128GJ/Assets/Tests/EditMode/ExpeditionPagerGestureTests.cs` 均为 `M`）
 
 ## Delta: 非方形贴图改走几何缩放（新增 SpriteAspectFitter），Sprite3D 默认 Stretch
+
 - Task/source: 用户要求「将 sprite3D 的几何宽高比改为几何宽高比缩放，按源图为 1」，统一解决非方形贴图变形。
 - Affected paths: `261128GJ/Assets/Scripts/UI/World/SpriteAspectFitter.cs`（新增 + `.meta`）, `261128GJ/Assets/Tests/EditMode/SpriteAspectFitterTests.cs`（新增 + `.meta`）, `261128GJ/Assets/Shaders/Sprite3D.shader`, `261128GJ/Assets/Materials/Sprite3D.mat`
 - Symbols: `ExpeditionAnew.UI.SpriteAspectFitter`（`Fit` / `ComputeScale(float,float,Vector3)` / `SourceTexture`，序列化字段 `texture`/`textureProperty`/`fitOnAwake`/`fitOnValidate`/`normalizedHeight`/`applyToLocalScale`）, `Shader "Expedition/Sprite3D"` 的 `_AspectMode` / `_QuadAspect` / `ApplyAspect`
@@ -131,8 +154,10 @@
 - 已知约束: 运行时在 `Fit()` 之后手动改 `localScale` 会被下一次 `Fit()`（`OnValidate` 或显式调用）覆盖；预制体实例上改 `localScale` 只写实例覆盖，不污染源预制体，但会把该实例该属性标记为 modified。`OnValidate` 只存在于 Editor，构建包里仅 `Awake` 生效；`OnValidate` 内先判 `gameObject.scene.IsValid()`，预制体资产 / 导入阶段（无有效场景）直接跳过，避免写 transform 时编辑器报错。场景实测 `Background` 的 Transform 为 `m_ConstrainProportionsScale: 1`（`ExpeditionPreview.unity:698`）：Inspector 手拖会被等比约束打回，脚本直写 `localScale` 不受影响，要保留非等比几何需关掉该勾选。当前源图 `pic.png` 为 1600×900（宽高比 1.778）。
 - 已与源码核对（2026-12-03）: `SpriteAspectFitter.cs`/`SpriteAspectFitterTests.cs` 在工作区为**未跟踪**（`??`），HEAD 完全没有；`Sprite3D.mat` 的 `_AspectMode: 0` 落在已修改但未提交的材质上。
 - Blocked: 待 `261128GJ/Assets/Scripts/UI/World/SpriteAspectFitter.cs`（及 `.meta`/测试）、`261128GJ/Assets/Shaders/Sprite3D.shader`、`261128GJ/Assets/Materials/Sprite3D.mat` 提交后归档
+- HEAD 状态: 仍未提交（`261128GJ/Assets/Scripts/UI/World/SpriteAspectFitter.cs`、`261128GJ/Assets/Tests/EditMode/SpriteAspectFitterTests.cs` 为 `??`；`Sprite3D.mat` 在工作区被删除）
 
 ## Delta: Sprite3D 抽公共 UV 链，ShadowCaster/DepthOnly/DepthNormals 与主 pass 一致
+
 - Task/source: 用户反馈「_FlipV 翻转后图片翻了、阴影轮廓没翻」，要求把 UV 链抽成公用函数供所有采样 `_MainTex` 的 pass 调用。
 - Affected paths: `261128GJ/Assets/Shaders/Sprite3D.shader`, `docs/architecture/UNARCHIVED.md`
 - Symbols: `Shader "Expedition/Sprite3D"` 的 `HLSLINCLUDE` 新增 `ResolveSpriteUV(float2)` (`Sprite3D.shader:182`) 与 `IsFitPadding(float2)` (`Sprite3D.shader:192`)；`ApplyAspect` (`:156`) 保持原位（本就在 HLSLINCLUDE 内，四个 pass 均可见）
@@ -141,9 +166,10 @@
 - 已知约束: 阴影轮廓现在跟随 `_Cutoff` 而非 `_ShadowCutoff`，美术若曾单独调低 `_ShadowCutoff` 来加粗阴影，改动后该旋钮失效（这是有意的：轮廓必须唯一）。
 - 已与源码核对（2026-12-03）: 工作区 `Sprite3D.shader` 四 pass 均调 `ResolveSpriteUV` 且 `IsFitPadding` 后 discard；`ResolveSpriteUV` 在 `:183`、`IsFitPadding` 在 `:193`、`ApplyAspect` 在 `:157`（与正文行号有 1–6 行偏移的漂移，行号以源码为准，非语义冲突）。HEAD 无这些函数。
 - Blocked: 待 `261128GJ/Assets/Shaders/Sprite3D.shader` 提交后归档
-
+- HEAD 状态: 技术内容已落 HEAD（`261128GJ/Assets/Shaders/Sprite3D.shader` 在 `837982a` 含该 UV 链，行号以源码为准）；事实已并入 `ui/world-frame-animation.md`，留待人工确认删除
 
 ## Delta: 弹层打开时 PagePager 完全屏蔽手势（SheetBase.OpenChanged + 计数式屏蔽）
+
 - Task/source: 用户原话「layout 出来时屏蔽手势」——要求弹层（ItemDetailSheet / CompareSheet / SettlementSheet）打开期间 pager 不响应任何手势，关闭后恢复。
 - Affected paths: `261128GJ/Assets/Scripts/UI/Sheets/SheetBase.cs`, `261128GJ/Assets/Scripts/UI/Navigation/PagePager.cs`, `261128GJ/Assets/Tests/EditMode/ExpeditionPagerGestureTests.cs`
 - Symbols: `SheetBase.OpenChanged`（新增 `public event Action<bool>`）、`SheetBase.openNotified`、`SheetBase.NotifyClosed()`、`SheetBase.Show`(`SheetBase.cs:60`)、`SheetBase.Hide`(`:91`)、`SheetBase.FinishHide`(`:115`)、`SheetBase.OnDestroy`(`:51`)；`PagePager.SetGestureBlocked(bool,string)`、`PagePager.IsGestureBlocked`、`PagePager.blockCount`、`PagePager.BindBlockingSheets`、`PagePager.UnbindBlockingSheets`、`PagePager.OnBlockingSheetOpenChanged`、`PagePager.Update`(`PagePager.cs:452`)、`PagePager.StepPointer`(`:558`)、`PagePager.OnBeginDrag`(`:1546`)
@@ -152,8 +178,10 @@
 - 已知约束: 屏蔽是**计数式**，任何 `SetGestureBlocked(true)` 都必须有配平的 `(false)`，否则 pager 永久锁死；`OnDisable` 会强制把 `blockCount` 归零作为兜底。`SheetBase.OnDestroy` 也会补发一次 `false`，避免弹层被直接销毁时计数卡住。三个弹层（`ItemDetailSheet`/`CompareSheet`/`SettlementSheet`）均直接继承 `SheetBase`，方案 A 一处覆盖全部；但场景里 `PagePager.blockingSheets` 数组需要在 Inspector 里挂上（本任务按约束不改场景，交付后需人工接线或由 Bootstrapper 补齐）。
 - 已与源码核对（2026-12-03）: `SheetBase.OpenChanged`（`SheetBase.cs:32`）、`openNotified`（`:23`）；`PagePager.blockingSheets` 字段（`PagePager.cs:231`）、`blockCount`（`:341`）、`IsGestureBlocked`（`:344`）、`SetGestureBlocked`（`:500`）均只在工作区，HEAD 无 `OpenChanged`/`blockingSheets`。正文里 `PagePager.Update:452`/`StepPointer:558`/`OnBeginDrag:1546` 等行号已随工作区后续改动漂移，以源码为准。
 - Blocked: 待 `261128GJ/Assets/Scripts/UI/Sheets/SheetBase.cs`、`261128GJ/Assets/Scripts/UI/Navigation/PagePager.cs`、`261128GJ/Assets/Tests/EditMode/ExpeditionPagerGestureTests.cs` 提交后归档（且 `PagePager.blockingSheets` 场景接线完成）
+- HEAD 状态: 仍未提交（`261128GJ/Assets/Scripts/UI/Sheets/SheetBase.cs`、`261128GJ/Assets/Scripts/UI/Navigation/PagePager.cs`、`261128GJ/Assets/Tests/EditMode/ExpeditionPagerGestureTests.cs` 均为 `M`；场景接线未提交）
 
 ## Delta: Sprite3D 的 ShadowCaster 恢复 Cull Off（点光 / 聚光重新可投影）
+
 - Task/source: 用户报「点光 / 聚光不投射阴影，只有方向光能投」；任务书初判为 ShadowCaster 缺 `#pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW`，实测该 pragma 与 `_LightPosition` 分支都在，真实缺陷是渲染状态。
 - Affected paths: `261128GJ/Assets/Shaders/Sprite3D.shader`
 - Symbols: `Shader "Expedition/Sprite3D"` 的 `ShadowCaster` pass（`Sprite3D.shader:386`）渲染状态 `Cull`
@@ -165,23 +193,9 @@
 - 已知: 场景 `ExpeditionPreview.unity` 里只有两盏灯 —— `WorldLight`（`m_Type: 1` Directional，`m_Shadows.m_Type: 2` Soft）和 `inspector/Spot Light`（`m_Type: 0` Spot，`m_Shadows.m_Type: 0` **无阴影**，父节点 `inspector` 位于 `(2778, 3626, 8)`，属 Icon 预览空间）。场景原本就没有能投阴影的点光 / 聚光，复现需另加灯并显式打开该灯的 `Light.shadows`。
 - 已与源码核对（2026-12-03）: 工作区 `Sprite3D.shader` 的 `ShadowCaster` 为 `Cull Off`（`:393`），主 pass `Cull [_Cull]`（`:205`），`Sprite3D.mat` `_Cull: 2`（`:54`），与正文一致；HEAD 的 `Sprite3D.shader` 无 `_Cull` 材质旋钮的该回归版本对比基准（HEAD 本就是 `Cull Off`），正文「HEAD 即 `Cull Off`」成立。
 - Blocked: 待 `261128GJ/Assets/Shaders/Sprite3D.shader`、`261128GJ/Assets/Materials/Sprite3D.mat` 提交后归档
+- HEAD 状态: shader 侧已落 HEAD（`Sprite3D.shader:420` 为 `Cull Off`）；材质侧仍未提交（`261128GJ/Assets/Materials/Sprite3D.mat` 在工作区被删除）
 
-## Delta: Sprite3D 帧动画机 + `_FlipU` 帧内局部镜像
-- Task/source: 用户 brief「纯 C# 轮询的 Sprite3D 帧动画机，不依赖 Animator/AnimationClip/.controller」；补充需求「`Sprite3D.shader` 的 U 方向也是反的，允许改 shader，但翻转必须是帧内局部镜像而非整 UV 空间镜像」
-- Affected paths: `261128GJ/Assets/Scripts/UI/World/SpriteFrameMath.cs`（新增 + `.meta`）, `261128GJ/Assets/Scripts/UI/World/SpriteAnimationData.cs`（新增 + `.meta`）, `261128GJ/Assets/Scripts/UI/World/SpriteFrameAnimator.cs`（新增 + `.meta`）, `261128GJ/Assets/Editor/SpriteFrameAnimatorEditor.cs`（新增 + `.meta`）, `261128GJ/Assets/Shaders/Sprite3D.shader`, `261128GJ/Assets/Tests/EditMode/SpriteFrameAnimatorTests.cs`（新增 + `.meta`）, `261128GJ/Assets/Tests/EditMode/Expedition.Navigation.EditModeTests.asmdef`
-- Symbols: `ExpeditionAnew.UI.SpriteFrameMath` — `ComputeUvRect(Rect,Vector2)`、`ComputeTrimOffset(Sprite,Vector2)`、`ComputeLocalScale(Rect,Vector2,Vector3)`、`ComputeLocalPosition(Vector2,Rect,Vector2,float,Vector3,Vector3)`、`TryParseFrameIndex(string,out int)`、`SortCompare(string,string)`；`ExpeditionAnew.UI.SpriteAnimationData`（`name`/`frames`/`fps`/`loop`/`frameDurations`、`FrameCount`/`DurationOf(int)`/`TotalDuration`/`Validate()`）；`ExpeditionAnew.UI.SpriteFrameAnimator`（`Play`/`PlayOnce`/`Stop`/`Pause`/`Resume`/`Tick(float)`/`ClearMaterialOverrides`、`FrameChanged`/`AnimationCompleted`、序列化 `animations`/`defaultAnimation`/`playOnEnable`/`target`/`alignGeometry`/`canvasSize`/`pixelsPerUnit`/`playbackSpeed`）；`ExpeditionAnew.EditorTools.SpriteFrameImportUtility`（`LoadFramesInOrder`/`FrameIndicesInOrder`/`ReadCanvasSize`）、`SpriteFrameAnimatorEditor`；`Shader "Expedition/Sprite3D"` 的 `_FlipU`（Properties + `UnityPerMaterial`）与 `ResolveSpriteUV`（`Sprite3D.shader:193`）
-- Change:
-  - **数据/数学/组件三层**：`SpriteFrameMath` 全为 `public static` 纯函数，无副作用、可单测；坐标系注释显式写明纹理/画布左下角原点与 local space 约定。`ComputeTrimOffset` 用 `pivotPx = canvasSize/2 - offset` 反解（`offsetX = canvasW/2 - sprite.pivot.x`、`offsetY = -sprite.pivot.y`），已对四个动画共 34 帧与 Aseprite 源像素包围盒逐一核对。`SortCompare` 按 `Frame_<n>` 末尾数字排序（字符串排序会把 `Frame_10` 排到 `Frame_2` 前）。`SpriteAnimationData.Validate()` 自愈：剔空帧、`frameDurations` 长度不符时整组丢弃、非法 `fps` 回落 10。`SpriteFrameAnimator` 用 `Update` 累加 `Time.deltaTime * playbackSpeed`，但把推进逻辑暴露为 `Tick(float)` 以便 EditMode 确定性测试；非循环播完停在最后一帧并只触发一次 `AnimationCompleted`；`alignGeometry == false` 时绝不碰 transform；同名重复 `Play` 且 `restart == false` 为幂等（不重播、不重写材质）。
-  - **材质写入实测结论**：走 `MaterialPropertyBlock` 写 `_MainTex` 与 `_MainTex_ST`。实测在 `GraphicsSettings.useScriptableRenderPipelineBatching = true` 下 MPB 覆盖 `_MainTex_ST` 与 `renderer.material` 的结果位级一致，未出现「`UnityPerMaterial` CBUFFER 属性被 SRP Batcher 忽略」的情况，故只保留 MPB 一条路径。
-  - **`Sprite3D.shader`**：新增 `[Toggle] _FlipU ("翻转 U（水平镜像）", Float) = 1` 与对应 `half _FlipU`（放在 `_FlipV` 之后）。`ResolveSpriteUV` 由「整 UV 空间镜像」改为**帧内局部镜像**：先把 `uv` 拉回帧内 `local = (uv - st.zw) / safeTiling`，在局部空间做 `1 - x`，再映射回 `local * st.xy + st.zw`；`safeTiling = max(abs(st.xy), float2(1e-6,1e-6))` 只为除零保护、写在局部变量不进 CBUFFER。四个 pass（ForwardLit `:302`、ShadowCaster `:475`、DepthOnly `:534`、DepthNormals `:597`）共用该函数，未在任何单个 pass 里额外加翻转，阴影与主画面轮廓一致。`_MainTex_ST = (1,1,0,0)` 时退化为旧的 `1 - v`，单图使用方（Icon3D 检视、Background）行为不变。
-  - **编辑器辅助**：`SpriteFrameAnimatorEditor` 提供「从 Aseprite 资产填充帧」按钮，`AssetDatabase.LoadAllAssetsAtPath` 过滤 `Sprite` 后按数字排序写入选中 `SpriteAnimationData.frames`，并从 `AsepriteImporter` 的私有 `m_CanvasSize` 回填 `canvasSize`（读不到则保持原值）；只读资产、只在点按钮时改序列化数据、不自动改场景。`IconLit3D.shader` 核实为死代码未改动（其 GUID `fbcda26f…` 在全部 `.mat`/`.prefab`/`.unity`/`.asset` 中零引用，7 个材质全部指向 `Sprite3D` 的 `f56a6d9b…`）。
-- Verification: 隔离项目副本（避免打断运行中的编辑器）跑 `Unity.exe -batchmode -nographics -runTests -testPlatform EditMode` → `total=177 passed=177 failed=0 skipped=0 result=Passed`；`error CS` 0 处、`Shader error`/`Shader warning` 0 处。新增 `SpriteFrameAnimatorTests` 40 项，其中 4 项对真实 `.aseprite` 资产断言（`Frame_2 < Frame_10` 数字序、`canvasSize=256×256`、zhanli Frame_0/Frame_3 裁切偏移 `(63,1)`/`(59,1)`、同动画共用一张图集）；其余覆盖 `ComputeUvRect` 普通/零尺寸/整图、`DurationOf` 越界与 NaN、10fps 下 0.1s 前进一帧、循环回 0、非循环停在末帧且 `AnimationCompleted` 只触发一次、`PlayOnce` 回调一次、`frameDurations` 长度不符自愈、`alignGeometry=false` 不动 transform、MPB 写入 `_MainTex`/`_MainTex_ST`、以及 `ResolveSpriteUV` 的 CPU 复刻（帧内镜像 12 帧逐 k 断言 + 单图 `1-v` 逐位退化 + 零 tiling 不产生 NaN）。GPU 实渲证据 `docs/evidence/ui/sprite3d-flipu-verify.txt`：① 左右不对称单图 `_FlipU=0` 左红右蓝、`_FlipU=1` 左蓝右红，镜像逐像素主色分类不一致 `0/65536`；② 真实 gongji 1024×1024 图集 12 帧，`_MainTex_ST=(1/12,1,k/12,0)` 下「与自身镜像的平均 RGB 差」0.00–2.86 而「与对称第 11-k 帧的差」9.15–30.71，全部 `OK`，证明取到的是第 k 帧本身而非第 11-k 帧；③ `_MainTex_ST=(1,1,0,0)` 时 `_FlipV=1` 与「原图垂直镜像」主色分类不一致 `0/65536`，U 在 `_FlipU=0` 时不参与。MPB 证据 `docs/evidence/ui/sprite3d-mpb-probe.txt`（SRP Batcher 开启，MPB 与 material 与 baseline 的平均绝对差同为 66.643）。
-- 已知约束: `_FlipU` 默认值取 **1**（与 `_FlipV` 一致，因用户实测当前画面 U 就是反的）。现有材质未显式写入该属性时按 shader 默认值 1 渲染。`Player.mat`（`/Game/P2/Player`）已改为 `_FlipU: 1` / `_FlipV: 1` / `_AspectMode: 0`（Stretch）；`Player_p1.mat`（`/Game/P1/Player`）保持 `_FlipU: 0` / `_FlipV: 0` / `_AspectMode: 0`，因为其当前贴图是 `gamejamzhujiao_zoulu.gif`（GIF 导入、非 Aseprite 图集），GIF 自身方向正确、不需要翻转。帧动画必须让材质停留在 `_AspectMode = 0`（Stretch）：`ApplyAspect` 在翻转之后执行，Fit/Cover 会对已镜像的图集帧再二次重映射。`IconLit3D.mat` 保持 `_FlipU: 0` / `_FlipV: 0` 不变（quad 网格 + 物品检视，两个翻转显式关闭是其原有正确状态）。gongji 图集步长 `1024/12 ≈ 85.33px` 非整数，帧边界有约 1–3% 采样溢出，故该图集上的像素级比较必须留容差。`alignGeometry` 写的是 localPosition 的 X/Y，在 `Player`（`P2` 下、rot `-90°X`）上「上」方向由父节点旋解决定，本轮未做场景接线故未在场景内验证。`Sprite3D.shader`/`IconLit3D.shader` 在改动前已是工作区未提交状态（别人在途），本 delta 只占其中 `_FlipU` 与 `ResolveSpriteUV` 两部分。
-- 追加（评审后修复）:
-  - `SpriteFrameAnimator` 的设置修复从 `OnValidate` 内联搬到 `public RepairSettings()`（`SpriteFrameAnimator.cs:316`），只在值非法（`<= 0` / `NaN` / `Infinity`）时改写，合法非默认值（如 `canvasSize = 320×320`）不再被每次校验冲回默认；默认值收敛为 `DefaultCanvasSize`（`:22`）/ `DefaultPixelsPerUnit`（`:23`）。修复前该块跑在 `gameObject.scene.IsValid()` 守卫之前，预制体资产上手填的 `canvasSize` 存盘即被重置。
-  - `Play(name, restart: false)` 语义明确为「同名正在推进（`playing && !paused`）→ 幂等不动；同名已播完 / 已暂停 / 已停止 → 从第 0 帧重播」（`SpriteFrameAnimator.cs:364-368`），`PlayOnce` 增加 `bool restart = true` 参数保持对称。
-  - `Sprite3D.shader:200-203` 的 `ResolveSpriteUV` 在 `abs(_MainTex_ST.x|y) < 1e-6` 时直接 `return _MainTex_ST.zw`（常量采样），不再走除法产生天文数字的错误采样。
-- Verification（追加）: 隔离副本 EditMode **190/190** 通过（本轮 +13：`RepairSettings` 3、`OnValidate` 2、`Play` 重播语义 4、`PlayOnce restart` 1、34 帧全表 1、脚底锚点 1、gongji 极端 pivot 帧 1），`error CS` 0、`warning CS` 0，`Expedition/Sprite3D` + `IconLit3D` + `SpriteLit2D` 三 shader 均 `hasError=False`/`messages=0`。新增 `ComputeTrimOffsetMatchesAllThirtyFourFrames` 用 `.aseprite.meta` 推出的**硬编码整数像素**表断言四个动画全部 34 帧（期望值不由被测函数生成），`AllThirtyFourFramesKeepFeetAnchorFixed` 断言 34 帧脚底漂移 ≤1px，`GongjiExtremePivotFramesMatchHardcodedOffsets` 单独覆盖 pivot 最极端的 `Frame_4`/`Frame_9`。
-- 已知约束（追加）: `ApplyAspect`（`Sprite3D.shader:161-183`）在翻转之后执行，且用**整张贴图**的 `_MainTex_TexelSize` 与 `uv=0.5` 中心做 Fit/Cover 重映射，与 `_MainTex_ST` 图集帧定位天然冲突（帧会漂移、`IsFitPadding` 会误判有效像素）。**帧动画材质必须 `_AspectMode = 0`（Stretch）**，这是刻意保留的已知限制而非缺陷。`SpriteFrameAnimator` 的 MPB 写 `_MainTex_ST`（`UnityPerMaterial` CBUFFER 成员）依赖「MPB 使该 renderer 退出 SRP Batcher」这一行为；若将来 URP 把它挪进 per-instance instancing buffer，动画会**静默**失效（只剩共享材质的第 0 帧），代码没有运行时探测。`OnValidate` 的预制体资产路径（`scene.IsValid() == false`）在 EditMode 下无法真实构造，是测试覆盖空白点，但修复逻辑已与守卫解耦且幂等。
-- Blocked: 待 `261128GJ/Assets/Scripts/UI/World/SpriteFrame*.cs`、`261128GJ/Assets/Editor/SpriteFrameAnimatorEditor.cs`、`261128GJ/Assets/Shaders/Sprite3D.shader`、`261128GJ/Assets/Tests/EditMode/SpriteFrameAnimatorTests.cs`、`261128GJ/Assets/Materials/Player*.mat` 提交后归档（上述文件当前均为未跟踪或工作区修改，HEAD 不含）
-- 未接线: `SpriteFrameAnimator` 在 `ExpeditionPreview.unity` 中实例数为 **0**（脚本 GUID `21ff3f58feb6cf64daeebfbab032fd7f` 在场景 YAML 中出现 0 次），场景接线按计划留到下一轮。两个 `Player` 目前仍是普通 `MeshRenderer` quad，贴图是 `Assets/Textures/主角动作/gif/gamejamzhujiao_{zoulu,gongji}.gif`（**GIF 而非 Aseprite 图集**），因此现阶段的 `.aseprite` 帧动画机尚未被任何场景对象使用；GIF 是静态单帧纹理，靠它无法播放帧动画，接线时必须把 `_MainTex` 换成 `.aseprite` 生成的图集贴图并由 `SpriteFrameAnimator` 写 `_MainTex_ST`。
+## 待并入叶子文档的旁支事实（2026-12-03 本轮核对所得）
+- `261128GJ/Assets/Tests/EditMode/Expedition.Navigation.EditModeTests.asmdef:3` 的 `references` 在 `837982a` 中新增 `Expedition.Editor`；`tests/editmode.md` 的引用列表与「已知约束」尚未同步。
+- `261128GJ/Assets/Scripts/UI/World/SpriteFrameAnimator.cs:289` 的 `OnValidate()` 先调 `RepairSettings()`（`:316`），写入路径随后判 `gameObject.scene.IsValid()`；与帧动画评审结论一致，改动时不要只挪一半。
+- `IconLit3D.shader`（guid `fbcda26f…`）在 HEAD 的材质、场景与 `Prefabs/UI/*.prefab` 中零引用，所有材质 `m_Shader` 指向 `Expedition/Sprite3D`（`f56a6d9b…`）。

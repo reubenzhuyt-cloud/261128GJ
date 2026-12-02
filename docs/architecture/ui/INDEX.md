@@ -11,6 +11,7 @@
 | 弹层 | 物品详情检视（RenderTexture + 拖拽旋转）、对比、结算 | sheets.md |
 | 存储网格 | 背包/仓库格与预制体驱动的列数推导 | storage-grid.md |
 | 世界层 | 页面状态驱动的世界场景表现（精灵、相机） | world.md |
+| 帧动画 | Aseprite 图集逐帧播放（Sprite3D + `_MainTex_ST`、帧内 `_FlipU`） | world-frame-animation.md |
 | 调试探针 | 布局占位块与编辑器开关 | debug-probes.md |
 | 预制体 | 仓库格/物品详情/对比/结算等预制体契约 | prefabs.md |
 | 视觉适配 | 安全区锚定、主题令牌与贴图目录 | visuals.md |
