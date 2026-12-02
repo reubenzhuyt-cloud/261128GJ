@@ -8,17 +8,17 @@ using UnityEngine;
 /// </summary>
 public sealed class ExpeditionNavigationTests
 {
-    // IsHorizontalGesture: |x|/scale > MinDrag(12) 且 |x|/scale > |y|/scale * AxisRatio(1.4)
-    [TestCase(13f, 0f, true)]
+    // IsHorizontalGesture: |x|/scale > HorizontalDrag(8) 且 |x|/scale > |y|/scale * AxisRatio(1.25)
+    [TestCase(9f, 0f, true)]
     [TestCase(-52f, 0f, true)]
-    [TestCase(12f, 0f, false)]   // 恰好 12px，未超过阈值
-    [TestCase(-12f, 0f, false)]
-    [TestCase(100f, 85f, false)] // 近乎对角：100 不大于 85 * 1.4
+    [TestCase(8f, 0f, false)]    // 恰好 8px，未超过阈值
+    [TestCase(-8f, 0f, false)]
+    [TestCase(100f, 85f, false)] // 近乎对角：100 不大于 85 * 1.25
     [TestCase(40f, 110f, false)] // 竖向为主
-    [TestCase(20f, 14f, true)]   // 20 / 14 = 1.43，刚过 1.4
-    [TestCase(20f, 15f, false)]  // 20 / 15 = 1.33，不足 1.4
-    [TestCase(17f, 12f, true)]   // 17 / 12 = 1.417，压线通过
-    [TestCase(18f, 13f, false)]  // 18 / 13 = 1.385，压线失败
+    [TestCase(20f, 15f, true)]   // 20 / 15 = 1.333，刚过 1.25
+    [TestCase(20f, 16f, false)]  // 20 / 16 = 1.25，不满足严格大于
+    [TestCase(13f, 10f, true)]   // 13 / 10 = 1.3，压线通过
+    [TestCase(12f, 10f, false)]  // 12 / 10 = 1.2，压线失败
     [TestCase(0f, 0f, false)]
     [TestCase(0f, 200f, false)]
     public void IsHorizontalGestureArbitratesAxisAtThresholds(float x, float y, bool expected)

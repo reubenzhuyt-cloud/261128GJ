@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using ExpeditionAnew.UI;
 using NUnit.Framework;
 using UnityEngine;
@@ -168,5 +169,170 @@ public sealed class ExpeditionPagerGestureTests
         {
             Object.DestroyImmediate(root);
         }
+    }
+
+    /// <summary>
+    /// 回归（本次 bug）：安全网以前每帧读 legacy <c>UnityEngine.Input</c>，本项目只启用 Input System，
+    /// 于是每一帧都抛 InvalidOperationException —— 守卫自己成了「手势再也回不来」的原因。
+    /// 这条守卫必须能跑完整套逻辑而不抛异常，并且真的会把挂死的手势收掉。
+    /// </summary>
+    [Test]
+    public void SafetyGuardRunsTheWholeWayWithoutThrowing()
+    {
+        var pager = NewPager(out var root);
+        try
+        {
+            pager.OnBeginDrag(Pointer(21));
+            Assert.That(pager.IsDragging, Is.True);
+
+            // 抬起事件永远送不到：只剩超时这一条路。
+            Assert.DoesNotThrow(() => DriveGuard(pager, seconds: 1.5f),
+                "安全网不得读 legacy Input（Input System only 下会抛 InvalidOperationException）。");
+
+            Assert.That(pager.IsDragging, Is.False, "超过 1s 没有指针按住，手势必须被强制收尾。");
+        }
+        finally
+        {
+            Object.DestroyImmediate(root);
+        }
+    }
+
+    /// <summary>
+    /// 反向断言：阈值没到之前绝不能收手势，否则「滑到一半被收掉」会变成新的手感 bug。
+    /// </summary>
+    [Test]
+    public void SafetyGuardDoesNotFireBeforeTheTimeout()
+    {
+        var pager = NewPager(out var root);
+        try
+        {
+            pager.OnBeginDrag(Pointer(22));
+            DriveGuard(pager, seconds: .6f);
+            Assert.That(pager.IsDragging, Is.True, "不足 1s 时不得收掉手势。");
+        }
+        finally
+        {
+            Object.DestroyImmediate(root);
+        }
+    }
+
+    /// <summary>
+    /// 一次巨大帧间隔（暂停/卡顿恢复）不能一帧就判死手势：安全网按帧钳制累计，
+    /// 因此单帧 5s 只算 0.25s，必须连续多帧静默才收尾。
+    /// </summary>
+    [Test]
+    public void SafetyGuardClampsHugeFrameDeltas()
+    {
+        var pager = NewPager(out var root);
+        try
+        {
+            pager.OnBeginDrag(Pointer(23));
+            pager.AdvanceGestureGuard(5f);
+            Assert.That(pager.IsDragging, Is.True, "单帧巨大 delta 不得直接判死手势。");
+        }
+        finally
+        {
+            Object.DestroyImmediate(root);
+        }
+    }
+
+    /// <summary>
+    /// 超时收尾之后状态机必须重新武装（这正是「只能滑一次」的症状）。
+    /// </summary>
+    [Test]
+    public void PagerReArmsAfterTheSafetyGuardClearsAStaleGesture()
+    {
+        var pager = NewPager(out var root);
+        try
+        {
+            pager.OnBeginDrag(Pointer(24));
+            DriveGuard(pager, seconds: 1.5f);
+            Assert.That(pager.IsDragging, Is.False);
+
+            pager.OnPointerDown(Pointer(25));
+            pager.OnBeginDrag(Pointer(25));
+            Assert.That(pager.IsDragging, Is.True, "安全网收尾后必须能立刻开始下一次手势。");
+        }
+        finally
+        {
+            Object.DestroyImmediate(root);
+        }
+    }
+
+    /// <summary>
+    /// 安全网不能误伤：指针真的按着（事件数据里 pointerPress / pointerDrag 仍在）时，
+    /// 哪怕静默很久也必须保持手势，否则「按住不动」会被当成挂死。
+    /// </summary>
+    [Test]
+    public void SafetyGuardKeepsALiveGesture()
+    {
+        var pager = NewPager(out var root);
+        var pressTarget = new GameObject("PressTarget", typeof(RectTransform));
+        try
+        {
+            pressTarget.transform.SetParent(root.transform, false);
+
+            var held = Pointer(26);
+            held.pointerPress = pressTarget;
+            held.pointerDrag = root;
+
+            pager.OnPointerDown(held);
+            pager.OnBeginDrag(held);
+
+            DriveGuard(pager, seconds: 3f);
+            Assert.That(pager.IsDragging, Is.True, "指针仍按着时安全网不得收掉手势。");
+
+            // 抬起后事件数据清空，同一条守卫必须立刻开始计时并收尾。
+            held.pointerPress = null;
+            held.pointerDrag = null;
+            DriveGuard(pager, seconds: 1.5f);
+            Assert.That(pager.IsDragging, Is.False, "抬起后安全网必须收尾。");
+        }
+        finally
+        {
+            Object.DestroyImmediate(pressTarget);
+            Object.DestroyImmediate(root);
+        }
+    }
+
+    /// <summary>
+    /// 源码级断言：本项目 Active Input Handling 为 Input System only，任何 legacy
+    /// <c>Input.*</c> 调用都会在运行时抛异常。扫描运行时脚本目录，防止再次被加回来。
+    /// </summary>
+    [Test]
+    public void NoRuntimeScriptTouchesTheLegacyInputClass()
+    {
+        string scripts = System.IO.Path.Combine(UnityEngine.Application.dataPath, "Scripts");
+        Assert.That(System.IO.Directory.Exists(scripts), Is.True, "运行时脚本目录必须存在：" + scripts);
+
+        var legacy = new System.Text.RegularExpressions.Regex(
+            @"(?<![\w.])(?:UnityEngine\.)?Input\s*\.\s*(mousePosition|mouseScrollDelta|GetMouse|GetAxis|" +
+            @"GetKey|touches|touchCount|anyKey|inputString|acceleration|multiTouchEnabled|ResetInputAxes|" +
+            @"GetTouch|simulateMouseWithTouches|imeIsSelected)");
+
+        var offenders = new List<string>();
+        foreach (string file in System.IO.Directory.GetFiles(scripts, "*.cs", System.IO.SearchOption.AllDirectories))
+        {
+            string[] lines = System.IO.File.ReadAllLines(file);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                int comment = line.IndexOf("//", System.StringComparison.Ordinal);
+                if (comment >= 0) line = line[..comment];
+                if (legacy.IsMatch(line)) offenders.Add($"{file}:{i + 1}: {line.Trim()}");
+            }
+        }
+
+        Assert.That(offenders, Is.Empty,
+            "legacy UnityEngine.Input 在 Input System only 下会抛异常，必须改用 Input System：\n" +
+            string.Join("\n", offenders));
+    }
+
+    /// <summary>按帧驱动安全网，每帧 1/60 秒，直到给定秒数用完。</summary>
+    private static void DriveGuard(PagePager pager, float seconds)
+    {
+        const float step = 1f / 60f;
+        for (int i = 0; i < Mathf.CeilToInt(seconds / step); i++)
+            pager.AdvanceGestureGuard(step);
     }
 }

@@ -20,7 +20,10 @@ public sealed class ExpeditionPreviewTests
 {
     private const string ScenePath = "Assets/Scenes/ExpeditionPreview.unity";
     private const string SaveFolderName = "ExpeditionAnew";
-    private const int StorageColumns = 6;
+
+    // 与 StorageGridView.PadLeft / PadTop 保持一致：首格应落在容器左上角的内边距处。
+    private const float CellPadLeft = 12f;
+    private const float CellPadTop = 8f;
 
     private readonly List<string> problems = new();
     private Scene scene;
@@ -156,10 +159,10 @@ public sealed class ExpeditionPreviewTests
         AssertCleanConsole();
     }
 
-    // ---------------------------------------------------------------- c. 6 列仓库网格
+    // ---------------------------------------------------------------- c. 仓库网格排版
 
     [UnityTest]
-    public IEnumerator BagGridLaysOutSixColumnsWithRarityColor()
+    public IEnumerator BagGridLaysOutRowMajorFromTopLeft()
     {
         var p1 = Required<P1View>();
         var ids = new[] { "g1", "deep", "coin", "mushroom", "ore", "wood", "grass" };
@@ -170,15 +173,20 @@ public sealed class ExpeditionPreviewTests
         yield return null;
         Canvas.ForceUpdateCanvases();
 
-        var grid = FindGrid(p1, bag.Count);
+        var grid = FindGrid(p1, StorageGridMode.Bag);
         Assert.That(grid, Is.Not.Null, "背包网格必须收到全部测试物品。");
         Assert.That(grid.Mode, Is.EqualTo(StorageGridMode.Bag));
         Assert.That(grid.ItemCount, Is.EqualTo(bag.Count));
         Assert.That(grid.VisibleRowCount, Is.GreaterThan(0));
-        Assert.That(UiTheme.GridColumns, Is.EqualTo(StorageColumns), "网格契约是 6 列。");
+
+        // 列数由「可用宽度 ÷ 预制体格宽」推导，UiTheme.GridColumns 只是上限而非实际列数。
+        int columns = grid.ColumnCount;
+        Assert.That(columns, Is.GreaterThanOrEqualTo(1));
+        Assert.That(columns, Is.LessThanOrEqualTo(UiTheme.GridColumns), "列数不得超过网格契约的上限。");
 
         var cells = grid.GetComponentsInChildren<StorageCellView>(true);
-        Assert.That(cells.Length, Is.GreaterThanOrEqualTo(42), "6 列网格至少铺 42 格。");
+        Assert.That(cells.Length, Is.GreaterThanOrEqualTo(grid.VisibleRowCount * columns),
+            "网格必须至少铺满全部可见行的空位。");
 
         // 用「是否绑定了有效条目」判定填充格：BindEmpty 不会复位 Index，
         // 直接按 Index 索引会把复用过的空格误算成已填充。
@@ -189,13 +197,24 @@ public sealed class ExpeditionPreviewTests
         Assert.That(filled.Select(cell => cell.Entry.Id),
             Is.EqualTo(ids), "格子顺序必须与快照条目顺序一致。");
 
-        for (int i = 0; i < StorageColumns - 1; i++)
-            Assert.That(Anchored(filled[i + 1]).x, Is.GreaterThan(Anchored(filled[i]).x),
-                "前 6 格必须横向排开。");
+        // 防回归：网格原点是容器左上角。格子的锚点/轴心必须被视图钉成 (0,1)，
+        // 否则预制体的中心锚点会把 anchoredPosition 解释成「相对容器中心的偏移」。
+        var first = (RectTransform)filled[0].transform;
+        Assert.That(first.anchorMin, Is.EqualTo(new Vector2(0f, 1f)), "格子锚点必须钉在左上角。");
+        Assert.That(first.anchorMax, Is.EqualTo(new Vector2(0f, 1f)), "格子锚点必须钉在左上角。");
+        Assert.That(first.pivot, Is.EqualTo(new Vector2(0f, 1f)), "格子轴心必须钉在左上角。");
+        Assert.That(Anchored(filled[0]), Is.EqualTo(new Vector2(CellPadLeft, -CellPadTop)).Within(.01f),
+            "首格必须落在容器左上角的内边距处。");
 
-        Assert.That(Anchored(filled[StorageColumns]).x,
-            Is.EqualTo(Anchored(filled[0]).x).Within(.01f), "第 7 格必须换行回到第一列。");
-        Assert.That(Anchored(filled[StorageColumns]).y,
+        for (int i = 0; i < columns - 1; i++)
+            Assert.That(Anchored(filled[i + 1]).x, Is.GreaterThan(Anchored(filled[i]).x),
+                $"首行 {columns} 格必须横向排开。");
+
+        Assert.That(filled.Count, Is.GreaterThan(columns),
+            "测试数据必须多于一行，否则换行断言无从验证。");
+        Assert.That(Anchored(filled[columns]).x,
+            Is.EqualTo(Anchored(filled[0]).x).Within(.01f), $"第 {columns + 1} 格必须换行回到第一列。");
+        Assert.That(Anchored(filled[columns]).y,
             Is.LessThan(Anchored(filled[0]).y), "换行后必须下移一行。");
 
         // g1 = rare(3)、deep = epic(4)：两种稀有度必须能区分。
@@ -329,45 +348,17 @@ public sealed class ExpeditionPreviewTests
         int startHp = profile.run.health;
         Assert.That(startHp, Is.EqualTo(max));
 
-        yield return WaitHudRunning(p1);
-        var hpBefore = FindText(p1.gameObject, "HpText");
-        Assert.That(hpBefore, Is.Not.Null, "战斗 HUD 必须存在血量文本。");
-        Assert.That(CurrentHp(hpBefore.text), Is.GreaterThan(0), "HUD 必须显示有效血量。");
-        Assert.That(CurrentHp(hpBefore.text), Is.LessThanOrEqualTo(max));
-        string fullText = hpBefore.text;
-
+        // 战斗区已从 P1 移除（改由场景精灵表现），因此这里不再断言 HUD 血量文本，
+        // 只断言「真实推进会造成掉血」以及状态行/背包仍然跟随状态刷新。
         for (int i = 0; i < 120 && profile.run != null && profile.run.health == startHp; i++)
             game.Advance(1);
 
         Assert.That(profile.run, Is.Not.Null, "前几秒不该结算整趟远征。");
         Assert.That(profile.run.health, Is.LessThan(startHp), "推进战斗必须造成掉血。");
 
-        // 等 Bootstrapper 的签名比对把新状态推到 P1（它自己也在按 deltaTime 推进）。
-        float deadline = Time.realtimeSinceStartup + 3f;
-        while (Time.realtimeSinceStartup < deadline)
-        {
-            var text = FindText(p1.gameObject, "HpText");
-            if (text && text.text != fullText && CurrentHp(text.text) < max) break;
-            yield return null;
-        }
-
         var status = FindText(p1.gameObject, "StatusText");
-        Assert.That(status, Is.Not.Null);
-        Assert.That(status.text, Does.Contain("房间"));
-
-        var hpAfter = FindText(p1.gameObject, "HpText");
-        Assert.That(hpAfter, Is.Not.Null);
-        if (profile.run != null)
-        {
-            Assert.That(hpAfter.text, Is.Not.EqualTo(fullText), "血量变化必须反映到 P1 的 HUD。");
-            Assert.That(CurrentHp(hpAfter.text), Is.LessThan(max), "HUD 必须显示掉血后的数值。");
-            Assert.That(CurrentHp(hpAfter.text), Is.GreaterThanOrEqualTo(0), "HUD 血量不能是非法值。");
-        }
-        else
-        {
-            // 极端情况下这几秒内已判定失败并结算：那条路径同样必须没有异常。
-            Assert.That(profile.result, Is.Not.Null, "远征结束必须留下结算记录。");
-        }
+        Assert.That(status, Is.Not.Null, "状态行必须存在。");
+        Assert.That(status.text, Does.Contain("房间"), "状态行由 StageStatusBar 统一追加房间号。");
 
         var bag = profile.run == null
             ? new List<ItemEntry>()
@@ -377,9 +368,42 @@ public sealed class ExpeditionPreviewTests
                 .ToList();
         if (bag.Count > 0)
         {
-            var grid = FindGrid(p1, bag.Count);
-            Assert.That(grid, Is.Not.Null, "背包网格必须反映远征背包。");
-            Assert.That(grid.ItemCount, Is.EqualTo(bag.Count));
+            // 网格身份按 Mode 判定，不按条目数：模拟每帧都在推进，背包条目数随时可能变。
+            var grid = FindGrid(p1, StorageGridMode.Bag);
+            Assert.That(grid, Is.Not.Null, "背包网格必须存在。");
+            Assert.That(grid.Mode, Is.EqualTo(StorageGridMode.Bag), "该网格必须是背包网格。");
+
+            // Bootstrapper 在 Update 里比对签名后才刷新 P1，因此网格可能落后一帧。
+            // 每轮重新从 profile 推导期望值再比对，收敛到「网格与背包同一时刻一致」为止。
+            bool matched = false;
+            float deadline = Time.realtimeSinceStartup + 3f;
+            while (Time.realtimeSinceStartup < deadline)
+            {
+                if (profile.run == null) break;
+
+                var expected = profile.run.bag.Where(pair => pair.Value > 0)
+                    .Select(pair => ItemEntry.From(pair.Key, pair.Value, Rules))
+                    .Where(entry => entry.IsValid)
+                    .Select(entry => entry.Id)
+                    .ToList();
+
+                // 只统计仍激活的格子：被 SetActive(false) 回收的格子可能残留旧条目。
+                var bound = grid.GetComponentsInChildren<StorageCellView>(true)
+                    .Where(cell => cell && cell.gameObject.activeSelf && cell.Entry.IsValid)
+                    .Select(cell => cell.Entry.Id)
+                    .ToList();
+
+                if (grid.ItemCount == expected.Count && bound.Count == expected.Count &&
+                    bound.OrderBy(id => id).SequenceEqual(expected.OrderBy(id => id)))
+                {
+                    matched = true;
+                    break;
+                }
+
+                yield return null;
+            }
+
+            Assert.That(matched, Is.True, "背包网格必须反映远征背包（条目数与每个格子绑定一致）。");
         }
 
         AssertCleanConsole();
@@ -431,8 +455,6 @@ public sealed class ExpeditionPreviewTests
             Rooms = 5,
             HeroHp = 1000,
             HeroMaxHp = 1000,
-            Mobs = null,
-            TargetMob = 0,
             BagItems = bag as List<ItemEntry> ?? bag.ToList(),
             WarehouseItems = warehouse as List<ItemEntry> ?? warehouse.ToList(),
             Status = string.Empty,
@@ -462,8 +484,12 @@ public sealed class ExpeditionPreviewTests
         return null;
     }
 
-    private static StorageGridView FindGrid(Component page, int itemCount) =>
-        page.GetComponentsInChildren<StorageGridView>(true).FirstOrDefault(grid => grid.ItemCount == itemCount);
+    /// <summary>
+    /// 按 <see cref="StorageGridMode"/> 找网格。不能用 `ItemCount` 当身份：
+    /// 背包/仓库的条目数随模拟推进每帧都可能变，拿数量当键会随帧漂移而匹配不到。
+    /// </summary>
+    private static StorageGridView FindGrid(Component page, StorageGridMode mode) =>
+        page.GetComponentsInChildren<StorageGridView>(true).FirstOrDefault(grid => grid.Mode == mode);
 
     private static Vector2 Anchored(StorageCellView cell) => ((RectTransform)cell.transform).anchoredPosition;
 
@@ -527,19 +553,6 @@ public sealed class ExpeditionPreviewTests
         float deadline = Time.realtimeSinceStartup + 2f;
         while (Time.realtimeSinceStartup < deadline && target && target.activeSelf) yield return null;
         Assert.That(target.activeSelf, Is.False, what + "：淡出后节点必须关闭。");
-    }
-
-    private static IEnumerator WaitHudRunning(P1View p1)
-    {
-        float deadline = Time.realtimeSinceStartup + 3f;
-        while (Time.realtimeSinceStartup < deadline)
-        {
-            var hud = p1.GetComponentInChildren<PlayerHudView>(true);
-            if (hud && hud.gameObject.activeInHierarchy) yield break;
-            yield return null;
-        }
-
-        Assert.Fail("等待 P1 战斗 HUD 显示超时（Bootstrapper 未刷新运行态）。");
     }
 
     // ---------------------------------------------------------------- 控制台
