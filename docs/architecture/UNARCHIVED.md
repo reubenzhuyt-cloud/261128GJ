@@ -4,9 +4,9 @@
 > 不要在这里堆积历史记录——历史应已并入 `INDEX.md` / 模块文档。
 >
 > 追加 delta 的格式见 `AGENTS.md` 的 `## 架构文档维护格式约定`。
-> 2026-12-04 归档核对：已把 29 条代码侧 delta 并入叶子文档（详见下方「归档记录」）。下列条目因依赖工作区未提交的场景/材质/Shader 接线、或涉及需人工决策的资源删除而保留。
+> 2026-12-04 归档核对：已把 29 条代码侧 delta 并入叶子文档（详见下方「归档记录」）；`abaced3` 音频轮次的 3 条（归档记录摘要行 + 2 条详 delta）已并入 `ui/audio.md`/`bootstrap/composition-root.md`/`ui/p3-settings.md`/`core/domain-types.md`/`repo/asmdefs.md` 并删除。下列 18 条因依赖工作区未提交的场景/材质/Shader 接线、或涉及需人工决策的资源删除而保留。
 
-## 归档记录（2026-12-04, HEAD f85dd6c 工作区）
+## 归档记录（2026-12-04, HEAD f85dd6c 工作区；音频轮次 HEAD abaced3）
 
 - 关卡进度块状态机/过渡/幂等/三态色/场景放大 → `ui/p1-expedition.md`（新增 `StageTransitionMath`、`StageProgressLook`、`RefreshCount` 等符号）。
 - 战斗表现 Octopath 化/单目标/血条自检/自动排布 → `ui/world.md`；角色血条满格与槽位互不污染回归 → `ui/world.md`、`tests/editmode.md`。
@@ -15,7 +15,6 @@
 - 王国币钱包 → `core/domain-types.md`、`gameplay/daily-loop.md`、`gameplay/run-simulation.md`、`bootstrap/composition-root.md`、`ui/p1-expedition.md`、`ui/prefabs.md`、`repo/asmdefs.md`。
 - 自动决策概率与策略侧拉栏 → `gameplay/daily-loop.md`、`ui/p1-expedition.md`、`data/rules-json.md`。
 - PagePager 每帧轮询/让路/可滚才让路/弹层屏蔽 → `ui/navigation.md`；P2 滚动复位 → `ui/p2-character.md`。
-- 音频系统代码侧与场景接线 → 新建 `ui/audio.md`、`bootstrap/composition-root.md`、`tests/playmode.md`。
 - 测试/asmdef、双面掉落 shader、三怪材质拆分、Sprite3D shader 变更 → `tests/editmode.md`、`tests/playmode.md`、`repo/asmdefs.md`、`ui/world.md`。
 
 ## Delta: 世界精灵恢复渲染 + 图标批量转为 Sprite + P2/P3 取消整页背景
@@ -146,23 +145,6 @@
 - Verification: 镜像 PlayMode 10/10（原 2 条 StageText 失败用例转绿）。
 - 未归档原因: 测试代码在工作区未提交；事实已并入 `tests/playmode.md`/`ui/p1-expedition.md`。
 
-## Delta: 音频系统场景接线与导入设置落地（Editor 实测）
-
-- Task/source: 音频系统交付后的 Editor 接线与验证
-- Affected paths: `261128GJ/Assets/Data/Audio/AudioLibrary.asset`, `261128GJ/Assets/Audio/AudioMixer.mixer`, `261128GJ/Assets/Scenes/ExpeditionPreview.unity`, `261128GJ/Assets/Audio/SFX/*.ogg.meta`, `261128GJ/Assets/Audio/*.flac.meta`
-- Change: AudioSetup.Run() 生成 AudioLibrary（9 曲目 / 16 音效 / 3 状态全映射）与 AudioMixer（Master/Music/SFX，暴露 MusicVolume/SfxVolume）。场景新增 `Audio/{MusicA,MusicB,Sfx}` 三个 AudioSource 与 `AudioService` 全字段接线，`GameBootstrapper.audio` 指向它。SFX 导入 DecompressOnLoad + Vorbis + preload；BGM Streaming + Vorbis q=0.7。
-- Verification: `unity recompile --strict` 0 error；EditMode 513 / PlayMode 10，Play Mode 冒烟 MusicA 播放、`ApplyProfile(0.8,true)` 后 `mixer.GetFloat("MusicVolume")=-1.9382 dB`（与 20log10(0.8) 一致）。
-- 未归档原因: 资产与场景接线均为工作区未跟踪/未提交；事实已并入 `ui/audio.md`/`bootstrap/composition-root.md`/`tests/playmode.md`。`AudioSetup.ValidateExposed` 在编辑模式恒返回 false 是工具假阴性（资产实际已生成），不影响运行。
-
-## Delta: 音效系统 Review 修复（按 id 节流 / mixer 校验 / BGM 无曲目淡出 / 双音冲突）
-
-- Task/source: reviewer 结论 PASS WITH FIXES（3 项必改 + 3 项顺带），只改音频相关代码
-- Affected paths: `261128GJ/Assets/Scripts/UI/Audio/SfxThrottle.cs`（新增）、`261128GJ/Assets/Scripts/UI/Audio/{AudioService,BgmDirector,SfxId}.cs`、`261128GJ/Assets/Scripts/Bootstrap/GameBootstrapper.cs`、`261128GJ/Assets/Editor/AudioSetup.cs`、`261128GJ/Assets/Data/Audio/AudioLibrary.asset`、`261128GJ/Assets/Tests/EditMode/{SfxThrottleTests,BgmDirectorTests,AudioLibraryTests}.cs`
-- Symbols: `SfxThrottle.CanPlay/Mark/LastPlayed/Reset`、`AudioService.throttle`/`Play`/`BeginSilenceOut`、`BgmDirector.IsSilencing`/`BeginSilenceOut`、`GameBootstrapper.suppressNextPageSfx`/`CanDescend`、`AudioSetup.FindExposed`/`EnsureExposedVolume`、`SfxId`
-- Change: 节流从「全局一个 lastSfxTime」改为 `SfxThrottle` 按 `SfxId` 记录时间戳（`CanPlay` 只判定不写状态，`Mark` 显式提交，被拒的尝试不推进时间戳），因此同帧 `EnemyKilled`+`Drop`、`UiClick`+`Descend`/`Victory` 都能双播，同 id 仍受 `sfxMinInterval` 约束，判定语义复用 `AudioMath.SfxGate`。`BgmDirector` 新增 `IsSilencing`，新状态解析不到可播曲目时把淡入目标改成 Silence 并淡出，旧曲不再停在满音量；`AudioService.RequestBgm` 先判 `IsSilencing` 走 `BeginSilenceOut`。`AudioSetup.EnsureExposedVolume` 改为反射读 `AudioMixerController.exposedParameters`（`FindExposed` 按 name + binding GUID 匹配），删掉 `ValidateExposed` 的 `AudioMixer.SetFloat` 探测，资产正确时 `Run()` 返回 true。Bootstrap：`CmdGoToPage` 播 UiClick 并置 `suppressNextPageSfx`，`OnPageChanged` 消费标志（拖拽翻页仍播 UiPage）；`CmdNextFloor`/`CmdExtract`/`CmdSettlement*` 的 UI 音效移到守卫之后；`OnSoundEffectsChanged`/`OnVibrationChanged` 接 `UiToggle`。删除无播放来源的 `Coin`/`Heal`/`LevelUp`（`SfxId` 现 13 值，Descend/Victory/Defeat 重编号为 10/11/12），同步删 `AudioSetup.SfxFileMap` 三行并重写 `AudioLibrary.asset` 的 sfx 段（15 条→13 条）。
-- Verification: 未跑 Unity Editor（交由 unitymaster 复验）。本机用 `Library/Bee` 的 `.rsp` 调 Unity 自带 Roslyn 重编 8 个程序集，`Core/Data/Gameplay/UI/Bootstrap/Editor/EditModeTests/PlayModeTests` 全部 exit 0；net8 控制台探针跑 `SfxThrottle`+`SfxId` 12 项断言全 PASS（含「同帧两个 id 均放行」「同 id 第二次被拒」「被拒尝试不推进时间戳」「越界 id 不抛」）。EditMode 音频用例从 51 增至 62（AudioMath 13 / BgmDirector 18 / CombatSfxMap 9 / AudioLibrary 14 / SfxThrottle 8），**尚未在 Unity Test Runner 执行**。
-- 已知约束 / 坑: 新增 `SfxThrottle.cs` / `SfxThrottleTests.cs` 的 `.meta` 由 Unity 导入生成（已生成）。`AudioLibrary.asset` 的手工 sfx 段与 `AudioSetup.SfxFileMap` 必须同时改，缺一侧会出现「id 对错音频」；重新跑 `Expedition/Audio/Setup` 只会补缺失 id，不会自动重排已有错位条目，换映射后需重建资产段。`BgmDirector` 的「无曲目」分支只保证淡出与状态记录，`IsSilencing` 是 `AudioService` 判断淡出方向的唯一依据，不要再比较 `Current == Silence`。
-
 ## Delta: P1 概率文案去冒号 / 策略卡条翻页提示 / Bind 脏检查
 
 - Task/source: 用户截图 `docs/evidence/ui/p1-drawer-edge-open.png` 反馈（`:68%` 多冒号、BtmPanel 三卡只露两张、每帧重写文本）
@@ -171,3 +153,9 @@
 - Verification: 镜像工程 `E:\TempUnityCheck\proj` batchmode：`UI-CHECK COMPILE PASS`；EditMode `passed=524 failed=0 skipped=0 inconclusive=0`；PlayMode `passed=10 failed=0`。本次未新增/修改任何测试文件，EditMode 524 与基线 513 的差额来自工作区既有未提交的 `StageProgressViewTests.cs` 等测试改动。
 - 只读核查（未修）: `g1`–`g9` 九个物品 SO 无 `icon`/`iconThumb`，`ItemIconIndex.Get/GetThumb` 返回 null 后各消费点均降级不崩 —— `DropDownView.ApplyIcon`（告警 + 保留占位、不抛）、`StorageCellView`（`icon.enabled=false` 回落 `Glyph`）、`CompareSheet.ApplySide`（`RarityTile` 底色 + glyph）、`ItemDetailSheet`（`artGlyph` 字形占位）、`EquipSlotView.Bind`（`glyph.enabled = isFilled && icon`）。已知一般性缺陷：`DropDownView` 池化复用时 icon 为 null 不清 `MaterialPropertyBlock`，会残留上一件贴图（`HideNow` 也不复位）。
 - 未归档原因: `presetHintText` / `presetPrevButton` / `presetNextButton` 的场景接线与 `AutoDecisionRatePanel/text (1)` 初始文本 `:68%` → `68%` 尚未落地（待 unitymaster），代码侧为可选降级。
+
+## Delta: 场景湖泊像素风水面倒影（顶点镜像 + 预建反射 RT）
+- Task/source: 交接任务「场景内湖泊像素风水面」任务 1–3
+- Affected paths: `261128GJ/Assets/Scripts/Rendering/Expedition.Rendering.asmdef`, `261128GJ/Assets/Scripts/Rendering/WaterReflectionFeature.cs`, `261128GJ/Assets/Scripts/Rendering/WaterMirrorSource.cs`, `261128GJ/Assets/Shaders/Sprite3D.shader`, `261128GJ/Assets/Shaders/Sprite3DOutline.shader`, `261128GJ/Assets/Shaders/Water2D.shader`
+- Change: 新增 `Expedition.Rendering` 程序集（仅引用 `Unity.RenderPipelines.Universal.Runtime` / `...Core.Runtime`，`autoReferenced: false`）。`WaterReflectionFeature` 用 Render Graph 的 `RecordRenderGraph` 把 `ShaderTagId("ExpeditionMirror")` + `reflectLayers` 的镜像体画进 Inspector 引用的预建 `RenderTexture`（`RTHandles.Alloc` + `ImportTexture`，`SetRenderAttachment` + 自建 transient 深度附件，清透明黑，`AllowPassCulling(false)`；`cameraType != Game` / `targetTexture != null` / RT 缺引用一律跳过并 LogError）。两个 sprite shader 各加第 5 个 `Pass "WaterMirror"`（`LightMode = ExpeditionMirror`、硬编码 `Cull Off`），并把顶点/片元主体提到 `HLSLINCLUDE`（`BuildVaryings` / `Vert` / `VertMirror` / `FragCore` / `Frag` / `FragMirror`）：`VertMirror` 先按主 pass 原样算全部输出，最后只覆盖 `o.positionCS = TransformWorldToHClip(mirrored)`（`mirrored.y = 2*_WaterPlaneY - y`），`normalWS` / `shadowCoord` / UV 链不重算。`Varyings` 新增 `clipAbove`（主视图 `1e4`、镜像视图 `positionWS.y - _WaterPlaneY`），两个片元入口都 `clip(input.clipAbove)`。`_WaterPlaneY` 声明在两 shader 的 `UnityPerMaterial` 之外且不进 `Properties`，由 `WaterMirrorSource.LateUpdate` 用 `Shader.SetGlobalFloat` 写入（`waterPlane` 为空 LogError 跳过）。新增 `Water2D.shader`（Transparent、`Cull Off`/`ZWrite Off`/`SrcAlpha OneMinusSrcAlpha`，抓屏 UV + `UNITY_UV_STARTS_AT_TOP` 校正，`floor(suv*_PixelRes)/_PixelRes` 像素量化、按列正弦扰动、浅/深水色插值，水面线以上 `clip`）；`_ReflectionTex` 只走全局贴图、不进 `Properties`（否则 SRP Batcher 按材质绑定覆盖全局）。
+- Verification: 未验证：待 Unity 编译。需 unitymaster 创建 `Assets/Textures/WaterReflection.renderTexture`（384×832、ARGB32、Depth Stencil None、Point、无 mip）、按属性清单创建 `Assets/Materials/WaterLake.mat`、把 feature 加入 `PC_Renderer.asset`、加 `WaterReflectable` 层并移动水面以上精灵、摆湖面占位并挂 `WaterMirrorSource`。
