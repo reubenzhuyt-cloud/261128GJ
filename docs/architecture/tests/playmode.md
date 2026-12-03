@@ -1,6 +1,6 @@
 # PlayMode Tests
 
-> last-verified: 5dbaf0c @ 2026-12-02
+> last-verified: 工作区(未提交) @ 2026-12-03
 
 ## 职责范围
 对真实 `ExpeditionPreview` 场景做端到端覆盖：启动装配、三页导航、仓库格、弹层、偏好与战斗推进。驱动新版公开 API，不再引用 legacy UI。
@@ -27,7 +27,8 @@
 - 使用 `[UnityTest]` 协程，需要真实帧循环，不能放进 Editor-only 的 EditMode 程序集。
 - 场景按精确路径加载；改名或移动会打断全部用例。
 - 仓库格用例已从「6 列」改为按行优先布局断言（`BagGridLaysOutRowMajorFromTopLeft`），列数由预制体尺寸推导，不要再断言固定 6 列。
-- P1 战斗区删除后，用例不再引用 `PlayerHudView`；新增用例不要依赖已删除的战斗脚本。
+- 战斗表现改走 `BattleStageView` + `CombatEvent` 事件流（见 gameplay/combat-events.md），用例不再引用已删除的 `PlayerHudView` 等旧战斗脚本。
+- `IsKnownWiringGap` 白名单放行 `battleStage`/`progress`/`slots`/`heroBar` 四条场景接线缺口诊断（工作区未提交）；`BattleStage`/`Progress` 节点与引用接好后这些条目会自然消失，应同步删除白名单，否则真实回归会被掩盖。
 - 最终实测 **8/8 通过**；旧「按 legacy UI 编写、正在迁移」记录已作废。
 - 新增 UI 公开 API 或改 `GameBootstrapper` 序列化字段必须同步本测试与场景，否则端到端覆盖失效。
 

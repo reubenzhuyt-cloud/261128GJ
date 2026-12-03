@@ -96,6 +96,33 @@ git -c http.proxy=http://127.0.0.1:7897 -c https.proxy=http://127.0.0.1:7897 pus
 
 不允许把目录移动、UI 改动和数值调整混在同一个 commit。混提一律打回拆分。
 
+### 9. 可见内容禁止运行时构造（预制体实例化除外）
+
+游戏内一切可见对象必须在**场景**或**预制体资产**里预先存在。运行时只允许对这四类操作：
+
+| 允许 | 说明 |
+|------|------|
+| `SetActive(true/false)` | 控制显隐，显示数量、门后隐藏等都靠它 |
+| 替换贴图 / 材质 / 颜色 | MPB 写 `_MainTex`、`_MainTex_ST`、`_Color` 等，或换材质 |
+| 播放帧动画 | 走既有 `SpriteFrameAnimator` / 状态机，不新建对象 |
+| `Instantiate(prefab)` | 实例化**已存在的预制体资产**（`Assets/Prefabs/` 下），挂到明确父节点并回收 |
+
+禁止（违反即 review 打回）：
+
+- `new GameObject(...)`、`GameObject.CreatePrimitive(...)`、运行时拼 `MeshFilter` / `MeshRenderer` / `Collider`。
+- 用代码构建 UI 层级（`Text` / `Image` / `Button` / `Canvas` / `RectTransform` 节点）。
+- 给可视对象 `AddComponent` 补渲染或 UI 组件。
+- 引用缺失时用代码兜底生成占位物。**引用为 null 就 `Debug.LogError` 并跳过表现**，不得静默补建。
+- 用 `Resources.Load` 拿预制体（与第 5 节一致，仍禁止）。
+
+落地要求：
+
+- 需要可视元素时，先在场景或 `Assets/Prefabs/` 下做好资产，再用 `[SerializeField]` 引用注入；序列化字段在 Inspector 里可见、可手调位置。
+- 场景摆放决定位置与缩放，代码里的坐标/缩放数值只能作为**可选自动排布兜底**，且必须默认关闭。
+- 例外只有非可见的诊断对象（如截图用的临时 `RenderTexture` / 临时相机参数覆盖），必须 `finally` 还原或释放。
+
+判例：`BattleStageView` 的 3 个怪物槽位与血条必须引用场景里的 `/Game/P1/Enemy1` 等占位节点；`StageProgressView` 若在运行时拼标签与符号，属违规，须改为场景占位。
+
 ## 架构文档
 
 - 架构文档在 `docs/architecture/`，每个目录有 `INDEX.md` 路由器。

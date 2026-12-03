@@ -1,48 +1,46 @@
 # Frame Animation (Sprite3D)
 
-> last-verified: 8be1d2a @ 2026-12-03
+> last-verified: 工作区(未提交) @ 2026-12-03
 
 ## 职责范围
-用纯 C# 轮询把 Aseprite 逐帧图集播成世界层精灵动画，不依赖 `Animator` / `AnimationClip` / `.controller`。负责：帧矩形 → `_MainTex_ST`、裁切帧的轴心/几何补偿、动画数据自愈。**不负责**：世界根的激活切换（见 ui/world.md `GameManager`）、材质资产的持久化修改（运行时只走 MPB）、`.aseprite` 导入设置。
+用纯 C# 轮询把逐帧图集播成世界层精灵动画，不依赖 `Animator`/`AnimationClip`/`.controller`。负责：动画 Library/Clip ScriptableObject 资产、帧矩形 → `_MainTex_ST`、玩家状态机与播放解耦。不负责：世界根激活切换（见 ui/world.md）、材质持久化修改（运行时只走 MPB）、`.aseprite`/PNG 导入设置。几何补偿（`alignGeometry`/`CacheGeometry`/`ApplyGeometry` 与 `SpriteFrameMath.ComputeTrimOffset` 等）已随预导出等宽 PNG 删除。
 
 ## 关键路径
-- `261128GJ/Assets/Scripts/UI/World/SpriteFrameMath.cs` — 纯静态数学：UV 矩形、裁切偏移、几何缩放/位移、帧号解析与排序
-- `261128GJ/Assets/Scripts/UI/World/SpriteAnimationData.cs` — `[Serializable]` 动画数据（一动画 = 一张图集贴图 + N 个裁切 Sprite）
-- `261128GJ/Assets/Scripts/UI/World/SpriteFrameAnimator.cs` — `MonoBehaviour`，`Update` 轮询 + MPB 写 `_MainTex` / `_MainTex_ST`
-- `261128GJ/Assets/Editor/SpriteFrameAnimatorEditor.cs` — `CustomEditor`，内置「从 Aseprite 资产填充帧」按钮 + `SpriteFrameImportUtility`
-- `261128GJ/Assets/Shaders/Sprite3D.shader` — `ResolveSpriteUV` 帧内局部翻转链（`_FlipU` / `_FlipV`）
-- `261128GJ/Assets/Tests/EditMode/SpriteFrameAnimatorTests.cs` — 纯函数与真实 `.aseprite` 资产断言（asmdef 为 `Expedition.Navigation.EditModeTests`，已引用 `Expedition.Editor`）
-- `261128GJ/Assets/Scenes/ExpeditionPreview.unity` — `/Game/P1/Player`、`/Game/P2/Player` 各挂一个 `SpriteFrameAnimator`
+- `261128GJ/Assets/Scripts/UI/World/SpriteFrameMath.cs` — 纯静态 UV 数学
+- `261128GJ/Assets/Scripts/UI/World/SpriteAnimationClip.cs`、`SpriteAnimationLibrary.cs` — 动画数据资产（工作区未提交）
+- `261128GJ/Assets/Scripts/UI/World/SpriteFrameAnimator.cs` — `MonoBehaviour`，`Update` 轮询 + MPB 写 `_MainTex`/`_MainTex_ST`；`OnValidate` 先 `RepairSettings()` 再判 `scene.IsValid()`（工作区未提交）
+- `261128GJ/Assets/Scripts/UI/World/PlayerAnimationState.cs`、`PlayerAnimationStateMachine.cs` — Idle/Walk/Attack/Hit 状态机（工作区未提交）
+- `261128GJ/Assets/Editor/SpriteFrameAnimatorEditor.cs` — `CustomEditor`，支持按网格/按 Aseprite 填充 Clip 帧
+- `261128GJ/Assets/Shaders/Sprite3D.shader` — `ResolveSpriteUV` 帧内局部翻转链（`_FlipU`/`_FlipV`）
+- `261128GJ/Assets/Data/Animations/` — 5 个 Clip/Library `.asset`（工作区未提交）
+- `261128GJ/Assets/Tests/EditMode/SpriteFrameAnimatorTests.cs` — 纯函数与资产断言
 
 ## 核心符号
-- `SpriteFrameMath` (`SpriteFrameMath.cs:21`) — 全 `public static` 无副作用；`ComputeUvRect` (`:37`) 产 `(tilingX,tilingY,offsetX,offsetY)` 直接喂 `_MainTex_ST`；`ComputeTrimOffset` (`:67`)、`ComputeLocalScale` (`:84`)、`ComputeLocalPosition` (`:105`)、`TryParseFrameIndex` (`:127`)、`SortCompare` (`:154`)。
-- `ComputeTrimOffset` (`SpriteFrameMath.cs:67`) — 由 Aseprite pivot 反解：`offsetX = canvasW/2 - pivotPx.x`、`offsetY = -pivotPx.y`（注释 `:56-65`）；四个动画 34 帧已对源像素逐帧核对。
-- `SpriteAnimationData` (`SpriteAnimationData.cs:13`) — 字段 `name`/`frames`/`fps`(默认 10)/`loop`/`frameDurations`；`DurationOf(int)` (`:34`)、`TotalDuration` (`:49`)、`Validate()` (`:82`) 自愈：剔空帧、`frameDurations` 长度不符整组丢弃、非法 `fps` 回落。
-- `SpriteFrameAnimator` (`SpriteFrameAnimator.cs:18`) — `Play(string,restart=false)` (`:119`)、`PlayOnce(string,restart=true,onComplete)` (`:134`)、`Stop` (`:146`)、`Pause` (`:156`)、`Resume` (`:165`)、`Tick(float)` (`:177`)、`ClearMaterialOverrides` (`:238`)、`RepairSettings` (`:316`)；事件 `FrameChanged` (`:74`)、`AnimationCompleted` (`:77`)。
-- 序列化默认值：`DefaultCanvasSize = 256×256` (`SpriteFrameAnimator.cs:22`)、`DefaultPixelsPerUnit = 100` (`:23`)、`alignGeometry` (`:41`)。
-- `SpriteFrameImportUtility` (`SpriteFrameAnimatorEditor.cs:134`) — `LoadFramesInOrder` (`:140`)、`FrameIndicesInOrder` (`:162`)、`ReadCanvasSize` (`:178`)；`SpriteFrameAnimatorEditor` (`:19`)。
-- `ResolveSpriteUV(float2)` (`Sprite3D.shader:193`) — 唯一 UV 链，四个 pass 共用：`_MainTex_ST` 定位 → 帧内局部 `1-x`/`1-y` → 映射回图集 → `ApplyAspect`；零 tiling 直接返回 `st.zw`（`:200-203`）。`_FlipU`/`_FlipV` 在 HEAD 中**已声明**（Properties `:38`/`:35`，`UnityPerMaterial` `:122-123`，默认均 1）；但 HEAD 的 `Sprite3D.mat` 材质仍是旧版、未写这两个键，实际取值由工作区未提交材质决定。
+- `SpriteFrameMath` (`SpriteFrameMath.cs:19`) — 全 `public static` 无副作用；`ComputeUvRect(Rect, Vector2)` (`:36`) 产 `(tilingX,tilingY,offsetX,offsetY)` 直接喂 `_MainTex_ST`；`TryParseFrameIndex` (`:52`)/`SortCompare` (`:79`) 帧号解析排序。几何补偿函数已删除。
+- `SpriteAnimationClip` (`SpriteAnimationClip.cs:15`) — `id`/`frames`/`fps=10`/`loop`/`frameDurations` (`:18`–`:30`)；`FrameCount` (`:33`)、`DurationOf` (`:36`)、`TotalDuration` (`:51`)、`FallbackFrameDuration` (`:67`)、`Validate()` (`:84`) 自愈。
+- `SpriteAnimationLibrary` (`SpriteAnimationLibrary.cs:11`) — `clips`/`defaultClipId` (`:14`/`:17`)、`ClipIds` (`:20`)、`Find(string)` (`:58`)、`RemoveNullEntries()` (`:83`)，`OnValidate` (`:77`) 剔 null。
+- `SpriteFrameAnimator` (`SpriteFrameAnimator.cs:28`) — 序列化字段 `library` (`:39`)/`defaultClipId`；`Play(string,bool)` (`:110`)、`PlayOnce` (`:125`)、`Stop`/`Pause`/`Resume`、`Tick(float)` (`:168`)、`CurrentClipId` (`:88`)、`Library` (`:97`)、`RepairSettings()` (`:312`)、`OnValidate` (`:286`，先 `RepairSettings()` 再判 `gameObject.scene.IsValid()`)；事件 `FrameChanged` (`:79`)、`AnimationCompleted` (`:82`，派发 clipId)。同名正在播则幂等，已播完/暂停/停止则从头重播。
+- `PlayerAnimationState` — `Idle`/`Walk`/`Attack`/`Hit`；`PlayerAnimationStateMachine` (`PlayerAnimationStateMachine.cs:23`) — `StateBinding{state,clipId,loop,nextWhenFinished}` (`:26`)、`Request` (`:69`)/`Force` (`:82`)、`Current` (`:61`)、`StateChanged` (`:58`)；只调 `animator.Play(clipId)`，不碰材质；非循环 clip 播完按 `nextWhenFinished` 回退，clipId 缺失警告一次。
+- `ResolveSpriteUV(float2)` (`Sprite3D.shader`) — 唯一 UV 链，四个 pass 共用：`_MainTex_ST` 定位 → 帧内局部 `1-x`/`1-y` → `ApplyAspect`；`_FlipU`/`_FlipV` 是帧内局部翻转，不是整 UV 空间镜像。
 
 ## 依赖关系
-- 上游: UnityEngine（`MonoBehaviour`/`MaterialPropertyBlock`/`Sprite`）、`Expedition.Editor`（仅编辑器工具与测试）、ui/world.md（挂在世界层 `Player` 上）。
-- 下游: tests/editmode.md（`SpriteFrameAnimatorTests`）。
+- 上游: UnityEngine（`MonoBehaviour`/`MaterialPropertyBlock`/`Sprite`）、`Expedition.Editor`（编辑器工具与测试）、ui/world.md（挂在世界层 `Player` 上）。
+- 下游: ui/world.md（`BattleStageView` 经 `SpriteFrameAnimator.PlayOnce` 播被击动画）、tests/editmode.md。
 
 ## 数据与配置
-- 动画数据全部序列化在 `SpriteFrameAnimator.animations` 里，**不是**独立 `.asset`；帧 `Sprite` 子资产来自 `.aseprite`（`LoadAllAssetsAtPath`）。
-- 场景接线（HEAD `8be1d2a`）：`/Game/P1/Player`（`ExpeditionPreview.unity:2874`）待机=`zhanli`(8 帧,循环)+走路=`zoulu`(8 帧,循环)，材质 `Player_p1.mat`（guid `632a5854…`）；`/Game/P2/Player`（`:3413`）待机=同 `zhanli` + 攻击=`gongji`(12 帧,`loop: 0`)，材质 `Player.mat`（guid `a488fa9a…`）。两者 `defaultAnimation=待机`、`playOnEnable=1`、`alignGeometry=1`、`canvasSize=256×256`、`pixelsPerUnit=100`。
-- 三个 `.aseprite` 图集：zhanli `9ab52193…`、gongji `4cbec95d…`、zoulu `6e82a7dc…`，均在 `261128GJ/Assets/Textures/主角动作/` 下。
+- 动画数据改为 Library/Clip `.asset`（`261128GJ/Assets/Data/Animations/`），不再序列化在 `SpriteFrameAnimator.animations[]`；`SpriteAnimationData.cs` 已删除。
+- 场景 `SpriteFrameAnimator` 需重新绑定 `library`/`defaultClipId`；挂 `PlayerAnimationStateMachine` 需填 4 条 binding（idle/walk/attack/hit，attack/hit 不循环且 `nextWhenFinished=Idle`）。
+- 三个图集在 `261128GJ/Assets/Textures/主角动作/` 下；帧源已换成预导出 256×256 等宽 PNG，几何补偿成为恒等变换故删除。
 
 ## 已知约束 / 坑
-- **一个动画 = 一张图集贴图 + N 个裁切 Sprite 子资产**，只换 `_MainTex` 不会切帧，必须同时写 `_MainTex_ST`；帧矩形被裁切且轴心逐帧变化（gongji 12 帧有 10 种尺寸），靠 `ComputeTrimOffset` 反解。
-- `_FlipU`/`_FlipV` 必须是**帧内局部镜像**，不能整 UV 空间镜像——后者配合 `_MainTex_ST` 会取到水平对称的另一帧（k → 11-k）。`_MainTex_ST=(1,1,0,0)` 时退化为旧的 `1-v`，单图使用方行为不变。
-- `_FlipU`/`_FlipV` 是 float 属性**不是 keyword**；材质里残留的 `_FLIPV_ON` / `_BACKFACEFLIP_ON` 是脏数据，不参与逻辑，不要据此判断翻转状态。
-- 帧动画材质必须 `_AspectMode = 0`（Stretch）：`ApplyAspect`（`Sprite3D.shader:161`）在翻转**之后**执行且用整张贴图的 TexelSize + `uv=0.5` 中心做 Fit/Cover 重映射，会与图集帧定位冲突（帧漂移、`IsFitPadding` 误判）。
-- MPB 写 `_MainTex_ST`（`UnityPerMaterial` CBUFFER 成员）依赖「MPB 让该 renderer 退出 SRP Batcher」；若将来 URP 把它挪进 per-instance instancing buffer，动画会**静默**失效（只剩共享材质的第 0 帧），代码无运行时探测。
-- `RepairSettings` 只在值非法（`<=0` / `NaN` / `Infinity`）时改写，合法非默认值（如 320×320）不会被 `OnValidate` 冲回默认。
-- `Play(name,restart:false)` 语义：同名正在推进 → 幂等；同名已播完/暂停/停止 → 从第 0 帧重播。
-- `Player.mat` 的 `_MainTex` 仍是 `gamejamzhujiao_gongji.gif`、`Player_p1.mat` 仍是 `gamejamzhujiao_zoulu.gif`；GIF 导入为静态单帧纹理（`textureType: 0`、`spriteMode: 0`），**材质资产本身没改**，运行时由 MPB 覆盖成 `.aseprite` 图集帧。
-- HEAD 的 `Sprite3D.mat` 是旧版（`_BackfaceFlip`、`_Cull: 0`、无 `_FlipU`/`_FlipV`），材质上的翻转开关与 `_AspectMode` 全部只存在于工作区未提交改动；读 HEAD 材质判断运行时朝向会得到相反结论。
-- `alignGeometry` 只写 localPosition 的 X/Y；`Player` 父节点带旋转（`P1`/`P2` 下 `Player` localRotation 为 ±90°X），「上」方向由父层决定，几何匹配出问题时先查父节点旋转。
+- **一个动画 = 一张图集贴图 + N 个裁切 Sprite 子资产**，只换 `_MainTex` 不会切帧，必须同时写 `_MainTex_ST`；帧矩形逐帧变化，靠 `ComputeUvRect` 归一化。
+- `_FlipU`/`_FlipV` 必须是帧内局部镜像，否则配合 `_MainTex_ST` 会取到对称的另一帧；它们是 float 属性不是 keyword，材质里残留的 `_FLIPV_ON`/`_BACKFACEFLIP_ON` 是脏数据。
+- 帧动画材质必须 `_AspectMode = 0`（Stretch）：`ApplyAspect` 在翻转之后执行且用整图 TexelSize 做 Fit/Cover 重映射，会与图集帧定位冲突。
+- MPB 写 `_MainTex_ST` 依赖「MPB 让该 renderer 退出 SRP Batcher」；若将来 URP 把它挪进 instancing buffer，动画会静默失效（只剩第 0 帧），代码无运行时探测。
+- `RepairSettings` 只在值非法时改写，合法非默认值不会被 `OnValidate` 冲回；`OnValidate` 先 `RepairSettings()` 再判 `scene.IsValid()`，改动时不要只挪一半。
+- 材质资产本身仍指向静态 GIF（`Player_p1.mat`/`Player.mat`），运行时由 MPB 覆盖成图集帧；只想换贴图不切帧会得到静止 GIF 首帧。
+- `Sprite3D.shader`/`Sprite3D.mat` 仍有工作区未提交改动，HEAD 材质无 `_FlipU`/`_FlipV`/`_AspectMode` 的当前值；改动前先 `git status`。
+- `SpriteFrameAnimator` 的旧 `animations`/`defaultAnimation` 字段已不存在，场景里旧绑定会丢；改动前确认场景已重绑 `library`。
 
 ## Links
 - Parent: INDEX.md

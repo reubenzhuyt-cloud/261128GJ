@@ -1,6 +1,6 @@
 # Profile Store
 
-> last-verified: b6f66dd @ 2026-12-02
+> last-verified: 工作区(未提交) @ 2026-12-03
 
 ## 职责范围
 拥有唯一本地存档文件的读写与备份生命周期，不做规则计算。本层是 Gameplay 中唯一允许文件 I/O 的模块。
@@ -15,6 +15,7 @@
 - `Save(PlayerProfile)` (`:47`) — 以 `<path>.bak` 为备份目标调用 `Write`。
 - `RestoreBackup()` (`:45`) — 读取并重新校验 `.bak`，写回正式档。
 - `Write(PlayerProfile, string)` (`:49`) — UTF-8 序列化，写 GUID 命名 `.tmp`，`File.Replace`/`File.Move`，`finally` 删临时文件。
+- `DeleteAll()` (`ProfileStore.cs:50`) — 删主档/`.bak`/`.corrupt` 同目录 `expedition-v1.json.*.tmp` 残留，文件缺失静默跳过、目录保留、权限异常上抛；`DeleteIfExists` (`:61`)。调用方须重建内存 `PlayerProfile`（由 `GameBootstrapper.CmdClearSaveConfirm` 处理）。
 
 ## 依赖关系
 - 上游: core/domain-types.md（`PlayerProfile.Validate`）、core/rules-model.md。
@@ -27,6 +28,7 @@
 ## 已知约束 / 坑
 - `.corrupt` 从不自动删除；`.bak` 仅在写入成功时替换。
 - `Load` 不会静默恢复；调用方必须捕获 `InvalidDataException`。
+- `DeleteAll()` 不更新内存模型；清档后必须重建 `PlayerProfile`（`ResetGame()`）并重新 `Save()`，否则下一帧会把旧档写回。文件占用/权限异常直接上抛，调用方要捕获。
 - 类已从 `Assets/Game/Scripts/Expedition/` 迁到 `Assets/Scripts/Gameplay/`；审计确认原子写仍有效、编译 0 error。上述 `file:line` 已按当前源码校正。
 
 ## Links
