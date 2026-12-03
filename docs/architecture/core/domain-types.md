@@ -1,6 +1,6 @@
 # Domain Types
 
-> last-verified: 工作区(未提交) @ 2026-12-03
+> last-verified: f85dd6c(工作区) @ 2026-12-04
 
 ## 职责范围
 定义可序列化的玩家/单趟/日循环 DTO 及不变量校验，是 Gameplay 与 UI 共用的数据形状。不做规则计算，不读写磁盘。
@@ -22,6 +22,8 @@
 - `RetreatPreset` (`DailyExpeditionRules.cs:7`)、`ExpectedLoot` (`:14`)、`DailyExpeditionRules` (`:20`)、`DailyExpeditionRules.Validate` (`:31`)。
 - 调参 DTO（新增）— `PolicyLimits` (`:21`)、`CombatTuning` (`:27`)、`DropTuning` (`:34`)、`RatingTuning` (`:46`)、`LootTuning` (`:53`)；`DailyExpeditionRules.ApplyDefaults()` (`:77`) 在 Validate 与解析时补齐缺失段，类内默认值等于抽取前字面量。
 - `ExpeditionMath` (`ExpeditionMath.cs:5`) — 纯函数：`Whole` (`:7`)、`ScaledHealth` (`:10`)、`ScaledAttack` (`:13`)、`CritMultiplier` (`:20`，`percentScale` 为带默认值入参)、`WholeDamage` (`:27`，`minimum` 为带默认值入参)；数值由规则传入，不硬编码。
+- 王国币钱包：`PlayerProfile.coinBalance` (`PlayerProfile.cs:44`，JSON 键 `coinBalance`)、`CurrentVersion = 2` (`:35`)、`AddCoins(int)` (`:120` 钳 `int.MaxValue`)、`TrySpendCoins(int)` (`:127` 拒绝负余额)、`StripCoin` (`:158`)/`StripCoinFromDay` (`:165`)。`Validate` 中 `version == 1` 直接升级到 2，并丢弃 `inventory`/`run.bag`(含 `bagOrder`)/`result.items`/`day.warehouse`+`received` 中的 `coin` 条目（不折算余额）。
+- `StorageCapacityDefaults` (`Core/StorageCapacityDefaults.cs:11`–`:12`) — 容量真源 `Bag=50`/`Warehouse=1000`，供 `DailyExpeditionRules` 字段初始化与 `StorageGridMath.Default*` 引用（JSON 可覆盖）。
 
 ## 依赖关系
 - 上游: 无（仅 BCL + Newtonsoft.Json 特性）。
@@ -32,7 +34,7 @@
 - 字段含义与数值口径来自 `docs/Expedition Anew(明日远征)-261128GJ-v2.md`（规范设计稿）。
 
 ## 已知约束 / 坑
-- `version` 非 1 直接拒绝；新增字段必须 `[JsonProperty(Required = Required.Default)]` 且带字段初始化值，否则旧档加载失败。`expeditionCount` 无初始化值，旧档读为 0。
+- `version` 现必须为 2；v1 档在 `Validate` 中升级到 2 并**丢弃 coin 条目（余额归零，不折算）**，用户已确认接受。新增字段必须 `[JsonProperty(Required = Required.Default)]` 且带字段初始化值，否则旧档加载失败。`expeditionCount` 无初始化值，旧档读为 0；`coinBalance < 0` 判为无效档。
 - 重播种必须跨进程确定：同一 `run.id`/depth/room/enemyIndex 两次 `Validate` 得到同一 `random`；改 `DeriveSeed` 会让所有旧档战斗随机序列改变。
 - `run` 与 `result` 互斥；`atGate` 意味着 room 4 且敌人血量为 0。
 - 日循环字段的合法值依赖 `ExpeditionRules.daily`；单独构造 DTO 时须先经 `DailyExpeditionState.Validate`。

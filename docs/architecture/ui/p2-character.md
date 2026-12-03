@@ -1,6 +1,6 @@
 # P2 Character
 
-> last-verified: 5dbaf0c @ 2026-12-02
+> last-verified: f85dd6c(工作区) @ 2026-12-04
 
 ## 职责范围
 负责角色页：装备槽/娃娃、属性与设施升级卡、仓库装备格。只读 `P2Snapshot`，点击经 Bootstrap 转发到 Gameplay，不自行改模型。
@@ -11,7 +11,7 @@
 - `docs/ui/expedition-anew-ui-mockup.html` — 布局权威稿（`#p2`、`.equip-panel`、`#attrGrid`、`#facGrid`）
 
 ## 核心符号
-- `P2View` (`P2/P2View.cs`) — `P2Snapshot`；`gearGrid` 绑定 `StorageGridView + Common/ItemEntry`（`StorageGridMode.Ware`）；`LabelsCollide` 在 summary/count 指向同一 Text 时折叠文案；`ApplyTextColors()` 在 Awake/OnEnable/Refresh 三次写色。
+- `P2View` (`P2/P2View.cs`) — `P2Snapshot`；`gearGrid` 绑定 `StorageGridView + Common/ItemEntry`（`StorageGridMode.Ware`）；`LabelsCollide` 在 summary/count 指向同一 Text 时折叠文案；`ApplyTextColors()` 在 Awake/OnEnable/Refresh 三次写色。`RefreshFromState` (`:144`) 结尾调 `ResetScrollToTopOnContentChange` (`:189`)：用装备 id+数量顺序敏感指纹 `GearStamp` (`:202`) 判定，只有装备集合真变化才 `scroll.verticalNormalizedPosition = 1f`；单纯滚动/属性刷新不再复位（修「P2 上下滑动无响应」根因——旧实现无条件逐帧写回顶部）。
 - `EquipDollView` / `EquipSlotView` (`P2/`) — 五个槽位（weapon/head/chest/legs/feet）与点选；图标走 `Thumb`（缩略图优先，见 ui/sheets.md 与 data/item-catalog.md）。
 - `UpgradeCardView` (`P2/UpgradeCardView.cs`) — 单卡内容与材料判定；`UpgradeLabels.Display` 把英文 id 映射为中文、`Lacks(have,need)` 判定材料不足。
 - `UpgradeGridView` (`P2/UpgradeGridView.cs`) — 自驱排版：`OnRectTransformDimensionsChange` (`:76`)、`LateUpdate` 重试预算 (`:62`)、只读 `Rows` (`:45`)/`ContentHeight` (`:48`)/`CardCount` (`:51`)；容器高度 `rows*cardHeight+(rows-1)*Gap`，宽读不到时退父级并 `ForceRebuildLayoutImmediate`，永不早退。
@@ -31,6 +31,7 @@
 - `UpgradeCardView.iconGlyph` 在无 Sprite 时显示金色半透明块 + 首字占位；`UpgradeLabels.Display` 是英文 id → 中文的唯一映射，新增升级项必须登记。
 - `UpgradeGridView` 的高度只写容器与父级 `LayoutElement`（有布局组时只写 LayoutElement，因为它拥有 anchor/sizeDelta）；不要在卡片里再手改这些值，否则重叠缺陷会复现。
 - 新增视图字段若由场景/预制体绑定，必须同步更新资产；序列化字段缺失会静默为 null。
+- `GearStamp` 是哈希指纹，理论上碰撞；碰撞只导致「内容变了不回顶部」，不会造成滚动失效，故接受。首帧绑定（`gearStamped == false`）仍复位到顶部，保持原有手感。
 - 不要移除卡片的 `ContentSizeFitter` 或把 `Title` 挪出 sibling 0——标题遮挡缺陷会复现；视口 `offsetMin.y = 46` 与 pager 几何的对应约束见 bootstrap/scene.md。
 
 ## Links

@@ -1,6 +1,6 @@
 # Run Simulation
 
-> last-verified: 工作区(未提交) @ 2026-12-03
+> last-verified: f85dd6c(工作区) @ 2026-12-04
 
 ## 职责范围
 拥有单趟远征模拟：进入、事件时间战斗、掉落与房间推进、Boss 门、撤离结算、段间成长；并发出战斗事件流（定义见 gameplay/combat-events.md）。纯规则执行，不读写磁盘。
@@ -13,7 +13,7 @@
 ## 核心符号
 - `ExpeditionGame` (`ExpeditionGame.cs:7`) — 构造时接收 `PlayerProfile` + `ExpeditionRules`，首次发放初始装备。
 - `Enter()` (`:107`)/`StartRun(int)` (`:114`)、`Advance(double)` (`:148`)、`AdvanceCombat(ref double)` (`:153`)、`Descend()` (`:310`)、`Extract()` (`:363`)、`Settle(string)` (`:370`)、`Acknowledge()` (`:384`) — 单趟生命周期；`StartRun` 对 `Profile.expeditionCount++` (`:121`)，`HealBeforeRoom()` (`:296`) 在房间推进时调用。`Advance` 按事件时间推进，帧率不能改变命中顺序。
-- `DefeatEnemy(RunState)` (`ExpeditionGame.cs:238`) — 掉落/房间推进；`EnemyKilled` 事件在 `run.enemyIndex` 推进之前发出 (`:275` 早于 `:277`)。
+- `DefeatEnemy(RunState)` (`ExpeditionGame.cs:238`) — 击杀即 `Profile.AddCoins(coins)` (`:252`，正式/教程两分支都不再写 bag)；`EnemyKilled.Detail` 仍保留 `coin×N`（跳字链路消费）。`EnemyKilled` 事件在 `run.enemyIndex` 推进之前发出。
 - 只读展示属性 (`ExpeditionGame.cs:325`–`:336`)：`EnemyIndex`/`EnemyCount`/`EnemyHp`/`EnemyMaxHp`（转发既有 `EnemyMaxHealth`）/`HeroHp`/`HeroMaxHp`/`RoomIndex`/`RoomCount`/`RoomName`/`AttackInterval`（`1/CombatSpeed`，`<=0` 回退 `1f`）/(`AtGate` `:335`)/(`ExpeditionCount` `:336`)。
 - 战斗事件发出：`Emit(...)` (`:40`)、`CopyCombatEventsAfter(long, List<CombatEvent>)` (`:29`)、`MaxCombatEvents = 256` (`:12`)；九类事件见 gameplay/combat-events.md。
 - `Equip(string)` (`:341`)/`Unequip(string)` (`:350`)/`CanBuy(Purchase)` (`:391`)/`Upgrade(string)` (`:397`)/`Build(string)` (`:412`) — 段间成长，受 `run`/`result` 非空门禁。

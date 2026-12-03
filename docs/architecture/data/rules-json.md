@@ -1,6 +1,6 @@
 # Rules JSON
 
-> last-verified: b6f66dd @ 2026-12-02
+> last-verified: f85dd6c(工作区) @ 2026-12-04
 
 ## 职责范围
 记录唯一数值来源的章节结构，标明每类数值该改在哪里。不负责解析代码（见 core/rules-model.md），不负责物品资产注册（见 data/item-catalog.md）。
@@ -15,7 +15,7 @@
 - `rooms` (`ExpeditionRules.json:3`) — 5 个房间，怪物数 `2,2,3,3,1`；末间为 80 HP Boss 掉落 `eternity`。
 - `upgrades` (`:10`) — 3 组固定配对：attack/mushroom、defense/crystal、health/eternity。
 - `facilities` (`:15`) — `bag`、`warehouse`、`training`（正式设施口径见 v2 设计稿）。
-- `daily` (`:20`) — 正式远征：三容器容量、有限补给、战力常量、层段成长、怪物池、次级掉落、A/B/C 预设与损失比例；本次新增五个调参分组：`policy` (`:24`，策略上下界)、`combat` (`:27`，攻速上限/深度上限/伤害刻度/起始补给)、`drop` (`:29`，掉落概率)、`rating` (`:31`，撤离评估权重与除数)、`loot` (`:33`，`maxMoments`/`preferenceMultiplier`)。DTO 侧对应 `PolicyLimits`/`CombatTuning`/`DropTuning`/`RatingTuning`/`LootTuning`，`DailyExpeditionRules.ApplyDefaults` 补齐缺失段。
+- `daily` (`:20`) — 正式远征：三容器容量、有限补给、战力常量、层段成长、怪物池、次级掉落、A/B/C 预设与损失比例；`bagCapacity`/`warehouseCapacity` (`:21`) 现为 50/1000，真源在 `Core/StorageCapacityDefaults.cs`（JSON 可覆盖）。五个调参分组：`policy` (`:24`，策略上下界)、`combat` (`:27`，攻速上限/深度上限/伤害刻度/起始补给)、`drop` (`:29`，掉落概率)、`rating` (`:31`，撤离评估权重与除数)、`loot` (`:33`，`maxMoments`/`preferenceMultiplier`)，另有 `decision.probabilityGain = 2.0` (`:34`，自动决策继续概率增益)。DTO 侧对应 `PolicyLimits`/`CombatTuning`/`DropTuning`/`RatingTuning`/`LootTuning`/`DecisionTuning`，`DailyExpeditionRules.ApplyDefaults` 补齐缺失段。
 - 物品定义已迁移到 ScriptableObject（见 data/item-catalog.md）；JSON 中的 `catalog`/`items` 段不再承担物品注册。
 
 ## 依赖关系

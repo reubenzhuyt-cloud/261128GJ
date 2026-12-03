@@ -1,6 +1,6 @@
 # Composition Root
 
-> last-verified: 工作区(未提交) @ 2026-12-03
+> last-verified: f85dd6c(工作区) @ 2026-12-04
 
 ## 职责范围
 唯一组合根：把规则、存档、三个视图、分页器、世界层、战斗表现、关卡进度块、分类日志与三张弹层接起来，驱动推进与自动存档，接收场景按钮命令。不实现游戏规则（在 Gameplay），不实现视图内部（在 UI），不持有可见对象的运行时构造（见 rules/no-runtime-construction.md）。
@@ -19,7 +19,10 @@
 - 存档与刷新：`Change(Func<bool>)` (`:850`) → `Save()` (`:869`) → `ProfileStore.Save`；`Capture()` (`:927`) 的 `Signature` (`:957`) 含 `expeditionCount`/`enemyCount`/`roomName`/`atGate` 参与相等与哈希；`Refresh(bool force)` 比对签名，无变化不重绘。`Checkpoint()` (`:902`) 由 OnApplicationPause/Focus/Quit 触发。
 - 清档与自动开打：`CmdClearSaveConfirm()` (`:716`) 五步 `store.DeleteAll()` → `ResetGame()` (`:757`) → `ResetUiBaseline()` (`:770`) → `Save()` → `Refresh(true)`；`TryAutoStartRun()` (`:447`) 一次性自动开新趟，结算后 `AfterSettlement()` (`:844`) 复位 `autoStartTried`。
 - 命令面（`public void`）：`CmdGoToPage`/`CmdSelectBagTab`/`CmdSelectWarehouseTab`/`CmdNextFloor`/`CmdExtract`/`CmdClearSave`/`CmdClearSaveConfirm` (`:716`)/`CmdSettlementHome`/`CmdSettlementRestart`，由 `WireSceneButtons()` 用 `RemoveListener`+`AddListener` 幂等挂接，`OnDestroy` (`:132`) 解绑。
-- `SnapshotMapper` (`SnapshotMapper.cs`) — `BuildP1` (`:35`) 填 `Chapter = run?.depth ?? 1`（与 Floor 同源）、战斗/门/远征计数字段；`BuildP2`/`Items`/`TutorialSettlement`/`DaySettlement`；纯静态，不持平衡数值。
+- `SnapshotMapper` (`SnapshotMapper.cs`) — `BuildP1` 填 `Chapter = run?.depth ?? 1`（与 Floor 同源）、战斗/门/远征计数字段，且 `Gold = profile.coinBalance` (`:31`)、`ContinueProbability`/`PresetIndex` 来自 `game.Evaluate` (`:61`–`:62`)；`Items()`/`Materials()` 用 `IsWalletOnly` (`:97`) 跳过 `coin`；`BuildP2.gold` 同取钱包余额 (`:74`)；`BuildP2`/`TutorialSettlement`/`DaySettlement`；纯静态，不持平衡数值。
+- 王国币钱包接线：`OnGoldPillClicked` (`GameBootstrapper.cs:740`) 订阅 `p1.GoldPill.Clicked`（幂等挂接 `:172`/`:224`），用 `ItemEntry.From("coin", profile.coinBalance, rules)` 打开 `itemSheet`（余额 ≤0 不弹）；`TopInfoBar.SetRunMode` 不再隐藏 `goldPill`，`GoldPill` 只读属性 (`TopInfoBar.cs:35`) 透传到 `P1View`。`Signature` 新增 `coinBalance` (`:1148`/`:1171`) 参与相等与哈希。
+- 音效接线：`audio` 引用在启动 `ApplyProfile` + `RequestBgm(Explore)`，偏好回调同步音量，`Cmd*` 入口播 UiClick/UiConfirm，`ApplyBattleStage` 事件循环经 `CombatSfxMap` 播战斗音并切 Combat/Result BGM（见 ui/audio.md）。
+- 跳字接线：`WireBattleStage` 调 `battleStage.BindFloatingText(spawner, resolveName, resolveRarity)`，解析器用 `rules.catalog` + `UiTheme.RarityOf` 在 Bootstrap 实现（UI 层不持规则目录）。
 
 ## 依赖关系
 - 上游: core/data/gameplay/ui 四层 + Unity.ugui；data/game-log.md（日志门面）；gameplay/combat-events.md（事件流）。`XTween.Runtime` 仅由 UI 的 `Common/UiTween.cs` 触达。
@@ -34,7 +37,10 @@
 - Gameplay 不暴露变更事件，靠 `Signature` 逐帧比对；新增影响 UI 的字段必须加进 `Capture()` (`:927`) 的签名（含战斗与远征计数），否则界面不刷新。战斗一次性动画不走签名 diff，而走事件流游标，避免同帧多攻击被压成一次。
 - 场景按钮的 C# 订阅统一由本类 `Cmd*` 持久监听器转发，不要在视图里重新订阅，否则双触发。
 - 本类持有 `File.*` 是合规的（Bootstrap 层允许），UI 层禁止；不要把这些保存逻辑下移到视图脚本。
-- PlayMode 上次实测 8/8 通过；工作区改动未提交，未做新的 Unity 全量验证。
+- v1→v2 存档升级：旧档 `coin` 条目在 `PlayerProfile.Validate` 中直接清零（不折算余额），用户已确认；清档后 `ResourcePill.prefab` 尚无 Button/`raycastTarget`，`Clicked` 不触发（仅 `Warn`），需 unitymaster 补接线。
+- `GameBootstrapper.audio` (`:61`) 已在工作区场景接线（指向 `/Game UI/Pages/Track/P2/Bootstrapper/Audio` 的 `AudioService`），旧 `IsKnownWiringGap` 的「audio」白名单应删除；跳字 `dropPrefab`/`dropLayer` 仍未接线，保留放行。
+- `Bootstrap/AssemblyInfo.cs`（工作区新增，`InternalsVisibleTo("Expedition.Navigation.EditModeTests")`）+ 测试 asmdef 增加 `Expedition.Bootstrap` 引用，使 EditMode 可直接断言 `SnapshotMapper`。
+- 工作区改动未提交，未做本仓库 Unity 全量验证；镜像工程各轮实测见各 delta 原始验证（最新一轮 EditMode 513/513、PlayMode 10/10）。
 
 ## Links
 - Parent: INDEX.md

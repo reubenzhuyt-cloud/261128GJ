@@ -30,7 +30,8 @@
 - 禁止：`new GameObject(...)`、`CreatePrimitive`、运行时拼 `MeshFilter`/`MeshRenderer`/`Collider`、代码构建 UI 层级、给可视对象 `AddComponent` 补渲染/UI 组件、引用为 null 时兜底生成占位物、用 `Resources.Load` 拿预制体。
 - 引用为 null 就 `Debug.LogError`（经 `GameLog.Error`）并跳过表现，不得静默补建——这是唯一的缺失处理路径。
 - 例外只有非可见诊断对象（如截图用的临时 `RenderTexture`、临时相机参数覆盖），必须 `finally` 还原或释放；见 `UiScreenshotRunner.CaptureWorld`（经 ui/debug-probes.md）。
-- 判例：`BattleStageView` 的槽位必须引用 `/Game/P1/Enemy1`、`Enemy1 (1)`、`Enemy1 (2)`;`StageProgressView` 若运行时拼标签与符号属违规，必须改为场景占位。
+- 判例：`BattleStageView` 的槽位必须引用 `/Game/P1/Enemy1`、`Enemy1 (1)`、`Enemy1 (2)`；`StageProgressView` 若运行时拼标签与符号属违规，必须改为场景占位。
+- 跳字/掉落池（ui/floating-text.md）的 `Rent()`/`RentDrop()` 只 `Instantiate` 已有 `FloatingText.prefab`/`DropDown.prefab` 并挂到序列化 `layer`/`dropLayer`，播完 `SetActive(false)` 回收；`DropDownView` 自写重力积分，不建 Rigidbody/Collider。缺引用 `GameLog.Error` 后跳过，不兜底补建。
 - 曾存在的 `GameBootstrapper.EnsureBattleStage()`（运行时 `new GameObject` + `AddComponent`）已删除；不要恢复。世界层兜底 `EnsureWorldLayer()` 建的是空宿主 + `GameManager`（非可见对象），不属于本约定的禁止范围。
 
 ## Links

@@ -1,6 +1,6 @@
 # Daily Loop
 
-> last-verified: b6f66dd @ 2026-12-02
+> last-verified: f85dd6c(工作区) @ 2026-12-04
 
 ## 职责范围
 拥有教程后的正式远征日循环：按本地时间 08:00–18:00 推进、同日离线补算、策略预设与整趟结算。不负责场景展示，不直接读写存档。
@@ -18,6 +18,8 @@
 - `AdvanceDaily(DateTimeOffset)` (`:131`) — 在线与补算共用的主入口；`BeginDay(int)` (`:190`)、`StartFormalRun()` (`:246`)、`ReturnHome(long)` (`:254`)、`RecordRun(...)` (`:268`)。
 - `LoseGear()` (`:284`)、`ReplaceLostGear(string)` (`:317`)、`FloorDifficulty(int)` (`:352`)、`ExpectedDrop(...)` (`:365`)、`ApplySecondaryDrops(...)` (`:372`)、`PickupValue(...)` (`:414`) — 损失、难度与掉落口径。
 - `ClockWentBack(DateTimeOffset)` (`:40`) — 时间回退检测；18:00 归途截止在 `AdvanceDaily` 内处理。
+- 自动决策只读预测：`RiskScore(run,preset)` 与 `Evaluate(DateTime) → DecisionForecast` (`DailyExpedition.cs:351`，不推进时间游标、不写 decision、不改 preset)；`DecisionMath.ContinueProbability = clamp01(0.5 + (threshold - risk) * probabilityGain)` (`Core/DecisionForecast.cs:40`，gain 来自 `daily.decision.probabilityGain=2.0`)。撤离/继续的实际结果仍由 `RetreatReason` 决定。
+- 王国币：`BuyPotion`/`Sell` 读写 `Profile.coinBalance`，`BuyPotion` 用 `TrySpendCoins`，`Sell` 用 `AddCoins` (`DailyExpedition.cs:100`–`:111`)；`ReturnHome`/`RecordRun` 的搬运循环天然只含实物（币不在 bag/warehouse）。
 
 ## 依赖关系
 - 上游: core/domain-types.md、core/rules-model.md、gameplay/RunSimulation、data/RulesJson。
@@ -33,6 +35,7 @@
 - `AdvanceDaily` 必须与 `ExpeditionGame.Advance` 配合；单独调用不会推进当前趟战斗。
 - delta「正式远征日循环和离线结算」已并入：三容器、有限补给、战报、装备损失、次日整备快照、旧档武器槽迁移、18:00 归途截止。最终实测 EditMode 41/41（含新增 `FormalPolicyAffectsTheCurrentRunAtItsNextDecision`、`CutoffTransfersOnlyStagedRewardsAndCannotCreditTwice`、`CatchUpUsesTheSameResultsAsOnlineTicksAndSkipsPreviousDays`）、PlayMode 8/8。
 - 设计稿把撤离判定唯一固定在关卡之间（X-5 Boss 结算后），`ForceRetreatBeforeBoss` 已删除改用 `HpRetreatThreshold`；代码当前使用预设字段 `healthLine`，与设计稿字段名的对齐**仍未验证**。
+- 继续概率公式中「门槛越高 = 越愿意继续」（激进预设概率高于保守），与直觉相反；改公式前先确认产品口径。`RiskScore` 权重随预设变化，`Evaluate` 只保证与 `RetreatReason` 同源。
 - 平衡常量硬编码债务**已解决**：原 `:75`–`:76`、`:192`、`:203`、`:243`、`:336`–`:341`、`:359`–`:362`、`:386`、`:419` 的字面量已机械抽取到 JSON `daily` 五分组，行为不变。
 - 模块已迁到 `Assets/Scripts/Gameplay/`，最终状态 0 error / 0 warning；上述锚点已按当前源码校正。
 

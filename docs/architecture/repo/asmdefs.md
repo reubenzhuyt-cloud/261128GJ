@@ -1,6 +1,6 @@
 # Assembly Definitions
 
-> last-verified: 工作区(未提交) @ 2026-12-03
+> last-verified: f85dd6c(工作区) @ 2026-12-04
 
 ## 职责范围
 记录运行时、编辑器与测试程序集的名称、引用边与平台限制，用于校验单向依赖。不负责目录路径语义（见 repo/layout.md），不负责第三方程序集（见 repo/third-party.md）。
@@ -24,7 +24,7 @@
 - `Expedition.UI` (`Expedition.UI.asmdef`) — → Core、Data、Gameplay、Unity.ugui、XTween.Runtime、**Unity.InputSystem**（`.meta` GUID `06d838522c3c72d46a2ce5a308b943c8` 由旧 `Expedition.Navigation` 沿用）。
 - `Expedition.Bootstrap` (`Expedition.Bootstrap.asmdef`) — → Core、Data、Gameplay、UI、Unity.ugui；含 `GameBootstrapper.cs`、`SnapshotMapper.cs`。
 - `Expedition.Editor` (`Expedition.Editor.asmdef`) — `rootNamespace: ExpeditionAnew.EditorTools`，`includePlatforms: ["Editor"]`，`optionalUnityReferences: ["TestAssemblies"]`；→ Core/Data/Gameplay/UI/Bootstrap、Unity.ugui、XTween.Runtime。入口：`CompileProbe`、`PlayModeSuiteRunner`、`UiScreenshotRunner`（`-executeMethod`）。
-- 测试程序集 `Expedition.Navigation.EditModeTests` / `Expedition.Navigation.PlayModeTests` — 名称沿用旧值，引用 Core/Data/Gameplay/UI/Unity.ugui；EditMode 另含 `Expedition.Editor`（`Expedition.Navigation.EditModeTests.asmdef:3`，帧动画资产填充工具引入）；EditMode 为 Editor-only，PlayMode 无平台限制。
+- 测试程序集 `Expedition.Navigation.EditModeTests` / `Expedition.Navigation.PlayModeTests` — 名称沿用旧值，引用 Core/Data/Gameplay/UI/Unity.ugui；EditMode 另含 `Expedition.Editor` 与 **`Expedition.Bootstrap`**（`Expedition.Navigation.EditModeTests.asmdef:3`，为直接断言 `SnapshotMapper` 而加，配 `Bootstrap/AssemblyInfo.cs` 的 `InternalsVisibleTo("Expedition.Navigation.EditModeTests")`）；EditMode 为 Editor-only，PlayMode 无平台限制。
 - `XTween.Runtime` / `XTween.Editor` — 见 repo/third-party.md。
 
 ## 依赖关系

@@ -1,6 +1,6 @@
 # PlayMode Tests
 
-> last-verified: 工作区(未提交) @ 2026-12-03
+> last-verified: f85dd6c(工作区) @ 2026-12-04
 
 ## 职责范围
 对真实 `ExpeditionPreview` 场景做端到端覆盖：启动装配、三页导航、仓库格、弹层、偏好与战斗推进。驱动新版公开 API，不再引用 legacy UI。
@@ -28,8 +28,11 @@
 - 场景按精确路径加载；改名或移动会打断全部用例。
 - 仓库格用例已从「6 列」改为按行优先布局断言（`BagGridLaysOutRowMajorFromTopLeft`），列数由预制体尺寸推导，不要再断言固定 6 列。
 - 战斗表现改走 `BattleStageView` + `CombatEvent` 事件流（见 gameplay/combat-events.md），用例不再引用已删除的 `PlayerHudView` 等旧战斗脚本。
-- `IsKnownWiringGap` 白名单放行 `battleStage`/`progress`/`slots`/`heroBar` 四条场景接线缺口诊断（工作区未提交）；`BattleStage`/`Progress` 节点与引用接好后这些条目会自然消失，应同步删除白名单，否则真实回归会被掩盖。
-- 最终实测 **8/8 通过**；旧「按 legacy UI 编写、正在迁移」记录已作废。
+- `IsKnownWiringGap` 白名单放行 `battleStage`/`progress`/`slots`/`heroBar`、`strategyPanel`/`decisionRate`、`[FloatingTextSpawner] dropPrefab`/`dropLayer` 等场景接线缺口（工作区未提交）；音频 `audio` 已接线，其放行条目应删除。接线缺口完成后逐条删除白名单，否则真实回归会被掩盖。
+- `P2ScrollPositionSurvivesRepeatedRefresh` 回归「P2 上下滑动不生效」：`P2View.RefreshFromState` 改为按装备指纹 `GearStamp` 判定，只在装备集合变化时滚回顶部；首帧绑定仍复位到顶部。
+- `WarehouseGridVirtualizesInsteadOfInstantiatingEveryCell` 断言 1000 格仓库 `InstanceCount < 500`（虚拟化）。
+- `StageText` 节点已由用户有意删除，两处 `FindText(..., "StageText")` 断言已移除；场景仍残留 `stageText: {fileID: 0}` 空键（Unity 静默忽略）。
+- 最新镜像实测 **10/10 通过**；旧「按 legacy UI 编写、正在迁移」记录已作废。
 - 新增 UI 公开 API 或改 `GameBootstrapper` 序列化字段必须同步本测试与场景，否则端到端覆盖失效。
 
 ## Links
