@@ -1,0 +1,102 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 37cf84f026909df479ad8a24b77210c4, type: 3}
+  m_Name: AudioLibrary
+  m_EditorClassIdentifier: Expedition.UI::ExpeditionAnew.UI.Audio.AudioLibrary
+  music:
+  - clip: {fileID: 8300000, guid: 19049a3292a8d9a49b68408765da284f, type: 3}
+    loop: 1
+    volume: 1
+  - clip: {fileID: 8300000, guid: fb0e6774b80e9d048a9bad4ff4f55f81, type: 3}
+    loop: 1
+    volume: 1
+  - clip: {fileID: 8300000, guid: bca5563f1e9188f49a8d57313f1f2b33, type: 3}
+    loop: 1
+    volume: 1
+  - clip: {fileID: 8300000, guid: 4b21dc6af0ca25943a32640512400263, type: 3}
+    loop: 1
+    volume: 1
+  - clip: {fileID: 8300000, guid: 4fa9b529e92aa4a4391741f8937fadec, type: 3}
+    loop: 1
+    volume: 1
+  - clip: {fileID: 8300000, guid: 6377f891e73badc4e93d70418387b440, type: 3}
+    loop: 1
+    volume: 1
+  - clip: {fileID: 8300000, guid: 4d301db2370619b48942c93c2649abb0, type: 3}
+    loop: 1
+    volume: 1
+  - clip: {fileID: 8300000, guid: bb1484021924ec34f81f89bf9021175a, type: 3}
+    loop: 1
+    volume: 1
+  - clip: {fileID: 8300000, guid: 585f3752f62690547b10628ba51954fa, type: 3}
+    loop: 1
+    volume: 1
+  sfx:
+  - id: 0
+    clip: {fileID: 8300000, guid: 9a420c5df375042488e9ea9bf3001b2c, type: 3}
+    volume: 1
+    pitch: 1
+  - id: 1
+    clip: {fileID: 8300000, guid: d0ff3aa9e1a32084294f3a3e06681a6a, type: 3}
+    volume: 1
+    pitch: 1
+  - id: 2
+    clip: {fileID: 8300000, guid: d040eeeb490be2b4b85e20b343fdbdb3, type: 3}
+    volume: 1
+    pitch: 1
+  - id: 3
+    clip: {fileID: 8300000, guid: 9168fa6ccf3e1c7488079e58a7598a87, type: 3}
+    volume: 1
+    pitch: 1
+  - id: 4
+    clip: {fileID: 8300000, guid: b14efebb3f617ed44a68d011b01452d0, type: 3}
+    volume: 1
+    pitch: 1
+  - id: 5
+    clip: {fileID: 8300000, guid: 72267b092920ae4459e4836d65428692, type: 3}
+    volume: 1
+    pitch: 1
+  - id: 6
+    clip: {fileID: 8300000, guid: ab2ffe2f289cf9c4c8b9750017578a29, type: 3}
+    volume: 1
+    pitch: 1
+  - id: 7
+    clip: {fileID: 8300000, guid: 97e4e9beb906f0b48b594b77835714d4, type: 3}
+    volume: 1
+    pitch: 1
+  - id: 8
+    clip: {fileID: 8300000, guid: fddb8a7e2ece94841a0d092fd8bcc7e4, type: 3}
+    volume: 1
+    pitch: 1
+  - id: 9
+    clip: {fileID: 8300000, guid: 8f023835a15274e4a86242e68f33ab52, type: 3}
+    volume: 1
+    pitch: 1
+  - id: 10
+    clip: {fileID: 8300000, guid: c957fe7be7af41945b95c48127628ed8, type: 3}
+    volume: 1
+    pitch: 1
+  - id: 11
+    clip: {fileID: 8300000, guid: 01d9478f614a23e49965a50d86d17b75, type: 3}
+    volume: 1
+    pitch: 1
+  - id: 12
+    clip: {fileID: 8300000, guid: 07c4e91713f1dfc43b71e29e84a85e0d, type: 3}
+    volume: 1
+    pitch: 1
+  states:
+  - state: 1
+    trackIndices: 000000000100000002000000030000000400000005000000060000000700000008000000
+  - state: 2
+    trackIndices: 000000000100000002000000030000000400000005000000060000000700000008000000
+  - state: 3
+    trackIndices: 000000000100000002000000030000000400000005000000060000000700000008000000
