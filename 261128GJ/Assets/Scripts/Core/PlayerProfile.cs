@@ -15,7 +15,7 @@ namespace ExpeditionAnew.Core
         public int room, enemyIndex, enemyHealth, health;
         public double untilPlayer, untilEnemy;
         [JsonProperty(Required = Required.Default)] public double attackRemainder, damageRemainder;
-        public uint random;
+        [JsonProperty(Required = Required.Default)] public uint random;
         public Dictionary<string, int> bag = new();
         [JsonProperty(Required = Required.Default)] public List<string> bagOrder = new();
         [JsonProperty(Required = Required.Default)] public List<string> moments = new();
@@ -43,6 +43,8 @@ namespace ExpeditionAnew.Core
         [JsonProperty(Required = Required.Default)] public float musicVolume = 1;
         [JsonProperty(Required = Required.Default)] public bool soundEffects = true;
         [JsonProperty(Required = Required.Default)] public bool vibration = true;
+        /// <summary>累计发起的远征次数，用于 UI 显示 "远征编号: loop N"。0 表示还没开始过。</summary>
+        [JsonProperty(Required = Required.Default)] public int expeditionCount;
         [JsonProperty(Required = Required.Default)] public string lastOutcome;
         public Dictionary<string, int> inventory = new(), facilities = new();
         [JsonProperty(Required = Required.AllowNull)] public RunState run;
@@ -72,16 +74,18 @@ namespace ExpeditionAnew.Core
             }
             daily?.Validate(rules, run);
             if (run == null) return;
+            if (run.random == 0) run.random = DeriveSeed(run);
             if (!Guid.TryParse(run.id, out _) || run.room < 0 || run.room >= rules.rooms.Length)
                 throw new InvalidDataException("进行中的远征编号无效");
             var room = rules.rooms[run.room];
             var day = daily?.day;
             int healthLimit = day?.maxHealth ?? maxHealth;
-            double speed = day?.attackSpeed ?? attackSpeed;
-            long enemyLimit = day == null ? (long)room.health * run.depth :
-                ExpeditionMath.ScaledHealth(rules, run.depth, run.room);
+            // Tutorial speed is capped by CombatSpeed, so the timer bound must use the same capped value.
+            double speed = day?.attackSpeed ?? Math.Min(rules.daily.combat.attackSpeedCap, attackSpeed);
+            // Both modes spawn via ScaledHealth now, so the timer/health bounds must use it too.
+            long enemyLimit = ExpeditionMath.ScaledHealth(rules, run.depth, run.room);
             if (run.enemyIndex < 0 || run.enemyIndex >= room.count || run.health <= 0 || run.health > healthLimit ||
-                run.depth < 1 || (day != null && run.depth > 20) || (run.atGate ? run.room != 4 || run.enemyHealth != 0 : run.enemyHealth <= 0) || run.enemyHealth > enemyLimit || run.random == 0 ||
+                run.depth < 1 || (day != null && run.depth > 20) || (run.atGate ? run.room != 4 || run.enemyHealth != 0 : run.enemyHealth <= 0) || run.enemyHealth > enemyLimit ||
                 !(run.untilPlayer > 0 && run.untilPlayer <= 1 / speed) || !(run.untilEnemy >= (run.atGate ? 0 : double.Epsilon) && run.untilEnemy <= 1))
                 throw new InvalidDataException("远征血量或计时无效");
             if (!(run.attackRemainder >= 0 && run.attackRemainder < 1 &&
@@ -92,6 +96,23 @@ namespace ExpeditionAnew.Core
                 run.bagOrder.Count != run.bag.Count || !run.bagOrder.ToHashSet().SetEquals(run.bag.Keys) ||
                 run.bag.Count > day.bagCapacity || run.bag.Any(x => x.Value == 0 || !rules.catalog.ContainsKey(x.Key))))
                 throw new InvalidDataException("正式远征背包无效。");
+        }
+
+        // 重播种必须确定性：同一份存档重复加载要得到同一串战斗随机数。
+        // string.GetHashCode() 每进程随机化，跨进程不稳定，因此手写 FNV-1a。
+        private static uint DeriveSeed(RunState run)
+        {
+            unchecked
+            {
+                uint hash = 2166136261u;
+                if (!string.IsNullOrEmpty(run.id))
+                    foreach (char c in run.id)
+                        hash = (hash ^ c) * 16777619u;
+                hash = (hash ^ (uint)run.depth) * 16777619u;
+                hash = (hash ^ (uint)run.room) * 16777619u;
+                hash = (hash ^ (uint)run.enemyIndex) * 16777619u;
+                return hash | 1u;
+            }
         }
 
         private static void ValidateCounts(Dictionary<string, int> entries)

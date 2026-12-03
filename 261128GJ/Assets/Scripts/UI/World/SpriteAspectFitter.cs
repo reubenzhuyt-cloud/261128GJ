@@ -1,4 +1,5 @@
 using UnityEngine;
+using ExpeditionAnew.Data;
 
 namespace ExpeditionAnew.UI
 {
@@ -127,8 +128,8 @@ namespace ExpeditionAnew.UI
             }
 
             warnedMissing = true;
-            Debug.LogWarning(
-                $"[SpriteAspectFitter] 取不到贴图（{name}），localScale 保持不变。", this);
+            GameLog.WarnAlways(LogCategory.World,
+                $"[SpriteAspectFitter] 取不到贴图（{name}），localScale 保持不变。");
         }
 
         private void Awake()

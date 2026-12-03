@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using ExpeditionAnew.Data;
 
 namespace ExpeditionAnew.UI
 {
@@ -222,6 +223,25 @@ namespace ExpeditionAnew.UI
                  "仍是权威；此项只在按钮尚未挂持久监听器时补一份，避免圆点变成死 UI。")]
         [SerializeField] private DotBinding[] dotButtons = Array.Empty<DotBinding>();
 
+        /// <summary>
+        /// 圆点按钮的只读视图（按 <see cref="dots"/> 顺序）。场景里所有 onClick 持久监听器都是空的，
+        /// 因此由组合根用这份引用把圆点接到命令面；本类自己的圆点逻辑（高亮/尺寸）完全不动。
+        /// </summary>
+        public IReadOnlyList<Button> DotButtons
+        {
+            get
+            {
+                if (dots == null || dots.Count == 0) return Array.Empty<Button>();
+                var buttons = new List<Button>(dots.Count);
+                for (int i = 0; i < dots.Count; i++)
+                {
+                    var dot = dots[i];
+                    buttons.Add(dot ? dot.GetComponent<Button>() : null);
+                }
+                return buttons;
+            }
+        }
+
         [Header("尺寸")]
         [SerializeField] private float pageWidth;
         [SerializeField] private MonoBehaviour tweenProvider;
@@ -380,7 +400,7 @@ namespace ExpeditionAnew.UI
         private void LogGesture(string message)
         {
             if (!logGestures) return;
-            Debug.Log($"[PagerDBG] {message}");
+            GameLog.Ui($"[PagerDBG] {message}");
         }
 
         /// <summary>`activePointerId` 的展示形式，-1 时明确写 none，避免和 0 号指针混淆。</summary>
@@ -936,7 +956,7 @@ namespace ExpeditionAnew.UI
             if (!staleGuardWarned)
             {
                 staleGuardWarned = true;
-                Debug.LogWarning($"[PagePager] 手势超过 {Tuning.StaleGestureSeconds}s 没有指针按住，已强制收尾。");
+                GameLog.WarnAlways(LogCategory.UI, $"[PagePager] 手势超过 {Tuning.StaleGestureSeconds}s 没有指针按住，已强制收尾。");
             }
 #endif
             CancelGesture();
@@ -1079,7 +1099,7 @@ namespace ExpeditionAnew.UI
         private void WarnPage(int page, string why)
         {
             if (!warnedPages.Add(page)) return;
-            Debug.LogWarning($"[PagePager] 页 {page} 缺少序列化引用「{why}」，在绑定补上之前该页不参与过渡。");
+            GameLog.WarnAlways(LogCategory.UI, $"[PagePager] 页 {page} 缺少序列化引用「{why}」，在绑定补上之前该页不参与过渡。");
         }
 
         // ------------------------------------------------------------------ 翻页
@@ -1335,7 +1355,7 @@ namespace ExpeditionAnew.UI
         private void WarnCurrentPageAlpha(int page, float computed)
         {
             if (!warnedAlphaPages.Add(page)) return;
-            Debug.LogWarning($"[PagerDBG] 页 {page} 是 CurrentPage 但算出的 alpha={computed:F2}" +
+            GameLog.WarnAlways(LogCategory.UI, $"[PagerDBG] 页 {page} 是 CurrentPage 但算出的 alpha={computed:F2}" +
                              $"（from==to 且无手势/回弹），已强制按 alpha=1、可交互写入。" +
                              "轨道位置与 CurrentPage 可能已经不一致。");
         }
@@ -1735,7 +1755,7 @@ namespace ExpeditionAnew.UI
                 if (!entry.button)
                 {
                     if (warnedDots.Add(entry.page))
-                        Debug.LogWarning($"[PagePager] 圆点兜底接线里页 {entry.page} 的按钮为空，已跳过。");
+                        GameLog.WarnAlways(LogCategory.UI, $"[PagePager] 圆点兜底接线里页 {entry.page} 的按钮为空，已跳过。");
                     continue;
                 }
 
@@ -1784,7 +1804,7 @@ namespace ExpeditionAnew.UI
             if (!dotsWarned && dotPages.Length != dots.Count)
             {
                 dotsWarned = true;
-                Debug.LogWarning($"[PagePager] dotPages({dotPages.Length}) 与 dots({dots.Count}) 数量不一致，多出的圆点按顺序高亮。");
+                GameLog.WarnAlways(LogCategory.UI, $"[PagePager] dotPages({dotPages.Length}) 与 dots({dots.Count}) 数量不一致，多出的圆点按顺序高亮。");
             }
             return dotPages[dotIndex];
         }

@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using ExpeditionAnew.Data;
 
 namespace ExpeditionAnew.UI
 {
@@ -111,7 +112,7 @@ namespace ExpeditionAnew.UI
                 if (!warnedNoShowPlane)
                 {
                     warnedNoShowPlane = true;
-                    Debug.LogWarning($"[{nameof(ItemDetailSheet)}] 缺少序列化引用「showPlaneRenderer」，展示底板不随稀有度着色。");
+                    GameLog.WarnAlways(LogCategory.UI, $"[{nameof(ItemDetailSheet)}] 缺少序列化引用「showPlaneRenderer」，展示底板不随稀有度着色。");
                 }
                 return;
             }
@@ -127,7 +128,7 @@ namespace ExpeditionAnew.UI
             if (!inspector && !warnedNoInspector)
             {
                 warnedNoInspector = true;
-                Debug.LogWarning($"[{nameof(ItemDetailSheet)}] 缺少序列化引用「inspector」，物品检视旋转不可用。");
+                GameLog.WarnAlways(LogCategory.UI, $"[{nameof(ItemDetailSheet)}] 缺少序列化引用「inspector」，物品检视旋转不可用。");
             }
 
             if (!entry.IsValid)
@@ -223,7 +224,7 @@ namespace ExpeditionAnew.UI
                 if (!warnedNoTexture)
                 {
                     warnedNoTexture = true;
-                    Debug.LogWarning($"[{nameof(ItemDetailSheet)}] 缺少序列化引用「artTexture」，立绘 RenderTexture 无法显示。");
+                    GameLog.WarnAlways(LogCategory.UI, $"[{nameof(ItemDetailSheet)}] 缺少序列化引用「artTexture」，立绘 RenderTexture 无法显示。");
                 }
                 return;
             }
@@ -231,7 +232,7 @@ namespace ExpeditionAnew.UI
             if (iconTexture == null && !warnedNoIconTexture)
             {
                 warnedNoIconTexture = true;
-                Debug.LogWarning($"[{nameof(ItemDetailSheet)}] 缺少序列化引用「iconTexture」，立绘区将为空。");
+                GameLog.WarnAlways(LogCategory.UI, $"[{nameof(ItemDetailSheet)}] 缺少序列化引用「iconTexture」，立绘区将为空。");
             }
 
             if (artTexture.texture != iconTexture) artTexture.texture = iconTexture;

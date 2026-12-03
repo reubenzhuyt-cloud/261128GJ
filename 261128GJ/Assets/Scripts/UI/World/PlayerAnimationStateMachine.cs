@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using ExpeditionAnew.Data;
 
 namespace ExpeditionAnew.UI
 {
@@ -215,8 +216,8 @@ namespace ExpeditionAnew.UI
             }
 
             warnedMissingState = key;
-            Debug.LogWarning(
-                $"[PlayerAnimationStateMachine] 状态「{state}」没有配置 clipId（{name}），保持当前状态。", this);
+            GameLog.WarnAlways(LogCategory.Animation,
+                $"[PlayerAnimationStateMachine] 状态「{state}」没有配置 clipId（{name}），保持当前状态。");
         }
 
         private void WarnMissingClipOnce(string clipId)
@@ -227,8 +228,8 @@ namespace ExpeditionAnew.UI
             }
 
             warnedMissingClipId = clipId;
-            Debug.LogWarning(
-                $"[PlayerAnimationStateMachine] 动画库里找不到 clip「{clipId}」（{name}），保持当前状态。", this);
+            GameLog.WarnAlways(LogCategory.Animation,
+                $"[PlayerAnimationStateMachine] 动画库里找不到 clip「{clipId}」（{name}），保持当前状态。");
         }
     }
 }

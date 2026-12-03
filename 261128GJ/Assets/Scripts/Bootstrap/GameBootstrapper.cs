@@ -6,6 +6,7 @@ using ExpeditionAnew.Data;
 using ExpeditionAnew.Gameplay;
 using ExpeditionAnew.UI;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace ExpeditionAnew.Bootstrap
 {
@@ -24,12 +25,18 @@ namespace ExpeditionAnew.Bootstrap
         /// <summary>清档第一步的提示文案（尚未删除任何东西）。</summary>
         private const string ClearSavePrompt = "再次点击以确认清除存档";
 
-        /// <summary>清档第二步的提示文案：ProfileStore 还没有 DeleteAll()。</summary>
-        private const string ClearSaveUnavailable = "清除存档不可用：存档层缺少删除接口";
+        /// <summary>清档完成后的提示文案。</summary>
+        private const string ClearSaveDone = "存档已清除";
+
+        /// <summary>清档失败时的提示前缀，后接异常消息。</summary>
+        private const string ClearSaveFailed = "清除存档失败：";
 
         [Header("数据")]
         [SerializeField] private TextAsset rulesConfiguration;
         [SerializeField] private ExpeditionItemCatalog catalog;
+
+        [Tooltip("日志分类开关资产。为空时回落到默认（只开战斗）。")]
+        [SerializeField] private GameLogSettings logSettings;
 
         [Header("页面")]
         [SerializeField] private P1View p1;
@@ -39,6 +46,12 @@ namespace ExpeditionAnew.Bootstrap
 
         [Tooltip("界面背后的世界层状态机；缺失时只告警，不影响 UI 翻页。")]
         [SerializeField] private GameManager world;
+
+        [Tooltip("P1 世界层的战斗表现（场景里的 Enemy1..3 + 血条）。必须由场景引用注入，缺失时报错并跳过。")]
+        [SerializeField] private BattleStageView battleStage;
+
+        [Tooltip("兜底世界层用：世界根（Game/P1..P3）所在层级里的相机。为空时从 Bootstrapper 根节点找 Game。")]
+        [SerializeField] private Camera worldCamera;
 
         [Header("弹层")]
         [SerializeField] private ItemDetailSheet itemSheet;
@@ -50,12 +63,16 @@ namespace ExpeditionAnew.Bootstrap
 
         private readonly HashSet<string> warned = new();
         private readonly HashSet<string> settledResults = new();
+        private readonly List<UnityEngine.Events.UnityAction> dotActions = new();
         private StorageGridView[] p1Grids = Array.Empty<StorageGridView>();
         private ProfileStore store;
+        private ExpeditionRules rules;
         private ExpeditionGame game;
         private EquipmentEntry candidate;
         private Signature signature;
         private bool initialized;
+        private bool sceneButtonsWired;
+        private bool autoStartTried;
         private float nextFormalTick;
         private float nextAutosave;
         private int daySettlementDate;
@@ -63,12 +80,18 @@ namespace ExpeditionAnew.Bootstrap
         private bool clearSaveArmed;
         private string saveStatus = "已载入";
 
+        /// <summary>已消费到的战斗事件序号。UI 只按序消费增量，不再靠快照 diff 猜事件。</summary>
+        private long consumedCombatSequence;
+        private readonly List<CombatEvent> pendingCombatEvents = new();
+
         public Func<DateTimeOffset> LocalClock { get; set; } = () => DateTimeOffset.Now;
         public PlayerProfile Profile => game?.Profile;
-        public ExpeditionRules Rules => game?.Rules;
+        public ExpeditionRules Rules => game?.Rules ?? rules;
 
         private void Awake()
         {
+            GameLog.Apply(logSettings);
+
             if (!catalog || !rulesConfiguration)
             {
                 if (!catalog) Warn(nameof(catalog));
@@ -79,16 +102,23 @@ namespace ExpeditionAnew.Bootstrap
 
             try
             {
-                var rules = catalog.LoadRules(rulesConfiguration);
+                rules = catalog.LoadRules(rulesConfiguration);
                 store = new ProfileStore(Path.Combine(Application.persistentDataPath, SaveFolder), rules);
-                game = new ExpeditionGame(store.Load(), rules);
+                game = CreateGame();
+                GameLog.Run($"规则载入 {rules.rooms.Length} 房 · 存档 {store.PathName}");
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[GameBootstrapper] 初始化失败：{ex.Message}");
+                GameLog.Error(LogCategory.Save, $"[GameBootstrapper] 初始化失败：{ex.Message}");
                 DisableInput();
             }
         }
+
+        /// <summary>
+        /// 用现有 store + rules 构造游戏。清档后重建内存态与启动装配共用这一处，
+        /// 保证「新档」与「首次启动」走完全相同的构造路径（含初始装备发放）。
+        /// </summary>
+        private ExpeditionGame CreateGame() => new(store.Load(), rules);
 
         private void Start()
         {
@@ -99,9 +129,9 @@ namespace ExpeditionAnew.Bootstrap
             initialized = true;
             Refresh(true);
         }
-
         private void OnDestroy()
         {
+            UnwireSceneButtons();
             if (pager) pager.PageChanged -= OnPageChanged;
             for (int i = 0; i < p1Grids.Length; i++)
                 if (p1Grids[i]) p1Grids[i].CellSelected -= OnItemSelected;
@@ -132,7 +162,9 @@ namespace ExpeditionAnew.Bootstrap
 
             // 世界画面呈现器是可选扩展：场景里还没搭建时静默跳过，不按「缺少序列化引用」告警
             // （那会被验收用例判为接线失败）。OnPageChanged 里同样做了空值保护。
+            EnsureWorldLayer();
             if (world) world.ApplyPage(pager ? pager.CurrentPage : 0);
+            WireBattleStage();
 
             if (p1)
             {
@@ -168,11 +200,217 @@ namespace ExpeditionAnew.Bootstrap
                 settlementSheet.RestartClicked += OnSettlementRestart;
             }
             else Warn(nameof(settlementSheet));
+
+            WireSceneButtons();
+        }
+
+        /// <summary>
+        /// 场景按钮接线：场景里所有 <c>m_OnClick</c> 的持久监听器都是空的，这里用**已有的序列化组件引用**
+        /// 把按钮接到本类的命令面。绝不查找对象（无 <c>GameObject.Find</c>/<c>FindObjectOfType</c>）。
+        ///
+        /// 幂等：先 <see cref="RemoveListener"/> 再 <see cref="AddListener"/>，并用 <c>sceneButtonsWired</c>
+        /// 位挡住重复调用，因此重复 <c>Wire()</c> 不会叠加监听器、也不会触发两次。
+        /// </summary>
+        private void WireSceneButtons()
+        {
+            if (sceneButtonsWired) return;
+            sceneButtonsWired = true;
+
+            Wire(p3 ? p3.ClearSaveButton : null, CmdClearSave, "p3.clearSaveButton");
+
+            if (p1)
+            {
+                Wire(p1.BagTabButton, CmdSelectBagTab, "p1.bagTabButton");
+                Wire(p1.WarehouseTabButton, CmdSelectWarehouseTab, "p1.warehouseTabButton");
+            }
+            else Warn("p1.bagTabButton");
+
+            var stageBar = p1 ? p1.StageBar : null;
+            if (stageBar)
+            {
+                Wire(stageBar.NextFloorButton, CmdNextFloor, "stageBar.nextFloorButton");
+                Wire(stageBar.ExtractButton, CmdExtract, "stageBar.extractButton");
+            }
+            else Warn("p1.stageBar");
+
+            // 三个分页圆点：场景里它们的 m_Calls 同样是空的，只读引用由 PagePager 暴露，
+            // 本类只挂命令，不碰分页器自己的高亮/尺寸逻辑。
+            if (pager)
+            {
+                var dots = pager.DotButtons;
+                dotActions.Clear();
+                for (int i = 0; i < dots.Count; i++)
+                {
+                    int page = i;
+                    var action = new UnityEngine.Events.UnityAction(() => CmdGoToPage(page));
+                    dotActions.Add(action);
+                    Wire(dots[i], action, "pager.dot" + i);
+                }
+            }
+            else Warn("pager.dotButtons");
+        }
+
+        /// <summary>幂等挂接：先移除再添加，重复调用不会产生第二个监听器。</summary>
+        private void Wire(Button button, UnityEngine.Events.UnityAction action, string field)
+        {
+            if (!button)
+            {
+                Warn(field);
+                return;
+            }
+
+            button.onClick.RemoveListener(action);
+            button.onClick.AddListener(action);
+        }
+
+        /// <summary>解绑 <see cref="WireSceneButtons"/> 挂上的监听器，避免重载时残留。</summary>
+        private void UnwireSceneButtons()
+        {
+            var clearSave = p3 ? p3.ClearSaveButton : null;
+            if (clearSave) clearSave.onClick.RemoveListener(CmdClearSave);
+
+            if (p1)
+            {
+                if (p1.BagTabButton) p1.BagTabButton.onClick.RemoveListener(CmdSelectBagTab);
+                if (p1.WarehouseTabButton) p1.WarehouseTabButton.onClick.RemoveListener(CmdSelectWarehouseTab);
+            }
+
+            var stageBar = p1 ? p1.StageBar : null;
+            if (!stageBar) return;
+            if (stageBar.NextFloorButton) stageBar.NextFloorButton.onClick.RemoveListener(CmdNextFloor);
+            if (stageBar.ExtractButton) stageBar.ExtractButton.onClick.RemoveListener(CmdExtract);
+
+            if (!pager) return;
+            var dots = pager.DotButtons;
+            for (int i = 0; i < dots.Count && i < dotActions.Count; i++)
+                if (dots[i]) dots[i].onClick.RemoveListener(dotActions[i]);
+        }
+        /// <summary>
+        /// 世界层兜底：场景里没有挂 <see cref="GameManager"/> 时，在 <c>/Game</c> 下建一个
+        /// <c>WorldLayer</c> 宿主并注入 <c>Game/P1..P3</c> 三条目。
+        /// 幂等：已有 <c>world</c> 引用时直接返回，不改场景、不改序列化字段。
+        /// 世界根只用显式 <c>transform.Find</c> 相对路径定位，绝不按名字全场景搜索；找不到就告警跳过。
+        /// </summary>
+        private void EnsureWorldLayer()
+        {
+            if (world) return;
+
+            var gameRoot = ResolveGameRoot();
+            if (gameRoot == null)
+            {
+                GameLog.WarnAlways(LogCategory.World, "[GameBootstrapper] 找不到世界根 Game 节点，世界层兜底跳过。");
+                return;
+            }
+
+            var entries = new List<GameManager.WorldEntry>(3);
+            AddWorldEntry(entries, GameManager.WorldState.P1, gameRoot, "P1");
+            AddWorldEntry(entries, GameManager.WorldState.P2, gameRoot, "P2");
+            AddWorldEntry(entries, GameManager.WorldState.P3, gameRoot, "P3");
+
+            // 已经兜底过一次（同一场景重复装配）就复用宿主，不再叠加第二个。
+            GameManager manager = null;
+            var existing = gameRoot.Find("WorldLayer");
+            if (existing) existing.TryGetComponent(out manager);
+            if (!manager)
+            {
+                var host = new GameObject("WorldLayer");
+                host.transform.SetParent(gameRoot, false);
+                manager = host.AddComponent<GameManager>();
+            }
+
+            manager.Configure(entries, pager);
+            world = manager;
+        }
+
+        /// <summary>
+        /// 定位 `Game` 根。顺序：自身层级根的 <c>Find("Game")</c> → 序列化 <see cref="worldCamera"/> 的父节点 →
+        /// <c>Camera.main</c>（场景里 GameCamera 打了 MainCamera tag）的父节点。
+        /// 不做 <c>GameObject.Find</c> / <c>FindObjectOfType</c>，也不按名字全场景搜索。
+        /// </summary>
+        private Transform ResolveGameRoot()
+        {
+            var root = transform.root;
+            var direct = root != null ? root.Find("Game") : null;
+            if (direct != null) return direct;
+
+            var viaField = GameParent(worldCamera ? worldCamera.transform : null);
+            if (viaField != null) return viaField;
+
+            var main = Camera.main;
+            return GameParent(main ? main.transform : null);
+        }
+
+        private static Transform GameParent(Transform camera)
+        {
+            var parent = camera != null ? camera.parent : null;
+            return parent != null && parent.name == "Game" ? parent : null;
+        }
+
+        private static void AddWorldEntry(List<GameManager.WorldEntry> entries, GameManager.WorldState state,
+            Transform gameRoot, string childPath)
+        {
+            var root = gameRoot.Find(childPath);
+            if (root == null)
+            {
+                GameLog.WarnAlways(LogCategory.World, $"[GameBootstrapper] 世界根 Game/{childPath} 不存在，该世界跳过。");
+                return;
+            }
+
+            // 不写相机底色：场景里 GameCamera 已设好 SolidColor 蓝底，这里只负责激活/关闭世界根。
+            entries.Add(new GameManager.WorldEntry { state = state, root = root.gameObject });
+        }
+
+        /// <summary>
+        /// 战斗表现接线：**只**用场景引用，绝不运行时建对象（AGENTS.md §9）。
+        /// 缺引用时打一条 LogError 并跳过战斗表现，其余 UI 照常工作。
+        /// </summary>
+        private void WireBattleStage()
+        {
+            if (!battleStage)
+            {
+                // 与其它缺失序列化引用同一处理：一次性告警 + 跳过该子系统，绝不运行时补建（AGENTS.md §9）。
+                // 组件存在但槽位不全的情况由 BattleStageView.ValidateSlots() 报 LogError。
+                Warn(nameof(battleStage));
+                return;
+            }
+
+            var gameRoot = ResolveGameRoot();
+            var p1Root = gameRoot ? gameRoot.Find("P1") : null;
+            var player = p1Root ? p1Root.Find("Player") : null;
+            if (player) battleStage.BindPlayer(player);
+            else
+                GameLog.WarnAlways(LogCategory.Animation,
+                    "[GameBootstrapper] 找不到 /Game/P1/Player，攻击/受击动画已跳过。");
+
+            // tween 门面从 P1 页拿：血条回弹走 IUiTween，UI 层不直接碰 XTween。
+            if (p1 && p1.TryGetComponent(out IUiTween provider)) battleStage.BindTween(provider);
+
+            battleStage.ValidateSlots();
+        }
+
+        /// <summary>
+        /// 战斗表现推进：快照只做对齐（首帧 / 重连），一次性动画全部来自事件流，按序号消费。
+        /// </summary>
+        private void ApplyBattleStage(in P1View.P1Snapshot snapshot, bool force)
+        {
+            if (!battleStage) return;
+
+            battleStage.Apply(snapshot);
+
+            pendingCombatEvents.Clear();
+            game.CopyCombatEventsAfter(consumedCombatSequence, pendingCombatEvents);
+            if (pendingCombatEvents.Count > 0)
+            {
+                battleStage.Consume(pendingCombatEvents);
+                consumedCombatSequence = pendingCombatEvents[pendingCombatEvents.Count - 1].Sequence;
+            }
         }
 
         private void Update()
         {
             if (!initialized || game == null) return;
+
+            TryAutoStartRun();
 
             try
             {
@@ -181,16 +419,71 @@ namespace ExpeditionAnew.Bootstrap
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[GameBootstrapper] 推进失败：{ex.Message}");
+                GameLog.Error(LogCategory.Run, $"[GameBootstrapper] 推进失败：{ex.Message}");
                 return;
             }
 
             CheckSettlements();
+            TryDismissSettlement();
             var now = Capture();
             if (now.Equals(signature)) return;
             signature = now;
             Refresh(false);
             if (Time.unscaledTime >= nextAutosave) Save();
+        }
+
+        /// <summary>
+        /// 启动即开 / 结算后自动开新趟：非正式模式、没有进行中的远征、也没有待确认的结算结果时，
+        /// 调用一次 <see cref="ExpeditionGame.Enter"/>。
+        ///
+        /// 幂等：<see cref="autoStartTried"/> 保证一次「无远征」状态只尝试一次，不会每帧重复 Enter。
+        /// 标志**只在显式生命周期事件上复位**（启动、结算确认 <see cref="AfterSettlement"/>、清档
+        /// <see cref="ResetUiBaseline"/>），不按「run 消失」复位——否则外部直接清 run 时会被每帧
+        /// 重新开一趟，谁也停不下来。
+        /// 正式局（<c>IsFormal</c>）与结算弹层打开时一律不进入，正式局由 <c>StartFormalRun</c> 管。
+        /// </summary>
+        private void TryAutoStartRun()
+        {
+            if (!initialized || game == null || game.IsFormal) return;
+
+            var profile = game.Profile;
+            if (profile.run != null) return;                          // 已有远征在跑
+            if (profile.result != null) return;                       // 等结算确认，不抢跑
+            if (settlementSheet && settlementSheet.IsOpen) return;    // 弹层开着不抢跑
+            if (autoStartTried) return;                               // 同一段「无远征」只试一次
+
+            autoStartTried = true;
+            if (!game.Enter()) return;                               // 失败不重试，等状态/事件变化
+
+            Refresh(true);
+            Save();
+        }
+
+        /// <summary>
+        /// 结算表被「背景点击」关掉时 <c>Profile.result</c> 仍非空，而 <see cref="CheckSettlements"/>
+        /// 因 id 已计入 <see cref="settledResults"/> 不会再弹，导致既不结算也不开新趟。这里把
+        /// 「已展示过且弹层已关闭」的结果视为已确认：清掉 result 并放行下一趟自动开始。
+        /// </summary>
+        private void TryDismissSettlement()
+        {
+            if (!initialized || game == null || game.IsFormal) return;
+            var result = game.Profile.result;
+            if (result == null) return;
+
+            // 有弹层时：开着就等用户点，没展示过就别抢答（由 CheckSettlements 负责弹）。
+            // 弹层缺失属于接线故障（已 Warn），这里直接视为已确认，否则会永久卡住自动开打。
+            if (settlementSheet)
+            {
+                if (settlementSheet.IsOpen) return;
+                if (!settledResults.Contains(result.id)) return;
+            }
+
+            if (game.Acknowledge())
+            {
+                autoStartTried = false;
+                Save();
+                Refresh(true);
+            }
         }
 
         private void TickFormal()
@@ -245,6 +538,7 @@ namespace ExpeditionAnew.Bootstrap
                     shownRunning = snapshot.Running;
                     p1.SetRunning(snapshot.Running);
                 }
+                ApplyBattleStage(snapshot, force);
             }
 
             if (p2) p2.RefreshFromState(SnapshotMapper.BuildP2(game));
@@ -413,20 +707,75 @@ namespace ExpeditionAnew.Bootstrap
 
         /// <summary>
         /// 清档的第二半（破坏性）。只有先调用 <see cref="CmdClearSave"/> 才会生效。
-        /// <see cref="ProfileStore"/> 没有公开的删除 API，所以这里**不**自行做任何文件 I/O：
-        /// 只报告缺失，等 Gameplay 补上 <c>ProfileStore.DeleteAll()</c> 后再接线。
+        /// 五步：删除全部存档文件 → 重建内存中的 <see cref="ExpeditionGame"/> → 重置所有 UI 基线 →
+        /// 写出一份新档 → 刷新并自动开打。任一步抛异常都会把原因写进存档状态行。
+        /// <see cref="store"/> / <see cref="rules"/> / <see cref="catalog"/> 不重建，只重建 game 与其 Profile。
         /// </summary>
         public void CmdClearSaveConfirm()
         {
             if (!clearSaveArmed) return;
             clearSaveArmed = false;
 
-            // ProfileStore 目前只暴露 Load/Save/RestoreBackup，没有 DeleteAll()。
-            // 存档文件 I/O 只允许存在于 Gameplay 层的 ProfileStore 内，
-            // UI/Bootstrap 不得自行 File.Delete，因此破坏性动作保持未实现。
-            saveStatus = ClearSaveUnavailable;
-            Debug.LogWarning("[GameBootstrapper] ProfileStore 缺少 DeleteAll()，清除存档未执行。");
-            if (p3) p3.SetSaveStatus(saveStatus);
+            if (store == null || rules == null)
+            {
+                Warn(nameof(store));
+                return;
+            }
+
+            try
+            {
+                store.DeleteAll();
+                ResetGame();
+                ResetUiBaseline();
+                if (!Save())
+                {
+                    // Save 已经把自己失败的原因写进 saveStatus，这里不再覆盖。
+                    if (p3) p3.SetSaveStatus(saveStatus);
+                    return;
+                }
+
+                TryAutoStartRun();      // 会自动 Refresh + Save，可能再次改写 saveStatus
+                saveStatus = ClearSaveDone;
+                Refresh(true);
+                if (p3) p3.SetSaveStatus(saveStatus);
+            }
+            catch (Exception ex)
+            {
+                clearSaveArmed = false;
+                saveStatus = ClearSaveFailed + ex.Message;
+                GameLog.Error(LogCategory.Save, $"[GameBootstrapper] 清除存档失败：{ex.Message}");
+                if (p3) p3.SetSaveStatus(saveStatus);
+            }
+        }
+
+        /// <summary>
+        /// 重建内存游戏态：重新读档（刚删空 → 新档）并走与启动相同的构造路径。
+        /// 只替换 <see cref="game"/>，store/rules/catalog 保持不变。
+        /// </summary>
+        private void ResetGame()
+        {
+            game = CreateGame();
+            candidate = default;
+            signature = default;
+            nextFormalTick = 0f;
+            nextAutosave = 0f;
+        }
+
+        /// <summary>
+        /// 重置所有「上一帧基线」字段。不重置会让逐帧 diff 把新档的初始状态判成「无变化」，
+        /// 界面停在旧档画面；同时也避免旧档的结算 id / 日期 / 血量缓存串到新档。
+        /// </summary>
+        private void ResetUiBaseline()
+        {
+            signature = default;
+            shownRunning = false;
+            // 事件游标归零：新档要重新读到 RunStarted 等序列，而不是卡在旧档序号上。
+            consumedCombatSequence = 0;
+            pendingCombatEvents.Clear();
+            settledResults.Clear();
+            daySettlementDate = 0;
+            autoStartTried = false;
+            saveStatus = "已载入";
         }
 
         /// <summary>结算表的「回主页」。</summary>
@@ -474,6 +823,7 @@ namespace ExpeditionAnew.Bootstrap
             if (settlementSheet) settlementSheet.Hide();
             if (!game.IsFormal) Change(game.Acknowledge);
             Refresh(true);
+            AfterSettlement();
         }
 
         private void OnSettlementRestart()
@@ -481,6 +831,18 @@ namespace ExpeditionAnew.Bootstrap
             if (settlementSheet) settlementSheet.Hide();
             if (!game.IsFormal) Change(game.Acknowledge);
             Refresh(true);
+            AfterSettlement();
+        }
+
+        /// <summary>
+        /// 结算确认后允许下一趟自动开始：把「已尝试」标志复位，让下一帧的
+        /// <see cref="TryAutoStartRun"/> 重新判断（此时 run/result 都已清空）。
+        /// 不在这里直接 Enter，保持自动开打只有一条路径。
+        /// </summary>
+        private void AfterSettlement()
+        {
+            autoStartTried = false;
+            TryAutoStartRun();
         }
 
         private void Change(Func<bool> action)
@@ -493,7 +855,7 @@ namespace ExpeditionAnew.Bootstrap
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[GameBootstrapper] 操作失败：{ex.Message}");
+                GameLog.Error(LogCategory.Run, $"[GameBootstrapper] 操作失败：{ex.Message}");
             }
         }
 
@@ -517,7 +879,7 @@ namespace ExpeditionAnew.Bootstrap
             catch (Exception ex)
             {
                 saveStatus = "存档失败：" + ex.Message;
-                Debug.LogWarning($"[GameBootstrapper] 自动存档失败：{ex.Message}");
+                GameLog.Error(LogCategory.Save, $"[GameBootstrapper] 自动存档失败：{ex.Message}");
                 if (p3) p3.SetSaveStatus(saveStatus);
                 return false;
             }
@@ -545,14 +907,14 @@ namespace ExpeditionAnew.Bootstrap
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[GameBootstrapper] 退出存档失败：{ex.Message}");
+                GameLog.Error(LogCategory.Save, $"[GameBootstrapper] 退出存档失败：{ex.Message}");
             }
         }
 
         private void Warn(string field)
         {
             if (!warned.Add(field)) return;
-            Debug.LogWarning($"[GameBootstrapper] 场景缺少序列化引用「{field}」，对应功能已停用。");
+            GameLog.WarnAlways(LogCategory.UI, $"[GameBootstrapper] 场景缺少序列化引用「{field}」，对应功能已停用。");
         }
 
         private void DisableInput()
@@ -571,6 +933,9 @@ namespace ExpeditionAnew.Bootstrap
                 run?.health ?? 0,
                 run?.enemyHealth ?? 0,
                 run?.enemyIndex ?? 0,
+                game.EnemyMaxHp,
+                game.EnemyCount,
+                game.RoomName,
                 run?.room ?? 0,
                 run?.depth ?? 0,
                 run?.atGate == true,
@@ -583,24 +948,31 @@ namespace ExpeditionAnew.Bootstrap
                 day?.returned == true,
                 day?.warehouse.Count ?? 0,
                 profile.daily?.decision,
-                game.Feedback);
+                game.Feedback,
+                game.ExpeditionCount);
         }
 
         private readonly struct Signature : IEquatable<Signature>
         {
-            private readonly string runId, resultId, decision, feedback;
-            private readonly int health, enemyHealth, enemyIndex, room, depth, bagCount;
+            private readonly string runId, resultId, decision, feedback, roomName;
+            private readonly int health, enemyHealth, enemyIndex, enemyMaxHealth, enemyCount, room, depth, bagCount;
             private readonly int inventoryCount, equippedCount, date, reportCount, warehouseCount;
+            private readonly int expeditionCount;
             private readonly bool atGate, returned;
 
-            public Signature(string runId, int health, int enemyHealth, int enemyIndex, int room, int depth,
+            public Signature(string runId, int health, int enemyHealth, int enemyIndex, int enemyMaxHealth,
+                int enemyCount, string roomName, int room, int depth,
                 bool atGate, int bagCount, string resultId, int inventoryCount, int equippedCount, int date,
-                int reportCount, bool returned, int warehouseCount, string decision, string feedback)
+                int reportCount, bool returned, int warehouseCount, string decision, string feedback,
+                int expeditionCount)
             {
                 this.runId = runId;
                 this.health = health;
                 this.enemyHealth = enemyHealth;
                 this.enemyIndex = enemyIndex;
+                this.enemyMaxHealth = enemyMaxHealth;
+                this.enemyCount = enemyCount;
+                this.roomName = roomName;
                 this.room = room;
                 this.depth = depth;
                 this.atGate = atGate;
@@ -614,21 +986,26 @@ namespace ExpeditionAnew.Bootstrap
                 this.warehouseCount = warehouseCount;
                 this.decision = decision;
                 this.feedback = feedback;
+                this.expeditionCount = expeditionCount;
             }
 
             public bool Equals(Signature other) =>
                 runId == other.runId && health == other.health && enemyHealth == other.enemyHealth &&
-                enemyIndex == other.enemyIndex && room == other.room && depth == other.depth &&
-                atGate == other.atGate && bagCount == other.bagCount && resultId == other.resultId &&
-                inventoryCount == other.inventoryCount && equippedCount == other.equippedCount &&
-                date == other.date && reportCount == other.reportCount && returned == other.returned &&
+                enemyIndex == other.enemyIndex && enemyMaxHealth == other.enemyMaxHealth &&
+                enemyCount == other.enemyCount && roomName == other.roomName && room == other.room &&
+                depth == other.depth && atGate == other.atGate &&
+                expeditionCount == other.expeditionCount && bagCount == other.bagCount &&
+                resultId == other.resultId && inventoryCount == other.inventoryCount &&
+                equippedCount == other.equippedCount && date == other.date &&
+                reportCount == other.reportCount && returned == other.returned &&
                 warehouseCount == other.warehouseCount && decision == other.decision && feedback == other.feedback;
 
             public override bool Equals(object obj) => obj is Signature other && Equals(other);
 
             public override int GetHashCode() =>
                 (runId?.GetHashCode() ?? 0) ^ (resultId?.GetHashCode() ?? 0) ^
-                (feedback?.GetHashCode() ?? 0) ^ health ^ (enemyHealth << 3) ^ (room << 7) ^ (date << 11);
+                (feedback?.GetHashCode() ?? 0) ^ (roomName?.GetHashCode() ?? 0) ^
+                health ^ (enemyHealth << 3) ^ (room << 7) ^ (date << 11) ^ (expeditionCount << 17);
         }
     }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using ExpeditionAnew.Data;
 
 namespace ExpeditionAnew.UI
 {
@@ -177,7 +178,7 @@ namespace ExpeditionAnew.UI
             if (RequiresScroll && !scrollRect && !scrollWarned)
             {
                 scrollWarned = true;
-                Debug.LogWarning($"[{nameof(StorageGridView)}] 条目 {items.Count} 件超过可见 {visibleRows} 行的容量，" +
+                GameLog.WarnAlways(LogCategory.UI, $"[{nameof(StorageGridView)}] 条目 {items.Count} 件超过可见 {visibleRows} 行的容量，" +
                                  "但层级里没有 ScrollRect，超出部分不可见。需要场景为网格添加 ScrollRect。");
             }
 
@@ -238,7 +239,7 @@ namespace ExpeditionAnew.UI
             if (!prefabWarned)
             {
                 prefabWarned = true;
-                Debug.LogWarning($"[{nameof(StorageGridView)}] 未解析到「cellPrefab」的编排尺寸" +
+                GameLog.WarnAlways(LogCategory.UI, $"[{nameof(StorageGridView)}] 未解析到「cellPrefab」的编排尺寸" +
                                  "（引用为空或其 rect 为 0），本次回退到按视口宽度推导格子。");
             }
 

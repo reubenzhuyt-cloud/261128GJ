@@ -30,14 +30,24 @@ namespace ExpeditionAnew.Bootstrap
                 Crystal = profile.inventory.GetValueOrDefault(Crystal),
                 Earnings = run == null ? 0 : BagValue(run.bag, game.Rules),
 
-                // 规则没有「每大关多少层」，章节交给 StageStatusBar 的下限钳制，这里不编造章节数。
-                Chapter = 0,
+                // depth 就是大关号（1 基），Chapter 与 Floor 同源：StageBar 的「第 N 大关 · N-R」
+                // 与进度标签的「N-1..N-5」必须来自同一个数，否则两行会自相矛盾。
+                Chapter = run?.depth ?? 1,
                 Floor = run?.depth ?? 1,
                 Room = run?.room ?? 0,
                 Rooms = game.Rules.rooms.Length,
 
                 HeroHp = run?.health ?? game.CombatHealth,
                 HeroMaxHp = game.CombatHealth,
+
+                EnemyHp = game.EnemyHp,
+                EnemyMaxHp = game.EnemyMaxHp,
+                EnemyIndex = game.EnemyIndex,
+                EnemyCount = game.EnemyCount,
+                RoomName = game.RoomName,
+                AttackInterval = game.AttackInterval,
+                AtGate = game.AtGate,
+                ExpeditionCount = game.ExpeditionCount,
 
                 BagItems = bag,
                 WarehouseItems = warehouse,

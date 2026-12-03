@@ -44,6 +44,19 @@ namespace ExpeditionAnew.UI
             public int HeroHp;
             public int HeroMaxHp;
 
+            public int EnemyHp;
+            public int EnemyMaxHp;
+            public int EnemyIndex;
+            public int EnemyCount;
+            public string RoomName;
+            public float AttackInterval;
+
+            /// <summary>站在首领门后（本层 5 个房间已清）；世界层据此隐藏怪物槽位。</summary>
+            public bool AtGate;
+
+            /// <summary>累计远征次数（1 基，用于「远征编号: loop N」）。</summary>
+            public int ExpeditionCount;
+
             /// <summary>运行期传入的背包/仓库条目；不参与 Unity 序列化。</summary>
             [NonSerialized] public List<ItemEntry> BagItems;
             [NonSerialized] public List<ItemEntry> WarehouseItems;
@@ -81,6 +94,17 @@ namespace ExpeditionAnew.UI
 
         /// <summary>当前页签（<see cref="TabBag"/> / <see cref="TabWarehouse"/>）。</summary>
         public int ActiveTab => activeTab;
+
+        /// <summary>场景里的阶段状态条；Bootstrap 用它把两个决策按钮接到命令面。</summary>
+        public StageStatusBar StageBar => stageBar;
+
+        /// <summary>「远征背包」页签按钮（场景对象），由 Bootstrap 接到 <c>CmdSelectBagTab</c>。</summary>
+        public Button BagTabButton =>
+            bagTabLabel ? bagTabLabel.GetComponentInParent<Button>(true) : null;
+
+        /// <summary>「远征仓库」页签按钮（场景对象），由 Bootstrap 接到 <c>CmdSelectWarehouseTab</c>。</summary>
+        public Button WarehouseTabButton =>
+            warehouseTabLabel ? warehouseTabLabel.GetComponentInParent<Button>(true) : null;
 
         private void OnEnable()
         {
@@ -165,6 +189,7 @@ namespace ExpeditionAnew.UI
                 stageBar.SetStage(snapshot.Chapter, snapshot.Floor, roomNumber, roomCount);
                 stageBar.SetStatus(snapshot.Status);
                 stageBar.SetDecision(snapshot.DecisionReason, snapshot.ShowNextFloor, snapshot.ShowExtract);
+                stageBar.ApplyProgress(snapshot);
             }
 
             if (bagGrid) bagGrid.SetItems(snapshot.BagItems ?? EmptyItems, StorageGridMode.Bag);

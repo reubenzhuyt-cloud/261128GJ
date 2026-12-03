@@ -2,6 +2,7 @@ using UnityEngine;
 #if UNITY_EDITOR
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using ExpeditionAnew.Data;
 #endif
 
 namespace ExpeditionAnew.UI
@@ -21,21 +22,21 @@ namespace ExpeditionAnew.UI
         public static void Show()
         {
             int count = SetAll(true);
-            Debug.Log("[DevOverlayToggle] shown " + count + " '" + ParentName + "' node(s)");
+            GameLog.Ui("[DevOverlayToggle] shown " + count + " '" + ParentName + "' node(s)");
         }
 
         [MenuItem("Tools/Debug/Hide Layout Placeholders", false, 101)]
         public static void Hide()
         {
             int count = SetAll(false);
-            Debug.Log("[DevOverlayToggle] hidden " + count + " '" + ParentName + "' node(s)");
+            GameLog.Ui("[DevOverlayToggle] hidden " + count + " '" + ParentName + "' node(s)");
         }
 
         [MenuItem("Tools/Debug/Toggle Layout Placeholders", false, 102)]
         public static void Toggle()
         {
             int count = SetAll(!Visible);
-            Debug.Log("[DevOverlayToggle] toggled to " + (!Visible) + " (" + count + " node(s))");
+            GameLog.Ui("[DevOverlayToggle] toggled to " + (!Visible) + " (" + count + " node(s))");
         }
 
         /// <summary>把所有探针父节点切到指定可见性，返回命中的节点数量。</summary>

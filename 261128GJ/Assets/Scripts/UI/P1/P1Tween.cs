@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using ExpeditionAnew.Data;
 
 namespace ExpeditionAnew.UI
 {
@@ -21,7 +22,7 @@ namespace ExpeditionAnew.UI
 
             resolved = true;
             if (cache == null)
-                Debug.LogWarning($"[{ownerName}] no IUiTween available; animations skipped.");
+                GameLog.WarnAlways(LogCategory.UI, $"[{ownerName}] no IUiTween available; animations skipped.");
             return cache;
         }
     }

@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using ExpeditionAnew.Data;
 
 namespace ExpeditionAnew.UI
 {
@@ -34,6 +35,12 @@ namespace ExpeditionAnew.UI
         public event System.Action<float> MusicChanged;
         public event System.Action<bool> SoundEffectsChanged;
         public event System.Action<bool> VibrationChanged;
+
+        /// <summary>
+        /// 场景里的「清除存档」按钮。点击由 Bootstrap 的 <c>CmdClearSave</c> 持久监听，
+        /// 本类只暴露引用供组合根接线（视图内不再订阅，避免双触发）。
+        /// </summary>
+        public Button ClearSaveButton => clearSaveButton;
 
         private IUiTween Tween =>
             UiTweenAccess.Resolve(tweenProvider, this, ref tween, ref tweenResolved);
@@ -86,7 +93,7 @@ namespace ExpeditionAnew.UI
         private void WarnOnce(string field)
         {
             if (!warned.Add(field)) return;
-            Debug.LogWarning($"[P3View] 缺少序列化引用「{field}」，对应控件已跳过（其余功能正常）。");
+            GameLog.WarnAlways(LogCategory.UI, $"[P3View] 缺少序列化引用「{field}」，对应控件已跳过（其余功能正常）。");
         }
 
         private void OnMusic(float value) => MusicChanged?.Invoke(value);
@@ -100,23 +107,26 @@ namespace ExpeditionAnew.UI
         {
             if (clearSaveButton) clearSaveButton.interactable = devBuild;
 
-            // 文案与可交互状态解耦：按钮不可用时靠 CanvasGroup 压暗，文字照常显示。
+            // 按钮底是 SettingRow 预制体 ButtonRoot 的浅色 Image（#FFFDF8），只有深色文字才够对比。
+            // 这里显式写颜色，避免标签被任何来源改成浅色后变成「白字白底」。
             var label = clearSaveLabel ? clearSaveLabel : null;
             if (label)
             {
                 label.enabled = true;
                 label.text = ClearSaveText;
+                label.color = UiTheme.TextOnLight;
             }
 
             if (!clearSaveButton) return;
             var group = clearSaveButton.GetComponent<CanvasGroup>();
             if (!group) group = clearSaveButton.gameObject.AddComponent<CanvasGroup>();
-            group.alpha = devBuild ? 1f : DisabledAlpha;
-            group.blocksRaycasts = false;
+            // 关键：不可用时必须放行射线，否则即使 Bootstrap 挂上了 onClick，按钮也收不到点击，
+            // 表现为「所有按钮点了没反应」。禁用态靠 Button.interactable 的 ColorBlock 压暗底色，
+            // 不再用 CanvasGroup.alpha 整颗压暗——0.45 会把深色文字洗成 ~#a0a0a0，对白底只剩 2.5:1。
+            group.alpha = 1f;
+            group.blocksRaycasts = devBuild;
+            group.interactable = devBuild;
         }
-
-        /// <summary>禁用态透明度：0.45 仍能读清「清除存档」四个字。</summary>
-        private const float DisabledAlpha = .45f;
 
         public void SetVisible(bool visible)
         {

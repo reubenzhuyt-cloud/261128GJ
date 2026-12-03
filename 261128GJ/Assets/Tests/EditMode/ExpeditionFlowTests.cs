@@ -72,6 +72,80 @@ public class ExpeditionFlowTests
         Assert.That(run.health, Is.EqualTo(before));
     }
 
+    [Test] public void EveryLivingMonsterSwingsOnTheSharedOneSecondClock()
+    {
+        game.Enter();
+        var run = game.Profile.run;
+
+        int Measure(int alive)
+        {
+            run.room = 2;
+            run.enemyIndex = 3 - alive;
+            run.enemyHealth = game.EnemyMaxHealth;
+            run.health = 1000;
+            run.untilPlayer = 1;
+            run.untilEnemy = 1;
+            int start = run.health;
+            game.Advance(1);
+            Assert.That(run.room, Is.EqualTo(2), "one second must not clear the room");
+            return start - run.health;
+        }
+
+        int three = Measure(3);
+        int one = Measure(1);
+        Assert.That(three, Is.GreaterThan(0), "living monsters must deal damage");
+        Assert.That(one, Is.GreaterThan(0));
+        Assert.That(three, Is.EqualTo(one * 3), "3 living monsters must deal 3x one monster");
+    }
+
+    [Test] public void KillingOneMonsterResetsTheRoomAttackClock()
+    {
+        game.Enter();
+        var run = game.Profile.run;
+        run.enemyHealth = 1;
+        run.untilPlayer = 0.25;
+        run.untilEnemy = 0.25;
+        game.Advance(0.25);
+        Assert.That(run.enemyIndex, Is.EqualTo(1), "first monster of the room is dead");
+        Assert.That(run.room, Is.Zero, "still the same room");
+        Assert.That(run.untilEnemy, Is.EqualTo(1), "§3.1.3: death restarts the monster clock");
+
+        int health = run.health;
+        game.Advance(0.99);
+        Assert.That(run.health, Is.EqualTo(health), "no swing until the restarted clock runs out");
+    }
+
+    [Test] public void FormalDamageScalesWithLivingMonsterCount()
+    {
+        var now = new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.FromHours(8));
+        game.Profile.attackSpeed = 0.1;
+        Assert.That(game.FinishTutorial(now), Is.True);
+        Assert.That(game.Profile.run, Is.Not.Null);
+
+        int ticks = 0;
+        int Measure(int alive)
+        {
+            var state = game.Profile.run;
+            state.room = 2;
+            state.enemyIndex = 3 - alive;
+            state.enemyHealth = game.EnemyMaxHealth;
+            state.health = game.Profile.daily.day.maxHealth;
+            state.untilPlayer = 10;
+            state.untilEnemy = 1;
+            state.damageRemainder = 0;
+            int start = state.health;
+            for (int i = 0; i < 10; i++) game.AdvanceDaily(now.AddSeconds(++ticks));
+            Assert.That(game.Profile.run, Is.SameAs(state), "the measured run must still be the active one");
+            return start - state.health;
+        }
+
+        int three = Measure(3);
+        int one = Measure(1);
+        Assert.That(three, Is.GreaterThan(0));
+        Assert.That(one, Is.GreaterThan(0));
+        Assert.That(three, Is.EqualTo(one * 3));
+    }
+
     [Test] public void RecoveryKeepsDamagedFileAndRestoresValidatedBackup()
     {
         store.Save(game.Profile);

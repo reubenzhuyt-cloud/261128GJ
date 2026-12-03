@@ -47,6 +47,14 @@ namespace ExpeditionAnew.UI
         public const float CellSquare = 1f;
         public const int GridColumns = 6;
 
+        // ---- 关卡三态（符号 / 标签共用，勿在视图里硬编码） ----
+        /// <summary>进行中：绿 #3fd05a。</summary>
+        public static readonly Color StageActive = new Color32(0x3f, 0xd0, 0x5a, 0xff);
+        /// <summary>已完成：琥珀 #d8b866。</summary>
+        public static readonly Color StageDone = new Color32(0xd8, 0xb8, 0x66, 0xff);
+        /// <summary>未挑战：灰 #6b6154。</summary>
+        public static readonly Color StagePending = new Color32(0x6b, 0x61, 0x54, 0xff);
+
         /// <summary>仓库格底色，参数为 1..5 稀有度（1 = 普通）。</summary>
         public static Color RarityTile(int rarity)
         {

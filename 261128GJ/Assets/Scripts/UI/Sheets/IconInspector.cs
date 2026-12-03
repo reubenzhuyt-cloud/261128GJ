@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
+using ExpeditionAnew.Data;
 
 namespace ExpeditionAnew.UI
 {
@@ -140,7 +141,7 @@ namespace ExpeditionAnew.UI
         private void LogInspect(string message)
         {
             if (!logInspect) return;
-            Debug.Log($"[IconDBG] {message}");
+            GameLog.Ui($"[IconDBG] {message}");
         }
 
         /// <summary>当前**已应用**（平滑后）的偏航角（度）。</summary>
@@ -202,7 +203,7 @@ namespace ExpeditionAnew.UI
                 if (!warnedNoPivot)
                 {
                     warnedNoPivot = true;
-                    Debug.LogWarning($"[{nameof(IconInspector)}] 缺少序列化引用「iconPivot」，检视旋转已停用。");
+                    GameLog.WarnAlways(LogCategory.UI, $"[{nameof(IconInspector)}] 缺少序列化引用「iconPivot」，检视旋转已停用。");
                 }
                 enabled = false;
                 return;
@@ -255,7 +256,7 @@ namespace ExpeditionAnew.UI
                 if (!warnedNoRenderer)
                 {
                     warnedNoRenderer = true;
-                    Debug.LogWarning($"[{nameof(IconInspector)}] iconPivot 下找不到 SpriteRenderer / MeshRenderer，检视只能旋转、不会换图。");
+                    GameLog.WarnAlways(LogCategory.UI, $"[{nameof(IconInspector)}] iconPivot 下找不到 SpriteRenderer / MeshRenderer，检视只能旋转、不会换图。");
                 }
                 return;
             }

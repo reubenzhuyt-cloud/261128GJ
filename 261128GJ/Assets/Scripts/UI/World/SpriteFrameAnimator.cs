@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using ExpeditionAnew.Data;
 
 namespace ExpeditionAnew.UI
 {
@@ -340,7 +341,7 @@ namespace ExpeditionAnew.UI
             SpriteAnimationClip clip = library != null ? library.Find(clipId) : null;
             if (clip == null)
             {
-                Debug.LogWarning($"[SpriteFrameAnimator] 动画库里没有 clip「{clipId}」（{name}）。", this);
+                GameLog.WarnAlways(LogCategory.Animation, $"[SpriteFrameAnimator] 动画库里没有 clip「{clipId}」（{name}）。");
                 return false;
             }
 
@@ -373,7 +374,7 @@ namespace ExpeditionAnew.UI
 
             if (clip.frames == null || clip.frames.Length == 0)
             {
-                Debug.LogWarning($"[SpriteFrameAnimator] clip「{clipId}」没有任何帧（{name}）。", this);
+                GameLog.WarnAlways(LogCategory.Animation, $"[SpriteFrameAnimator] clip「{clipId}」没有任何帧（{name}）。");
                 return false;
             }
 
@@ -478,7 +479,7 @@ namespace ExpeditionAnew.UI
             }
 
             warnedMissingRenderer = true;
-            Debug.LogWarning($"[SpriteFrameAnimator] 取不到 Renderer（{name}），材质不会被写入。", this);
+            GameLog.WarnAlways(LogCategory.Animation, $"[SpriteFrameAnimator] 取不到 Renderer（{name}），材质不会被写入。");
         }
 
         private void FireCompletedOnce()

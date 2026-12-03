@@ -42,6 +42,27 @@ namespace ExpeditionAnew.Gameplay
             return profile;
         }
 
+        /// <summary>
+        /// 删除主档、备份、损坏隔离档以及残留的临时文件；目录本身保留。
+        /// 删除后调用方必须自行重建内存中的 <see cref="PlayerProfile"/>，本方法不负责。
+        /// 文件不存在时静默跳过；被占用或无权限时由文件系统异常上抛，调用方须处理。
+        /// </summary>
+        public void DeleteAll()
+        {
+            DeleteIfExists(PathName);
+            DeleteIfExists(PathName + ".bak");
+            DeleteIfExists(PathName + ".corrupt");
+            string directory = Path.GetDirectoryName(PathName);
+            if (Directory.Exists(directory))
+                foreach (string leftover in Directory.GetFiles(directory, Path.GetFileName(PathName) + ".*.tmp"))
+                    DeleteIfExists(leftover);
+        }
+
+        private static void DeleteIfExists(string path)
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+
         public void RestoreBackup() => Write(Read(PathName + ".bak"), null);
 
         public void Save(PlayerProfile profile) => Write(profile, PathName + ".bak");

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using ExpeditionAnew.Data;
 
 namespace ExpeditionAnew.UI
 {
@@ -167,6 +168,29 @@ namespace ExpeditionAnew.UI
             return false;
         }
 
+        /// <summary>
+        /// 运行时装配入口：由组合根在没有场景实例时注入条目表（已存在的 <c>entries</c> 会被覆盖）。
+        /// 只写条目与订阅源，<b>不</b>改变 <see cref="ApplyState"/> 的切换语义；调用方需自行触发一次
+        /// <see cref="ApplyPage"/>。用于场景里还没挂好 <c>GameManager</c> 时的兜底，幂等由调用方保证。
+        /// </summary>
+        public void Configure(IReadOnlyList<WorldEntry> worldEntries, PagePager pageSource = null)
+        {
+            if (worldEntries == null) return;
+            var list = new List<WorldEntry>(worldEntries.Count);
+            for (int i = 0; i < worldEntries.Count; i++)
+                if (worldEntries[i] != null) list.Add(worldEntries[i]);
+            entries = list.ToArray();
+            if (pageSource && pageSource != pager)
+            {
+                Unsubscribe();
+                pager = pageSource;
+            }
+            // 条目刚换过：清掉「已应用」标记，让下一次 ApplyState 真正写一次激活状态
+            // （否则当前状态与 initialState 相同会被幂等短路，世界根永远不会切换）。
+            applied = false;
+            if (isActiveAndEnabled) Subscribe();
+        }
+
         /// <summary>Inspector 手动测试入口：重放初始状态（即使当前已经是该状态）。</summary>
         [ContextMenu("Apply Initial State")]
         private void ApplyInitialState()
@@ -200,7 +224,7 @@ namespace ExpeditionAnew.UI
                 {
                     if (entries[j] == null || entries[j].state != entry.state) continue;
                     if (duplicateWarned.Add(entry.state))
-                        Debug.LogWarning($"[GameManager] 世界条目「{entry.state}」重复，切换时只认第一个带根节点的条目。");
+                        GameLog.WarnAlways(LogCategory.World, $"[GameManager] 世界条目「{entry.state}」重复，切换时只认第一个带根节点的条目。");
                     break;
                 }
             }

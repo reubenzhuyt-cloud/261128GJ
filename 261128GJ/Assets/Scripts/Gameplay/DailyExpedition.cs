@@ -15,7 +15,7 @@ namespace ExpeditionAnew.Gameplay
         private ExpeditionDay Day => Profile.daily?.day;
         private RetreatPreset Preset => Rules.daily.presets[Profile.daily.preset];
         public int CombatHealth => Day?.maxHealth ?? Profile.maxHealth;
-        private double CombatSpeed => Day?.attackSpeed ?? Profile.attackSpeed;
+        private double CombatSpeed => Math.Min(Rules.daily.combat.attackSpeedCap, Day?.attackSpeed ?? Profile.attackSpeed);
         public string EnemyName
         {
             get
@@ -30,8 +30,7 @@ namespace ExpeditionAnew.Gameplay
             }
         }
 
-        public int EnemyMaxHealth => IsFormal ? ExpeditionMath.ScaledHealth(Rules, Profile.run.depth, Profile.run.room) :
-            checked(Enemy.health * Profile.run.depth);
+        public int EnemyMaxHealth => ExpeditionMath.ScaledHealth(Rules, Profile.run.depth, Profile.run.room);
         public int TargetDepth => Profile.daily.targetDepth == 0 ? Preset.maxDepth : Profile.daily.targetDepth;
         public int RetreatHealth => Profile.daily.retreatHealth == 0 ? Preset.healthLine : Profile.daily.retreatHealth;
         public int MedicineHealth => Profile.daily.medicineHealth == 0 ? Preset.medicineLine : Profile.daily.medicineHealth;
@@ -282,6 +281,8 @@ namespace ExpeditionAnew.Gameplay
                 moments = Day.reports.Count == 0 ? new List<string>(run.moments) { reason } : null });
             Profile.daily.decision = reason;
             Profile.lastOutcome = $"{run.depth}-{run.room + 1} · {reason}";
+            // 正式局的结算也要进事件流，UI 才能在归途/失败时收到与教程局同样形状的一个节拍。
+            Emit(CombatEventType.Settled, -1, detail: $"{kind} {reason}");
             Profile.run = null;
         }
 

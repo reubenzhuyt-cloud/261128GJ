@@ -12,7 +12,7 @@ using Object = UnityEngine.Object;
 namespace ExpeditionAnew.EditorTools
 {
     /// <summary>
-    /// 命令行 UI 验收：打开 <c>ExpeditionPreview</c>、进 Play Mode、依次截取 P1 / P2 顶 / P2 底 / P3，
+    /// 命令行 UI 验收：打开 <c>ExpeditionPreview</c>、进 Play Mode、依次截取 P1 / P2 顶 / P2 底 / P3 / 世界层，
     /// 然后退出 Play Mode 并以退出码汇报结果。
     ///
     /// 进入 Play Mode 会触发域重载，静态状态随之清空，因此所有进度都存在 <see cref="SessionState"/> 里，
@@ -56,12 +56,16 @@ namespace ExpeditionAnew.EditorTools
         private const int StepWaitP2Top = 1;
         private const int StepWaitP2Bottom = 2;
         private const int StepWaitP3 = 3;
+        private const int StepWaitWorld = 4;
         private const int StepFinished = 5;
         private const int StepAbort = 9;
 
         private static bool ticking;
 
-        private static readonly string[] FileNames = { "p1.png", "p2-top.png", "p2-bottom.png", "p3.png" };
+        private static readonly string[] FileNames = { "p1.png", "p2-top.png", "p2-bottom.png", "p3.png", "p1-world.png" };
+
+        /// <summary>世界层截图：包含 3D 世界（cullingMask = Everything），用于验收玩家实际看到的战斗画面。</summary>
+        private const string WorldFileName = "p1-world.png";
 
         [InitializeOnLoadMethod]
         private static void ReArmAfterDomainReload()
@@ -186,6 +190,13 @@ namespace ExpeditionAnew.EditorTools
                 case StepWaitP3:
                     if (!PageSettled(2)) return;
                     if (!Capture("p3.png", out string p3Error)) { Fail(p3Error); return; }
+                    // 回到 P1 再拍世界层：世界根按页切换，只有在 P1 页时战斗物件才是激活的。
+                    RequestPage(0, StepWaitWorld);
+                    return;
+
+                case StepWaitWorld:
+                    if (!PageSettled(0)) return;
+                    if (!CaptureWorld(WorldFileName, out string worldError)) { Fail(worldError); return; }
                     Advance(StepFinished);
                     Log("captures complete");
                     EditorApplication.isPlaying = false;
@@ -264,10 +275,12 @@ namespace ExpeditionAnew.EditorTools
         private static bool Capture(string fileName, out string error)
         {
             error = null;
-            var canvas = Find<Canvas>();
+            // 只认屏幕空间的主 UI 画布：场景里还有 HeroBar 这类 World Space Canvas，
+            // 任意 Canvas 都可能被选中，选错就会把血条当成整页 UI 拍下来。
+            var canvas = FindUiCanvas();
             if (!canvas)
             {
-                error = "no Canvas in scene";
+                error = "no screen-space UI Canvas in scene";
                 return false;
             }
 
@@ -286,6 +299,8 @@ namespace ExpeditionAnew.EditorTools
             Camera camera = null;
             RenderTexture target = null;
             Texture2D texture = null;
+            GameObject worldRoot = null;
+            bool worldWasActive = false;
 
             try
             {
@@ -295,6 +310,16 @@ namespace ExpeditionAnew.EditorTools
                 canvas.renderMode = RenderMode.ScreenSpaceCamera;
                 canvas.worldCamera = camera;
                 canvas.planeDistance = 1f;
+
+                // Canvas 与世界几何同在 layer 0，纯 cullingMask 分不开；把世界根临时关掉，
+                // 只拍 UI，否则 3D 物件会被这张 UI 截图一起渲染进来（p1.png 的孤立杂点即此）。
+                worldRoot = FindWorldRoot();
+                if (worldRoot)
+                {
+                    worldWasActive = worldRoot.activeSelf;
+                    worldRoot.SetActive(false);
+                }
+
                 Canvas.ForceUpdateCanvases();
                 camera.Render();
 
@@ -311,6 +336,7 @@ namespace ExpeditionAnew.EditorTools
             finally
             {
                 RenderTexture.active = null;
+                if (worldRoot) worldRoot.SetActive(worldWasActive);
                 if (camera) camera.targetTexture = null;
                 if (target) RenderTexture.ReleaseTemporary(target);
                 if (camera) Object.DestroyImmediate(camera.gameObject);
@@ -343,8 +369,128 @@ namespace ExpeditionAnew.EditorTools
             return true;
         }
 
-        private static Camera CreateCamera(int width, int height, int layer)
+        /// <summary>
+        /// 世界层截图：复制 <see cref="Camera.main"/> 的投影/位置/旋转/背景色，但把 cullingMask 设为
+        /// Everything，渲染到同一尺寸的 RenderTexture 再读回。只在 Play Mode 且 P1 世界根激活时调用，
+        /// 得到的就是「玩家实际看到的战斗画面」。
+        /// </summary>
+        private static bool CaptureWorld(string fileName, out string error)
         {
+            error = null;
+            var main = Camera.main;
+            if (!main)
+            {
+                Debug.LogWarning("[UiScreenshotRunner] 没有 Camera.main，跳过世界层截图 " + fileName);
+                return true;
+            }
+
+            int width = ReadIntEnv(EnvWidth, DefaultWidth);
+            int height = ReadIntEnv(EnvHeight, DefaultHeight);
+            string outDir = SessionState.GetString(OutKey, DefaultOutDir);
+            string path = Path.Combine(outDir, fileName);
+
+            RenderTexture target = null;
+            Texture2D texture = null;
+            try
+            {
+                target = RenderTexture.GetTemporary(width, height, 24, RenderTextureFormat.ARGB32);
+                // 主相机若本来渲到某张 RT（例如 inspector 用的 IconInspect），临时挂到我们的目标上，拍完还原。
+                var previousTarget = main.targetTexture;
+                var cullingMask = main.cullingMask;
+                var clearFlags = main.clearFlags;
+                var background = main.backgroundColor;
+                try
+                {
+                    // 只换渲染目标与剔除掩码：投影/位置/旋转/近远裁剪/视野全部沿用 Camera.main，
+                    // 因此这一张就是「玩家实际看到的画面」，而不是另一套凭空摆的机位。
+                    main.targetTexture = target;
+                    main.cullingMask = ~0;
+                    main.clearFlags = CameraClearFlags.SolidColor;
+                    main.backgroundColor = background;
+                    main.Render();
+
+                    RenderTexture.active = target;
+                    texture = new Texture2D(width, height, TextureFormat.RGB24, false);
+                    texture.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                    texture.Apply();
+                }
+                finally
+                {
+                    main.targetTexture = previousTarget;
+                    main.cullingMask = cullingMask;
+                    main.clearFlags = clearFlags;
+                    main.backgroundColor = background;
+                }
+            }
+            catch (Exception ex)
+            {
+                error = "world capture failed: " + ex.Message;
+                return false;
+            }
+            finally
+            {
+                RenderTexture.active = null;
+                if (target) RenderTexture.ReleaseTemporary(target);
+            }
+
+            if (!texture)
+            {
+                error = "world capture produced no texture";
+                return false;
+            }
+
+            try
+            {
+                File.WriteAllBytes(path, texture.EncodeToPNG());
+            }
+            catch (Exception ex)
+            {
+                error = "world write failed: " + ex.Message;
+                return false;
+            }
+            finally
+            {
+                Object.DestroyImmediate(texture);
+            }
+
+            Log("saved world " + path);
+            return true;
+        }
+
+        /// <summary>
+        /// 世界根（<c>Game</c>）：UI 截图必须把它临时关掉，否则 3D 物件会和 Canvas 一起进图。
+        /// 只按层级根下的固定名字定位，不做全场景搜索。
+        /// </summary>
+        private static GameObject FindWorldRoot()
+        {
+            var canvas = FindUiCanvas();
+            if (!canvas) return null;
+            var root = canvas.transform.root;
+            var game = root ? root.Find("Game") : null;
+            return game ? game.gameObject : null;
+        }
+
+        /// <summary>
+        /// 找屏幕空间的主 UI 画布。场景里还有 HeroBar 这类 World Space Canvas，
+        /// 任意取一个 Canvas 会拍到错误目标（曾因此把血条当成整页 UI 截下来）。
+        /// </summary>
+        private static Canvas FindUiCanvas()
+        {
+            var all = Find<Canvas>();
+            if (all && all.renderMode != RenderMode.WorldSpace) return all;
+
+            foreach (var canvas in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (!canvas) continue;
+                if (canvas.renderMode == RenderMode.WorldSpace) continue;
+                if (!canvas.isRootCanvas) continue;
+                return canvas;
+            }
+
+            return null;
+        }
+
+        private static Camera CreateCamera(int width, int height, int layer)        {
             var host = new GameObject("UiCheckCamera") { layer = layer };
             var camera = host.AddComponent<Camera>();
             camera.clearFlags = CameraClearFlags.SolidColor;

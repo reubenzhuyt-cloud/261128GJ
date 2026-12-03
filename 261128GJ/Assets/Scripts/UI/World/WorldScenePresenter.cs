@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using ExpeditionAnew.Data;
 
 namespace ExpeditionAnew.UI
 {
@@ -130,7 +131,7 @@ namespace ExpeditionAnew.UI
             if (!entry.root)
             {
                 if (warned.Add(entry.state))
-                    Debug.LogWarning($"[WorldScenePresenter] 世界条目「{entry.state}」缺少根节点引用，已跳过。");
+                    GameLog.WarnAlways(LogCategory.World, $"[WorldScenePresenter] 世界条目「{entry.state}」缺少根节点引用，已跳过。");
                 return;
             }
 
