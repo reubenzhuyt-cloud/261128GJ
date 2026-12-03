@@ -31,6 +31,7 @@
 .EXAMPLE
     pwsh -File tools/ui-check.ps1
     pwsh -File tools/ui-check.ps1 -Stage capture -OutDir E:\tmp\ui
+    pwsh -File tools/ui-check.ps1 -ProjectPath E:\TempUnityCheck\proj -OutDir E:\TempUnityCheck\shots
 #>
 [CmdletBinding()]
 param(
@@ -42,6 +43,10 @@ param(
 
     [string]$OutDir,
 
+    # 镜像工程路径覆盖。默认是仓库内的 Unity 工程；Unity 编辑器占用原工程时，
+    # 同步一份副本到别处并用它跑 batchmode，避免和正在运行的编辑器抢锁。
+    [string]$ProjectPath,
+
     [int]$Width = 720,
     [int]$Height = 1560,
 
@@ -52,7 +57,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$projectPath = Join-Path $repoRoot '261128GJ'
+$projectPath = if ($ProjectPath) { $ProjectPath } else { Join-Path $repoRoot '261128GJ' }
 $unity = 'D:\U3D\u3d\6000.5.5f1\Editor\Unity.exe'
 
 if (-not (Test-Path $unity)) {
