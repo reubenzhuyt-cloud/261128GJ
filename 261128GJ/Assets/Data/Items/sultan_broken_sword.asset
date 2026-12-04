@@ -22,7 +22,7 @@ MonoBehaviour:
     type: "\u6536\u96C6\u54C1"
     description: "[\u5360\u4F4D] \u5F85\u7B56\u5212\u6848\u6570\u503C"
     slot: 
-    value: 0
+    value: 5
     atk: 0
     def: 0
     healing: 0

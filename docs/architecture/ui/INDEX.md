@@ -17,3 +17,4 @@
 | 调试探针 | 布局占位块与编辑器开关 | debug-probes.md |
 | 预制体 | 仓库格/物品详情/对比/结算等预制体契约 | prefabs.md |
 | 视觉适配 | 安全区锚定、主题令牌与贴图目录 | visuals.md |
+| 屏幕留黑 | 运行时 1280×2772 等比 contain 取景（Camera.rect + UI 根节点锚点） | screen-letterbox.md |

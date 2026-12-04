@@ -53,6 +53,13 @@ namespace ExpeditionAnew.Core
         /// <summary>新档默认开音效；旧档显式写过 false 的继续保留 false。</summary>
         [JsonProperty(Required = Required.Default)] public bool soundEffects = true;
         [JsonProperty(Required = Required.Default)] public bool vibration = true;
+
+        /// <summary>
+        /// 门后自动推进开关。用可空类型区分「旧档没写过这个字段」(null → 回落
+        /// <c>daily.decision.autoAdvance</c>) 与「玩家显式关掉」(false)，否则旧档会被误读成关闭。
+        /// </summary>
+        [JsonProperty(Required = Required.Default, NullValueHandling = NullValueHandling.Ignore)]
+        public bool? autoAdvance;
         /// <summary>累计发起的远征次数，用于 UI 显示 "远征编号: loop N"。0 表示还没开始过。</summary>
         [JsonProperty(Required = Required.Default)] public int expeditionCount;
         [JsonProperty(Required = Required.Default)] public string lastOutcome;
@@ -110,7 +117,8 @@ namespace ExpeditionAnew.Core
                 run.damageRemainder >= 0 && run.damageRemainder < 1))
                 throw new InvalidDataException("远征期望伤害记录无效");
             ValidateCounts(run.bag);
-            if (day != null && (run.bagOrder == null || run.moments == null ||
+            RepairBagOrder(run);
+            if (day != null && (run.moments == null ||
                 run.bagOrder.Count != run.bag.Count || !run.bagOrder.ToHashSet().SetEquals(run.bag.Keys) ||
                 run.bag.Count > day.bagCapacity || run.bag.Any(x => x.Value == 0 || !rules.catalog.ContainsKey(x.Key))))
                 throw new InvalidDataException("正式远征背包无效。");
@@ -146,6 +154,34 @@ namespace ExpeditionAnew.Core
                 hash = (hash ^ (uint)run.enemyIndex) * 16777619u;
                 return hash | 1u;
             }
+        }
+
+        /// <summary>
+        /// 自愈 <see cref="RunState.bagOrder"/>：教程局只写 <c>bag</c> 不写顺序表，旧档还出现过
+        /// 「bag 有 4 项、order 只有 1 项」的错位。顺序表只是一份用于满包丢弃排序的视图，
+        /// 缺项/多项/重复一律以 <c>bag</c> 的键为准重建（保留已有顺序，其余按键名补尾），
+        /// 否则进正式局后第一次存档就会因「正式远征背包无效」被判坏档。
+        /// </summary>
+        private static void RepairBagOrder(RunState run)
+        {
+            run.bag ??= new Dictionary<string, int>();
+            if (run.bagOrder == null)
+            {
+                run.bagOrder = new List<string>(run.bag.Keys);
+                return;
+            }
+
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            int write = 0;
+            for (int i = 0; i < run.bagOrder.Count; i++)
+            {
+                string id = run.bagOrder[i];
+                if (id == null || !run.bag.ContainsKey(id) || !seen.Add(id)) continue;
+                run.bagOrder[write++] = id;
+            }
+            run.bagOrder.RemoveRange(write, run.bagOrder.Count - write);
+            foreach (string id in run.bag.Keys)
+                if (seen.Add(id)) run.bagOrder.Add(id);
         }
 
         private static void ValidateCounts(Dictionary<string, int> entries)

@@ -59,6 +59,7 @@ namespace ExpeditionAnew.Bootstrap
                 ShowExtract = run?.atGate == true && !game.IsFormal,
                 Running = run != null,
                 ContinueProbability = forecast.ContinueProbability,
+                HasForecast = forecast.HasForecast,
                 PresetIndex = forecast.PresetIndex
             };
         }

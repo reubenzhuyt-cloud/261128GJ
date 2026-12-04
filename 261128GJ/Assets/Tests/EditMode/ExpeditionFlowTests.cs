@@ -203,6 +203,9 @@ public class ExpeditionFlowTests
         Assert.That(game.Upgrade("attack"), Is.False);
         game.Profile.inventory["mushroom"] = 1;
         game.Enter();
+        // 升级不受「不在远征中」门控：设计稿 §2.2/§3.1 允许全程升级能力与藏身处，
+        // 升级只在下一天远征（BeginDay）生效，因此战斗中同样可买。
+        Assert.That(game.Upgrade("attack"), Is.True);
         Assert.That(game.Upgrade("attack"), Is.False);
         game.Advance(300);
         game.Extract();
@@ -212,7 +215,7 @@ public class ExpeditionFlowTests
         Assert.That(game.Upgrade("attack"), Is.False);
         store.Save(game.Profile);
         var restored = store.Load();
-        Assert.That(restored.attack, Is.EqualTo(11));
+        Assert.That(restored.attack, Is.EqualTo(12));
         Assert.That(restored.inventory["mushroom"], Is.Zero);
         Assert.That(game.Build("unconfigured"), Is.False);
     }

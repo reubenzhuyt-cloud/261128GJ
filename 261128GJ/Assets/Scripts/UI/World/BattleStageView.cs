@@ -142,6 +142,9 @@ namespace ExpeditionAnew.UI
         [Tooltip("怪物动画 clip id：受击（单次，播完回站立）。")]
         [SerializeField] private string monsterHitClip = "hit";
 
+        [Tooltip("怪物朝左。true 时统一写 _FlipU=1（水平镜像），不改材质资产。")]
+        [SerializeField] private bool monsterFaceLeft = true;
+
         [Header("主角动画")]
         [Tooltip("玩家根节点上的状态机（Bootstrap 注入或场景引用）。只驱动 Attack。")]
         [SerializeField] private PlayerAnimationStateMachine playerMachine;
@@ -933,6 +936,10 @@ namespace ExpeditionAnew.UI
             var slot = slots[index];
             if (slot == null || !slot.animator) return;
 
+            // 朝向先对齐（幂等，只在开关真的变了时才重下发 MPB），
+            // 这样「同一外观已绑过」的早退分支也不会漏掉朝向。
+            ApplyMonsterFacing(slot);
+
             int appearance = slotAppearance[index];
             if (index < slotBoundAppearance.Length && slotBoundAppearance[index] == appearance) return;
 
@@ -947,6 +954,19 @@ namespace ExpeditionAnew.UI
 
             if (!string.IsNullOrEmpty(monsterIdleClip))
                 slot.animator.Play(monsterIdleClip, restart: true);
+        }
+
+        /// <summary>
+        /// 统一三个槽位的朝向。走 <see cref="SpriteFrameAnimator.SetFlipU"/>（MPB 写
+        /// <c>_FlipU</c>），因此不改材质资产、不复制材质、不碰 transform。
+        ///
+        /// 放在「换库之后、播 clip 之前」：<c>SetFlipU</c> 只重下发当前帧的材质覆盖，
+        /// 紧跟的 <c>Play</c> 会把新库的第 0 帧连同翻转一起写下去。
+        /// </summary>
+        private void ApplyMonsterFacing(MonsterSlot slot)
+        {
+            if (slot?.animator == null) return;
+            slot.animator.SetFlipU(monsterFaceLeft);
         }
 
         /// <summary>给某个槽位播一次性 clip，播完自动回到站立（由 clip 的完成事件驱动）。</summary>

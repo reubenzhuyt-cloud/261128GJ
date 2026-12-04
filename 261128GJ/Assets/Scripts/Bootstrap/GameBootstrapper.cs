@@ -177,8 +177,10 @@ namespace ExpeditionAnew.Bootstrap
             }
             if (p1 && p1.GoldPill) p1.GoldPill.Clicked -= OnGoldPillClicked;
             if (strategyPanel) strategyPanel.PresetSelected -= OnPresetSelected;
+            if (strategyPanel) strategyPanel.AutoAdvanceChanged -= OnAutoAdvanceChanged;
             var openButton = decisionRate ? decisionRate.OpenButton : null;
             if (openButton) openButton.onClick.RemoveListener(CmdOpenStrategyPanel);
+            if (pager) pager.ClearGestureGate();
         }
 
         private void Wire()
@@ -247,6 +249,8 @@ namespace ExpeditionAnew.Bootstrap
             {
                 strategyPanel.PresetSelected -= OnPresetSelected;
                 strategyPanel.PresetSelected += OnPresetSelected;
+                strategyPanel.AutoAdvanceChanged -= OnAutoAdvanceChanged;
+                strategyPanel.AutoAdvanceChanged += OnAutoAdvanceChanged;
 
                 var open = decisionRate ? decisionRate.OpenButton : null;
                 if (open)
@@ -261,6 +265,28 @@ namespace ExpeditionAnew.Bootstrap
             }
 
             if (!decisionRate) Warn(nameof(decisionRate));
+
+            WireStrategyGestureGate();
+        }
+
+        /// <summary>
+        /// 侧拉栏展开期间必须吞掉底层 pager 的横向翻页与纵向滚动。
+        /// 门禁读 <see cref="DrawerPanelView.IsOpen"/> 的**实时状态**，因此不依赖任何关闭事件：
+        /// 点 handle / 拖拽 / 外部强制收起，解除后立刻恢复，不会残留阻塞计数。
+        /// </summary>
+        private void WireStrategyGestureGate()
+        {
+            if (!pager) return;
+
+            var drawerRef = strategyPanel ? strategyPanel.Drawer : null;
+            if (!drawerRef)
+            {
+                // 没有侧拉栏就没有需要屏蔽的手势层：显式清空，避免热重载残留旧委托。
+                pager.ClearGestureGate();
+                return;
+            }
+
+            pager.SetPageGestureGate(0, () => drawerRef && drawerRef.IsOpen);
         }
 
         /// <summary>点「自动决策撤离概率」展开右侧策略侧拉栏。</summary>
@@ -274,6 +300,9 @@ namespace ExpeditionAnew.Bootstrap
             }
 
             strategyPanel.Show();
+            // 门禁是「读实时状态」的，打开这一帧就生效；这里主动收掉正在进行的翻页手势，
+            // 避免手指从侧拉栏滑出来时把底层页面拖走半格。
+            if (pager) pager.CancelGesture();
             BindStrategyPanel();
         }
 
@@ -282,6 +311,8 @@ namespace ExpeditionAnew.Bootstrap
         {
             if (audio) audio.Play(SfxId.UiBack);
             if (!strategyPanel) return;
+            // 先落定卡片条的半途拖动，再收面板：手势被打断时用户的选择不该丢。
+            strategyPanel.FlushPendingSnap();
             strategyPanel.Hide();
         }
 
@@ -293,14 +324,41 @@ namespace ExpeditionAnew.Bootstrap
             Change(() => game.ChangePreset(index, now));
         }
 
-        /// <summary>把当前策略写进侧拉栏（概率与预设用户名都来自只读预测）。</summary>
+        /// <summary>用户切换了自动推进开关：只写存档标志，门后决策下一帧就读到新值。</summary>
+        private void OnAutoAdvanceChanged(bool enabled)
+        {
+            if (!EnsureGame(nameof(OnAutoAdvanceChanged))) return;
+            SetAutoAdvanceCore(enabled);
+        }
+
+        /// <summary>
+        /// 场景 Toggle 也可直接把 onValueChanged 指向这里（持久监听器 + 参数）。
+        /// 与视图事件两条入口共用同一实现，重复调用幂等（值没变就不写盘）。
+        /// </summary>
+        public void CmdSetAutoAdvance(bool enabled)
+        {
+            if (!EnsureGame(nameof(CmdSetAutoAdvance))) return;
+            SetAutoAdvanceCore(enabled);
+        }
+
+        private void SetAutoAdvanceCore(bool enabled)
+        {
+            if (audio) audio.Play(SfxId.UiToggle);
+            Change(() => game.SetAutoAdvance(enabled));
+            if (strategyPanel) strategyPanel.SetAutoAdvanceShown(game.AutoAdvanceEnabled);
+        }
+
+        /// <summary>把当前策略写进侧拉栏（概率、理由与预设名都来自只读预测）。</summary>
         private void BindStrategyPanel()
         {
             if (!strategyPanel || game == null) return;
             var forecast = game.Evaluate(LocalClock().LocalDateTime);
             var daily = game.Profile.daily;
             strategyPanel.Bind(game.Rules.daily.presets, game.Rules.daily.policy, forecast.PresetIndex,
-                forecast.Reason, forecast.ContinueProbability, daily?.pickupPriority ?? 0);
+                forecast.Reason, forecast.ContinueProbability, daily?.pickupPriority ?? 0,
+                forecast.Risk, forecast.Threshold, game.AtGate, forecast.HasForecast);
+            // 开关的真值永远来自存档（显式写过的值）或规则默认，不由视图自己记状态。
+            strategyPanel.SetAutoAdvanceShown(game.AutoAdvanceEnabled);
         }
 
         /// <summary>
@@ -564,7 +622,7 @@ namespace ExpeditionAnew.Bootstrap
         private void ApplyDecisionRate(in P1View.P1Snapshot snapshot)
         {
             if (!decisionRate) return;
-            decisionRate.Apply(null, snapshot.ContinueProbability);
+            decisionRate.Apply(StrategyLabels.RateLabel, snapshot.ContinueProbability, snapshot.HasForecast);
             BindStrategyPanel();
         }
 
@@ -732,6 +790,14 @@ namespace ExpeditionAnew.Bootstrap
         /// </summary>
         private void OnPageChanged(int index)
         {
+            // 右侧策略侧拉栏属于 P1 的覆盖层：翻到 P2/P3 后它既看不见也不该继续吞手势。
+            // 不在这里自动收起，门禁就会跨页残留（用户报的「P2/P3 左右滑不动」）。
+            if (index != 0 && strategyPanel && strategyPanel.Drawer && strategyPanel.Drawer.IsOpen)
+            {
+                strategyPanel.FlushPendingSnap();
+                strategyPanel.Hide();
+            }
+
             if (world) world.ApplyPage(index);
             if (!audio) return;
 
@@ -853,6 +919,20 @@ namespace ExpeditionAnew.Bootstrap
             }
 
             p1.SetStorageTab(P1View.TabWarehouse);
+        }
+
+        /// <summary>
+        /// 「进入正式远征」：正式日循环的唯一入口。教程局（<c>Profile.daily == null</c>）里
+        /// <see cref="ExpeditionGame"/> 走的是房间固定掉落，只有收尾后才会读 <c>daily.drop.pools</c>；
+        /// 旧 UI 删除后这个方法没有任何调用者，因此存档会永久停在教程态（症状：只掉 3 种物品 + 王国币）。
+        /// 场景里的按钮请把 onClick 指向这里（<see cref="WireSceneButtons"/> 同族命令面）。
+        /// </summary>
+        public void CmdEnterFormalExpedition()
+        {
+            if (!EnsureGame(nameof(CmdEnterFormalExpedition))) return;
+            if (game.IsFormal) return;
+            if (audio) audio.Play(SfxId.UiConfirm);
+            Change(() => game.FinishTutorial(LocalClock()));
         }
 
         /// <summary>
@@ -1173,7 +1253,8 @@ namespace ExpeditionAnew.Bootstrap
                 profile.daily?.decision,
                 game.Feedback,
                 game.ExpeditionCount,
-                game.Evaluate(LocalClock().LocalDateTime).ContinueProbability);
+                game.Evaluate(LocalClock().LocalDateTime).ContinueProbability,
+                game.AutoAdvanceEnabled);
         }
 
         private readonly struct Signature : IEquatable<Signature>
@@ -1182,14 +1263,14 @@ namespace ExpeditionAnew.Bootstrap
             private readonly int health, enemyHealth, enemyIndex, enemyMaxHealth, enemyCount, room, depth, bagCount;
             private readonly int inventoryCount, equippedCount, date, reportCount, warehouseCount;
             private readonly int expeditionCount, coinBalance;
-            private readonly bool atGate, returned;
+            private readonly bool atGate, returned, autoAdvance;
             private readonly float continueProbability;
 
             public Signature(string runId, int health, int enemyHealth, int enemyIndex, int enemyMaxHealth,
                 int enemyCount, string roomName, int room, int depth,
                 bool atGate, int bagCount, string resultId, int inventoryCount, int coinBalance, int equippedCount, int date,
                 int reportCount, bool returned, int warehouseCount, string decision, string feedback,
-                int expeditionCount, float continueProbability)
+                int expeditionCount, float continueProbability, bool autoAdvance)
             {
                 this.runId = runId;
                 this.health = health;
@@ -1214,6 +1295,7 @@ namespace ExpeditionAnew.Bootstrap
                 this.feedback = feedback;
                 this.expeditionCount = expeditionCount;
                 this.continueProbability = continueProbability;
+                this.autoAdvance = autoAdvance;
             }
 
             public bool Equals(Signature other) =>
@@ -1227,6 +1309,7 @@ namespace ExpeditionAnew.Bootstrap
                 equippedCount == other.equippedCount && date == other.date &&
                 reportCount == other.reportCount && returned == other.returned &&
                 warehouseCount == other.warehouseCount && decision == other.decision && feedback == other.feedback &&
+                autoAdvance == other.autoAdvance &&
                 continueProbability.Equals(other.continueProbability);
 
             public override bool Equals(object obj) => obj is Signature other && Equals(other);

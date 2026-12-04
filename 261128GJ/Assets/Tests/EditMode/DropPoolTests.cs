@@ -22,6 +22,8 @@ public sealed class DropPoolTests
 {
     private const string RulesPath = "Assets/Data/Rules/ExpeditionRules.json";
     private const string CatalogPath = "Assets/Data/Items/ExpeditionItemCatalog.asset";
+    /// <summary>物品类型字面量「收集品」（SO 里以 \u6536\u96C6\u54C1 转义存储，解析后是中文）。</summary>
+    private const string CollectionType = "收集品";
 
     private static readonly DateTimeOffset Morning =
         new(2026, 12, 1, 8, 0, 0, TimeSpan.FromHours(8));
@@ -134,7 +136,70 @@ public sealed class DropPoolTests
         {
             Assert.That(pool, Is.Not.Null);
             Assert.That(pool.Length, Is.GreaterThan(0), "真源 JSON 的每一间都应至少有一个候选掉落。");
+            Assert.That(pool.All(x => x.weight > 0), Is.True, "每项权重都必须是正数。");
             Assert.That(pool.All(x => rules.catalog.ContainsKey(x.itemId)), Is.True, "每个 itemId 都必须能从 SO 目录解析。");
+        }
+    }
+
+    /// <summary>56 个收集品每个都必须在某个池里出现至少一次，否则无法获取、图鉴永远点不亮。</summary>
+    [Test]
+    public void EveryCollectionItemHasAtLeastOneDropSource()
+    {
+        var dropped = rules.daily.drop.pools.SelectMany(p => p).Select(x => x.itemId).ToHashSet();
+        var missing = rules.catalog
+            .Where(p => p.Value.type == CollectionType)
+            .Select(p => p.Key)
+            .Where(id => !dropped.Contains(id))
+            .OrderBy(id => id, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.That(missing, Is.Empty, "以下收集品没有任何掉落来源：" + string.Join(", ", missing));
+        Assert.That(rules.catalog.Count(p => p.Value.type == CollectionType), Is.EqualTo(56),
+            "收集品总数应为 56；新增/删除物品时同时更新本断言与掉落池。");
+    }
+
+    /// <summary>g1–g9 全部装备都必须至少有一个再获取路径（g9 有初始发放，这里只锁池内来源）。</summary>
+    [Test]
+    public void EveryEquipmentHasAtLeastOneDropSource()
+    {
+        var dropped = rules.daily.drop.pools.SelectMany(p => p).Select(x => x.itemId).ToHashSet();
+        var equipment = Enumerable.Range(1, 9).Select(i => "g" + i).ToArray();
+
+        foreach (string id in equipment)
+            Assert.That(dropped.Contains(id), Is.True, $"装备 {id} 没有掉落来源，将无法再获取。");
+        Assert.That(equipment.All(rules.catalog.ContainsKey), Is.True, "g1–g9 必须都在 SO 目录里。");
+    }
+
+    /// <summary>收集品售价不能是 0：<c>Sell</c> 拒绝非正价值，0 值还会让满包优先丢弃。</summary>
+    [Test]
+    public void EveryCollectionItemIsSellable()
+    {
+        var zero = rules.catalog
+            .Where(p => p.Value.type == CollectionType && p.Value.value <= 0)
+            .Select(p => p.Key)
+            .OrderBy(id => id, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.That(zero, Is.Empty, "以下收集品价值不为正：" + string.Join(", ", zero));
+    }
+
+    /// <summary>每个池的形状必须落在配置口径内：收集品 2–8、装备 2–5，其余基础材料可更高。</summary>
+    [Test]
+    public void PoolsKeepLowWeightShape()
+    {
+        foreach (var (pool, index) in rules.daily.drop.pools.Select((p, i) => (p, i)))
+        {
+            Assert.That(pool.Sum(x => x.weight), Is.GreaterThan(0), $"第 {index + 1} 间池总权重必须为正。");
+            Assert.That(pool.Length, Is.GreaterThanOrEqualTo(3), $"第 {index + 1} 间池至少 3 个候选。");
+
+            foreach (var entry in pool)
+            {
+                var item = rules.catalog[entry.itemId];
+                if (item.type == CollectionType)
+                    Assert.That(entry.weight, Is.InRange(2, 8), $"收集品「{entry.itemId}」权重应低（2–8）。");
+                else if (item.slot != null)
+                    Assert.That(entry.weight, Is.InRange(2, 5), $"装备「{entry.itemId}」权重应低（2–5）。");
+            }
         }
     }
 
@@ -148,8 +213,10 @@ public sealed class DropPoolTests
     [Test]
     public void NonPositiveWeightIsRejectedAtParse()
     {
-        string json = RawRules.Replace("\"itemId\": \"mushroom\", \"weight\": 50",
-            "\"itemId\": \"mushroom\", \"weight\": 0");
+        // 把第 1 间池第一项的权重改成 0：必须报错，而不是静默跳过。
+        string json = RawRules.Replace(
+            "{ \"itemId\": \"mushroom\", \"weight\": 25 }",
+            "{ \"itemId\": \"mushroom\", \"weight\": 0 }");
         Assert.Throws<InvalidDataException>(() => ExpeditionRules.Parse(json, rules.catalog));
     }
 
@@ -183,8 +250,7 @@ public sealed class DropPoolTests
         return run;
     }
 
-    private CombatEvent FirstKill()
-    {
+    private CombatEvent FirstKill()    {
         var events = new List<CombatEvent>();
         game.CopyCombatEventsAfter(0, events);
         var kill = events.FirstOrDefault(e => e.Type == CombatEventType.EnemyKilled);

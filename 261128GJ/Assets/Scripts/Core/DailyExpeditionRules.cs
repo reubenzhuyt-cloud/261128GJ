@@ -74,11 +74,11 @@ namespace ExpeditionAnew.Core
         public float probabilityGain = 2f;
 
         /// <summary>
-        /// 门后自动推进开关。默认 <c>false</c>：门后仍按 <c>RetreatReason</c> 的风险门槛硬判定，
-        /// 行为与引入本开关前完全一致。置 <c>true</c> 时改用 <c>DecisionMath.ShouldContinue</c>
-        /// 按 <c>ContinueProbability</c> 做确定性抽样决定「继续深入 / 撤离」，实现无人操作也能推进。
+        /// 门后自动推进开关的默认值。默认 <c>true</c>：无人操作也能按概率推进（用户口径「自动推进默认开」）。
+        /// 玩家可在策略侧拉栏里关闭；显式关闭后走 <c>RetreatReason</c> 的风险门槛硬判定。
+        /// 实际取值由 <see cref="PlayerProfile.autoAdvance"/>（存档）覆盖，缺省才回落到这里。
         /// </summary>
-        public bool autoAdvance;
+        public bool autoAdvance = true;
     }
 
     /// <summary>
@@ -103,6 +103,13 @@ namespace ExpeditionAnew.Core
         public string bossName;
         public string[][] enemyPools;
         public RetreatPreset[] presets;
+
+        /// <summary>
+        /// 新档默认预设下标（0 = 保守，1 = 均衡，2 = 激进）。真源在 JSON <c>daily.defaultPreset</c>；
+        /// 旧档已存具体 <c>preset</c> 时以存档为准，不做迁移覆盖。
+        /// </summary>
+        public int defaultPreset = DailyExpeditionState.DefaultPreset;
+
         public ExpectedLoot[] secondaryDrops;
 
         // 新增分段：JSON 缺省时用类内默认值，行为与抽取前的字面量完全一致。
@@ -140,6 +147,7 @@ namespace ExpeditionAnew.Core
                 secondaryDrops == null || secondaryDrops.Any(x => x == null || x.room < 0 || x.room >= roomCount ||
                     x.chance <= 0 || x.chance > 100 || string.IsNullOrWhiteSpace(x.item) || !catalog.ContainsKey(x.item)) ||
                 presets == null || presets.Length != 3 || presets.Any(Invalid) ||
+                defaultPreset < 0 || (presets != null && defaultPreset >= presets.Length) ||
                 InvalidTuning())
                 throw new InvalidDataException("正式远征规则无效。");
             ValidateDropPools(roomCount, catalog);

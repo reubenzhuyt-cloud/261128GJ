@@ -49,6 +49,12 @@ namespace ExpeditionAnew.UI
         [Tooltip("落地高度（世界 Y）。抛射落到该高度即停止模拟。")]
         [SerializeField] private float groundPlaneHeight = 0f;
 
+        [Tooltip("起抛点相对传入世界坐标的偏移（怪物脚底 → 头顶）。")]
+        [SerializeField] private Vector3 launchOffset = new Vector3(0f, 0.35f, 0f);
+
+        [Tooltip("硬回收上限（秒）。0 = 按「落地停留 + 淡出 + 2s」自动推算。")]
+        [SerializeField] private float maxLifetimeSeconds = 0f;
+
         private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
 
         private MaterialPropertyBlock block;
@@ -57,6 +63,7 @@ namespace ExpeditionAnew.UI
         private Vector3 velocity;
         private float spinDegrees;
         private float landedAt;
+        private float startedAt;
         private bool landed;
         private bool playing;
 
@@ -68,20 +75,30 @@ namespace ExpeditionAnew.UI
         /// <summary>
         /// 播一件掉落物。<paramref name="itemId"/> 是唯一输入，贴图由本类自己从
         /// <see cref="ItemIconIndex"/> 查；查不到只告警并保留占位图，绝不抛异常。
+        ///
+        /// <paramref name="ordinal"/> 是本次击杀内的序号：同帧同位置的多件掉落物靠它拿到
+        /// 不同抛射种子，否则会完全重叠在一点（看起来只掉了一件）。
         /// </summary>
-        public void Show(Vector3 worldStart, string itemId)
+        public void Show(Vector3 worldStart, string itemId, int ordinal = 0)
+        {
+            Show(worldStart, itemId, ordinal, DropDownMath.SelectionSeed(Time.frameCount, worldStart, ordinal));
+        }
+
+        /// <summary>显式喂种子的重载（测试/复现用）：同一 seed 必然得到同一条抛物线。</summary>
+        public void Show(Vector3 worldStart, string itemId, int ordinal, int seed)
         {
             ApplyIcon(itemId);
 
-            position = new Vector3(worldStart.x, Mathf.Max(groundPlaneHeight, worldStart.y), worldStart.z);
+            position = new Vector3(worldStart.x + launchOffset.x,
+                Mathf.Max(groundPlaneHeight, worldStart.y + launchOffset.y), worldStart.z + launchOffset.z);
 
-            int seed = unchecked(Time.frameCount * 7919 ^ worldStart.GetHashCode());
             velocity = DropDownMath.LaunchVelocity(launchAngleMin, launchAngleMax,
                 launchSpeedMin, launchSpeedMax, seed);
 
             spinDegrees = 0f;
             landed = position.y <= groundPlaneHeight;
-            landedAt = Time.unscaledTime;
+            startedAt = Time.unscaledTime;
+            landedAt = startedAt;
             playing = true;
 
             if (group) group.alpha = 1f;
@@ -135,6 +152,14 @@ namespace ExpeditionAnew.UI
         {
             if (!playing) return;
 
+            // 兜底回收：父节点被整层 SetActive(false) 后 Update 会停，实例会永远卡在 playing，
+            // 池被占满就再也不掉东西。硬上限与「飞行 + 停留 + 淡出」三段的总时长同量级。
+            if (DropDownMath.ShouldRecycle(Time.unscaledTime - startedAt, MaxLifetimeSeconds))
+            {
+                HideNow();
+                return;
+            }
+
             if (!landed) StepSimulation();
             else StepLanded();
 
@@ -142,6 +167,11 @@ namespace ExpeditionAnew.UI
             t.position = position;
             t.localRotation = Quaternion.Euler(0f, 0f, -spinDegrees);
         }
+
+        /// <summary>一件掉落物最长存活多久（秒）；0 表示不设上限。<see cref="DropDownMath.ShouldRecycle"/> 消费它。</summary>
+        private float MaxLifetimeSeconds => maxLifetimeSeconds > 0f
+            ? maxLifetimeSeconds
+            : Mathf.Max(0f, landedLifetimeSeconds) + Mathf.Max(0f, fadeOutSeconds) + 2f;
 
         /// <summary>一步重力积分；越过地面就吸附到 <see cref="groundPlaneHeight"/> 并转为落地态。</summary>
         private void StepSimulation()
@@ -186,6 +216,8 @@ namespace ExpeditionAnew.UI
             playing = false;
             landed = false;
             spinDegrees = 0f;
+            velocity = Vector3.zero;
+            startedAt = landedAt = 0f;
 
             ClearIcon();
 
@@ -194,7 +226,13 @@ namespace ExpeditionAnew.UI
             if (gameObject.activeSelf) gameObject.SetActive(false);
         }
 
-        private void OnDisable() => playing = false;
+        private void OnDisable()
+        {
+            // 整层被关掉时池仍会把这个实例当成「在播」，复位成空闲态才能被复用。
+            playing = false;
+            landed = false;
+            velocity = Vector3.zero;
+        }
 
         /// <summary>只在编辑器里校验参数，不在运行期补建。</summary>
         private void OnValidate()
@@ -207,6 +245,7 @@ namespace ExpeditionAnew.UI
             if (gravity <= 0f) gravity = 9.8f;
             if (landedLifetimeSeconds < 0f) landedLifetimeSeconds = 0f;
             if (fadeOutSeconds <= 0f) fadeOutSeconds = 0.35f;
+            if (maxLifetimeSeconds < 0f) maxLifetimeSeconds = 0f;
         }
     }
 }

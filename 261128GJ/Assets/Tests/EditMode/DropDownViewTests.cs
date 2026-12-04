@@ -116,4 +116,59 @@ public sealed class DropDownViewTests
 
         Assert.That(OverrideTexture(), Is.Null, "复用同一实例时不得残留上一件贴图。");
     }
+
+    // ------------------------------------------------------------------ 抛射可见性
+
+    /// <summary>
+    /// 起播即离开传入点：掉落物必须从怪物脚底「抛起来」，而不是原地不动。
+    /// 硬编码数值不可断言，这里只锁「起抛点在传入点上方」且「有向上初速」。
+    /// </summary>
+    [Test]
+    public void ShowLaunchesUpwardFromTheSlot()
+    {
+        var start = new Vector3(2f, 0.5f, 3f);
+        view.Show(start, "coin", 0);
+
+        Assert.That(view.IsPlaying, Is.True, "Show 之后必须处于播放态。");
+        var at = host.transform.position;
+        Assert.That(at.y, Is.GreaterThan(start.y), "起抛点必须在传入世界坐标之上（从脚底往上抛）。");
+        Assert.That(at.x, Is.EqualTo(start.x).Within(0.001f));
+        Assert.That(at.z, Is.EqualTo(start.z).Within(0.001f));
+    }
+
+    /// <summary>同位置、不同序号的两件掉落物必须拿到不同抛物线，否则会完全重叠。</summary>
+    [Test]
+    public void SameSpotDifferentOrdinalsDiverge()
+    {
+        var start = new Vector3(1f, 0f, 1f);
+
+        view.Show(start, "coin", 0);
+        var first = host.transform.position;
+        view.HideNow();
+
+        view.Show(start, "coin", 5);
+        var second = host.transform.position;
+
+        Assert.That(second, Is.EqualTo(first), "起抛点本身相同（同一只怪物脚下）。");
+
+        // 位置本身一致，差异只体现在初速方向；用公开的纯函数复算同一组种子来断言。
+        var a = DropDownMath.LaunchVelocity(45f, 60f, 2f, 3.5f,
+            DropDownMath.SelectionSeed(Time.frameCount, start, 0));
+        var b = DropDownMath.LaunchVelocity(45f, 60f, 2f, 3.5f,
+            DropDownMath.SelectionSeed(Time.frameCount, start, 5));
+        Assert.That(b, Is.Not.EqualTo(a), "不同序号必须得到不同抛物线。");
+    }
+
+    [Test]
+    public void HideNowReturnsToIdleAndIsIdempotent()
+    {
+        view.Show(Vector3.zero, "coin");
+        Assert.That(view.IsPlaying, Is.True);
+
+        view.HideNow();
+        view.HideNow();
+
+        Assert.That(view.IsPlaying, Is.False, "回收后必须回到空闲态，才能被池复用。");
+        Assert.That(host.activeSelf, Is.False, "回收即 SetActive(false)，绝不 Destroy。");
+    }
 }

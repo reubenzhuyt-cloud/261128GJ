@@ -25,15 +25,31 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _ReflectionStrength: 0.65
-    - _RefractionJitter: 0.6
-    - _WaveAmp: 2.5
-    - _WaveFreq: 42
-    - _WaveSpeed: 1.6
+    - _ColorCurve: 0.76
+    - _ColorNoise: 0.513
+    - _DeepNoise: 0.128
+    - _DistortStrength: 12
+    - _FoamNoise: 0
+    - _FoamWidth: 0.02
+    - _GlintStrength: 0.85
+    - _GlintThreshold: 0.779
+    - _NoiseCells: 189.9
+    - _Posterize: 32
+    - _ReflectSquash: 0.669
+    - _ReflectionFade: 0.21
+    - _ReflectionStrength: 1
+    - _RefractionJitter: 0.97
+    - _ShorelineScreenY: 0.632
+    - _WaterSpan: 0.206
+    - _WaveAmp: 1.2
+    - _WaveFreq: 15.9
+    - _WaveSpeed: 0.19
     m_Colors:
-    - _DeepColor: {r: 0.05, g: 0.22, b: 0.42, a: 0.95}
-    - _PixelRes: {r: 384, g: 832, b: 0, a: 0}
+    - _DeepColor: {r: 0.6540139, g: 0.6611945, b: 0.6698113, a: 1}
+    - _FoamColor: {r: 0.86, g: 0.95, b: 1, a: 0.078431375}
+    - _NoiseScroll: {r: 3, g: 0.18, b: 0, a: 0}
+    - _PixelRes: {r: 1075, g: 893, b: 0, a: 0}
     - _ReflectionTint: {r: 0.55, g: 0.75, b: 0.95, a: 1}
-    - _ShallowColor: {r: 0.35, g: 0.75, b: 0.85, a: 0.75}
+    - _ShallowColor: {r: 0, g: 0, b: 0, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

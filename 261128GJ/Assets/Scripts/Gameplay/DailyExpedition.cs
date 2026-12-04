@@ -45,7 +45,10 @@ namespace ExpeditionAnew.Gameplay
             Profile.result = null;
             if (!Profile.equipped.ContainsKey("weapon") && Profile.inventory.GetValueOrDefault("g9") > 0)
                 Equip("g9");
-            Profile.daily = new DailyExpeditionState { simulatedThrough = now.UtcDateTime.Ticks };
+            Profile.daily = new DailyExpeditionState {
+                simulatedThrough = now.UtcDateTime.Ticks,
+                preset = Rules.daily.defaultPreset
+            };
             AdvanceDaily(now);
             return true;
         }
@@ -54,6 +57,20 @@ namespace ExpeditionAnew.Gameplay
         {
             if (IsFormal || Profile.run == null) return false;
             Settle("defeat");
+            return true;
+        }
+
+        /// <summary>门后自动推进的**生效值**：存档里写过就以存档为准，否则回落规则默认。</summary>
+        public bool AutoAdvanceEnabled => Profile.autoAdvance ?? Rules.daily.decision.autoAdvance;
+
+        /// <summary>
+        /// 切换门后自动推进。只写存档字段（下次 <c>Save</c> 落盘），不改规则对象，
+        /// 因此同一进程里多次切换不会污染共享的 <see cref="Rules"/>。返回是否有变化。
+        /// </summary>
+        public bool SetAutoAdvance(bool enabled)
+        {
+            if (Profile.autoAdvance == enabled) return false;
+            Profile.autoAdvance = enabled;
             return true;
         }
 
@@ -380,7 +397,7 @@ namespace ExpeditionAnew.Gameplay
         /// </summary>
         private string GateDecision(RunState run)
         {
-            if (!Rules.daily.decision.autoAdvance) return RetreatReason(run);
+            if (!AutoAdvanceEnabled) return RetreatReason(run);
             string hard = HardRetreatReason(run);
             if (hard != null) return hard;
 
@@ -397,7 +414,9 @@ namespace ExpeditionAnew.Gameplay
 
         /// <summary>
         /// 只读决策预测：与 <see cref="RetreatReason"/> 共用同一份风险评分，但**不推进时间、不写存档、
-        /// 不修改 decision**，供 UI 展示「当前继续概率」。无进行中的远征时概率为 0（面板此时本就不显示）。
+        /// 不修改 decision**，供 UI 展示「当前继续概率」。
+        /// 只有正式局且存在进行中的远征时 <see cref="DecisionForecast.HasForecast"/> 才为真；
+        /// 其余情况概率的 0 只是缺省值，UI 必须按无效处理（否则会被读成「0% 一定撤离」）。
         /// </summary>
         public DecisionForecast Evaluate(DateTime now)
         {
@@ -418,6 +437,7 @@ namespace ExpeditionAnew.Gameplay
             forecast.Risk = (float)RiskScore(run, preset).risk;
             forecast.ContinueProbability = DecisionMath.ContinueProbability(
                 preset.threshold, forecast.Risk, Rules.daily.decision.probabilityGain);
+            forecast.HasForecast = true;
             return forecast;
         }
 
@@ -437,8 +457,12 @@ namespace ExpeditionAnew.Gameplay
             double value = Math.Min(1, run.bag.Sum(x => (double)Rules.catalog[x.Key].value * x.Value) /
                 (Day.bagCapacity * Rules.daily.averageItemValue));
             double condition = 1 - (ratingTuning.hpWeight * hp + ratingTuning.ratingWeight * Math.Min(1, rating / demand));
-            double supplies = Profile.daily.potionsAtStart == 0 ? (potions > 0 ? 0 : 1) :
-                1 - Math.Min(1, potions / (double)Profile.daily.potionsAtStart);
+            // 补给百分比以「本趟实际带了多少」为分母。旧档可能从未写过 potionsAtStart（0），
+            // 此时回落规则起始补给并至少取 1，避免把「没初始化」误读成「补给耗尽 = 1」。
+            double baseline = Profile.daily.potionsAtStart > 0
+                ? Profile.daily.potionsAtStart
+                : Math.Max(1, Rules.daily.combat.startSupply);
+            double supplies = 1 - Math.Min(1, potions / baseline);
             double risk = preset.difficulty * difficulty + preset.value * value +
                 preset.condition * condition + preset.supplies * supplies;
             return (risk, preset.threshold);

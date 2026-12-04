@@ -69,6 +69,12 @@ namespace ExpeditionAnew.UI
             /// <summary>当前继续深入概率（0..1）；概率变化必须触发刷新，见 Bootstrap 的 Signature。</summary>
             public float ContinueProbability;
 
+            /// <summary>
+            /// 概率是否有效：假时 <see cref="ContinueProbability"/> 的 0 只是缺省值，
+            /// 表现层必须显示占位而不是「0%」。
+            /// </summary>
+            public bool HasForecast;
+
             /// <summary>当前使用的撤离预设下标（0 基）。</summary>
             public int PresetIndex;
         }

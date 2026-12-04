@@ -333,6 +333,12 @@ namespace ExpeditionAnew.UI
 
         /// <summary>是否已订阅静态 <see cref="SheetBase.AnyOpened"/>，保证 OnEnable/OnDisable 严格配平。</summary>
         private bool sheetEventsBound;
+
+        /// <summary>
+        /// UI 级手势门禁（右侧策略侧拉栏等）。由 Bootstrap 通过 <see cref="SetGestureGate"/> 装入；
+        /// 直接读实时状态，关闭时自动放行，无需配对复位。
+        /// </summary>
+        private Func<bool> gate;
         private readonly HashSet<int> warnedDots = new();
 
         [Header("诊断")]
@@ -368,12 +374,62 @@ namespace ExpeditionAnew.UI
         public GesturePhase Phase => phase;
 
         /// <summary>
-        /// 手势是否被屏蔽。**唯一权威判定**：<see cref="SheetBase.OpenCount"/> —— 任一弹层打开
-        /// 即屏蔽，全部关闭即恢复。零接线：新增弹层只要继承 <see cref="SheetBase"/> 就自动生效，
-        /// 不需要在 Inspector 里拖任何引用，也不存在第二套并行计数（旧 `blockingSheets` /
-        /// `blockCount` 已删除）。
+        /// 手势是否被屏蔽。两个来源，任一为真即屏蔽：
+        /// <list type="number">
+        /// <item><see cref="SheetBase.OpenCount"/> —— 任一弹层打开。零接线，新增弹层自动生效。</item>
+        /// <item><see cref="SetGestureGate"/> / <see cref="SetPageGestureGate"/> 注册的 UI 级门禁
+        /// （例如右侧策略侧拉栏展开时屏蔽 P1 的翻页）。页作用域门禁只在
+        /// <see cref="CurrentPage"/> 匹配时生效，绝不跨页 latch。</item>
+        /// </list>
+        /// 不存在第二套并行计数（旧 `blockingSheets` / `blockCount` 已删除）。
         /// </summary>
-        public bool IsGestureBlocked => SheetBase.OpenCount > 0;
+        public bool IsGestureBlocked => SheetBase.OpenCount > 0 || IsGestureGateOpen;
+
+        /// <summary>
+        /// UI 级门禁当前是否生效（诊断/测试用）。委托异常按「不屏蔽」处理：
+        /// 宁可漏挡一次，也不能让一个每帧都抛的判定把翻页永久锁死。
+        /// </summary>
+        public bool IsGestureGateOpen
+        {
+            get
+            {
+                if (gate == null) return false;
+                try { return gate(); }
+                catch { return false; }
+            }
+        }
+
+        /// <summary>
+        /// 注册一条 UI 级手势门禁：委托返回 <c>true</c> 即吞掉横向/纵向手势。
+        ///
+        /// 与弹层不同，门禁**读实时状态**而不是计数，因此关闭时不需要任何配对复位 ——
+        /// 侧拉栏无论是点 handle、拖拽还是外部强制收起，下一次判定都会自动放行，
+        /// 不可能因为漏发一次关闭事件把翻页永久锁死。重复注册以最后一次为准。
+        /// </summary>
+        public void SetGestureGate(Func<bool> blockWhile) => gate = blockWhile;
+
+        /// <summary>解除 UI 级门禁（与 <c>SetGestureGate(null)</c> 等价）。</summary>
+        public void ClearGestureGate() => gate = null;
+
+        /// <summary>
+        /// 只在**某一页**生效的 UI 级门禁。例：右侧策略侧拉栏属于 P1 的覆盖层，
+        /// 玩家在 P1 把它展开后手指继续横滑到 P2/P3，那次开合不得跨页吞掉后续页的翻页手势
+        /// （这是「P2/P3 左右滑不动」的根因：门禁只读 IsOpen，没有页作用域，一旦忘了关就永久 latch）。
+        ///
+        /// <paramref name="page"/> 越界按 <c>MaxPages-1</c> 钳制；<paramref name="blockWhile"/>
+        /// 为 null 等价于 <see cref="ClearGestureGate"/>。门禁仍读**实时状态**，不需要配对复位。
+        /// </summary>
+        public void SetPageGestureGate(int page, Func<bool> blockWhile)
+        {
+            if (blockWhile == null)
+            {
+                gate = null;
+                return;
+            }
+
+            int scope = Mathf.Clamp(page, 0, MaxPages - 1);
+            gate = () => CurrentPage == scope && blockWhile();
+        }
 
         /// <summary>是否正在回弹到页边界。</summary>
         public bool IsSnapping => snapping;

@@ -1,6 +1,6 @@
 # PlayMode Tests
 
-> last-verified: c3cfc57 @ 2026-12-04
+> last-verified: 工作区 @ 2026-12-04
 
 ## 职责范围
 对真实 `ExpeditionPreview` 场景做端到端覆盖：启动装配、三页导航、仓库格、弹层、偏好与战斗推进。驱动新版公开 API，不再引用 legacy UI。
@@ -32,7 +32,8 @@
 - `P2ScrollPositionSurvivesRepeatedRefresh` 回归「P2 上下滑动不生效」：`P2View.RefreshFromState` 改为按装备指纹 `GearStamp` 判定，只在装备集合变化时滚回顶部；首帧绑定仍复位到顶部。
 - `WarehouseGridVirtualizesInsteadOfInstantiatingEveryCell` 断言 1000 格仓库 `InstanceCount < 500`（虚拟化）。
 - `StageText` 节点与序列化键均已移除，场景 YAML 零命中（已与源码核对）；两处 `FindText(..., "StageText")` 断言也已删除，仅在注释中提及（`:118`/`:400`）。不要再按「残留空引用」处理。
-- 最新基线 **10/10 通过**（EditMode 546/0，`c3cfc57`）；旧「按 legacy UI 编写、正在迁移」记录已作废。
+- 最新基线 **10/10 通过**（主工作区实机，2026-12-04；EditMode 546/0）；旧「按 legacy UI 编写、正在迁移」与旧镜像工程批处理的记录已作废。
+- 验证入口：在主工作区 `261128GJ/` 实机加载真实场景跑用例，由 unitymaster 通过 Unity Editor MCP 执行编译 / 测试 / 截图；主工程 Editor 打开时不跑 batchmode。
 - 新增 UI 公开 API 或改 `GameBootstrapper` 序列化字段必须同步本测试与场景，否则端到端覆盖失效。
 
 ## Links

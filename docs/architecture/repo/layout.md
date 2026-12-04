@@ -1,6 +1,6 @@
 # Nested Layout
 
-> last-verified: c3cfc57 @ 2026-12-04
+> last-verified: 工作区 @ 2026-12-04
 
 ## 职责范围
 维护 git 根与 Unity 工程根的路径差异，以及 `Assets/` 顶层布局与层间依赖方向。不负责具体程序集引用清单（见 repo/asmdefs.md），不负责忽略规则（见 repo/ignore-rules.md）。
@@ -33,7 +33,7 @@
 - `261128GJ/Assets/Game/` 已从磁盘删除；旧路径不得再出现在任何新文档或命令中。
 - 新增运行时文件必须落在某个 asmdef 目录内，否则会编译进默认程序集、层检查失效。
 - Core 使用 `Newtonsoft.Json`（DTO 与存档格式定义在 Core）；AGENTS.md 的 Core 规则已显式允许 attribute/`JsonConvert`，但禁止 `UnityEngine.*`。
-- 当前实测（HEAD `c3cfc57`，2026-12-04）：0 compile error / 0 warning；EditMode 546/546、PlayMode 10/10 通过；`missingScripts = 0`；11 个预制体存在。
+- 当前实测（主工作区实机，2026-12-04，unitymaster / Unity Editor MCP）：0 compile error / 0 warning；EditMode 546/546、PlayMode 10/10 通过；`missingScripts = 0`；11 个预制体存在。
 
 ### 边界与依赖方向契约
 
@@ -58,13 +58,13 @@
 5. `rg -n "ExpeditionAnew\.Bootstrap|System\.IO\.(File|Directory)" 261128GJ/Assets/Scripts/UI` → 空。
 6. `rg -n "PageNavigator|PageScrollRect|ExpeditionSession|ExpeditionChoices|LootGrid|PortraitSafeArea" 261128GJ/Assets/Scripts/UI` → 空（legacy 已删除）。
 
-每次结构变更后执行（命令在仓库根运行；最近一次实测 HEAD `c3cfc57`：0 error / 0 warning、EditMode 546/546、PlayMode 10/10）：
+每次结构变更后执行（命令在仓库根运行；最近一次主工作区实机实测：0 error / 0 warning、EditMode 546/546、PlayMode 10/10）：
 1. `git diff -- '*.asmdef'` — 逐条核对 `references` 是上表「允许引用」的子集。
 2. `rg -n "UnityEngine|UnityEditor" 261128GJ/Assets/Scripts/Core` — 必须为空。
 3. `rg -n "ExpeditionAnew\.(Gameplay|UI|Bootstrap)" 261128GJ/Assets/Scripts/Data` — 必须为空。
 4. `rg -n "ExpeditionAnew\.(UI|Bootstrap)" 261128GJ/Assets/Scripts/Gameplay` — 必须为空。
 5. `rg -n "ExpeditionAnew\.Bootstrap|System\.IO\.(File|Directory)" 261128GJ/Assets/Scripts/UI` — 必须为空。
-6. Unity 批处理编译 + EditMode / PlayMode 测试 — 0 error / 0 warning、EditMode 546/546 + PlayMode 10/10 通过。
+6. 主工作区实机编译 + EditMode / PlayMode 测试 + 截图 — 由 unitymaster 通过 Unity Editor MCP 在打开的工程上执行，0 error / 0 warning、EditMode 546/546 + PlayMode 10/10 通过；主工程 Editor 打开时不跑 batchmode，不再同步镜像工程。
 
 ## Links
 - Parent: INDEX.md

@@ -396,9 +396,15 @@ namespace ExpeditionAnew.Gameplay
             return true;
         }
 
+        /// <summary>
+        /// 购买校验。**不**用 <see cref="CanPrepare"/> 门控：设计口径是「全程可调整策略、
+        /// 升级能力与藏身处」，升级只在下一天远征（<c>BeginDay</c>）时生效；把升级绑到
+        /// 「不在远征中」会让门后等待与结算弹层期间所有按钮静默失效（材料不减、属性不涨）。
+        /// 装备/补给配置仍由 <see cref="CanPrepare"/> 单独门控。
+        /// </summary>
         public bool CanBuy(Purchase offer)
         {
-            return CanPrepare && offer != null &&
+            return offer != null && !string.IsNullOrEmpty(offer.material) &&
                 Profile.inventory.TryGetValue(offer.material, out int held) && held >= offer.cost;
         }
 

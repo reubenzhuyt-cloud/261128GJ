@@ -10,6 +10,12 @@ namespace ExpeditionAnew.UI
     public static class DropDownMath
     {
         /// <summary>
+        /// 一次击杀最多铺几件掉落物。掉落池上限 48，留余量给连杀；
+        /// 数据侧一条串再长也不会把池打爆（超出部分只记日志、不再铺）。
+        /// </summary>
+        public const int MaxDropsPerKill = 12;
+
+        /// <summary>
         /// 把 <paramref name="seed"/> 与通道号混成 [0,1) 的确定性随机数。
         /// 同一 (seed, channel) 永远返回同一个值；不同通道互相独立。
         /// </summary>
@@ -93,5 +99,31 @@ namespace ExpeditionAnew.UI
         /// <summary>初速的仰角（度），从水平面量起（诊断/测试用）。</summary>
         public static float LaunchAngleDegrees(Vector3 velocity) =>
             Mathf.Atan2(velocity.y, HorizontalSpeed(velocity)) * Mathf.Rad2Deg;
+
+        /// <summary>
+        /// 一件掉落物的抛射种子：帧号 + 起抛位置 + 本次击杀内的序号三者混合。
+        ///
+        /// 同帧同位置的多件掉落物**必须**拿到不同种子，否则它们的初速向量完全一致、
+        /// 会叠在同一个点上看起来只掉了一件（历史缺陷）。同参数可复现。
+        /// </summary>
+        public static int SelectionSeed(int frameCount, Vector3 worldStart, int ordinal)
+        {
+            unchecked
+            {
+                int hash = worldStart.GetHashCode();
+                hash = (hash * 397) ^ frameCount;
+                hash = (hash * 397) ^ ordinal;
+                return hash;
+            }
+        }
+
+        /// <summary>
+        /// 这件掉落物是否必须被回收。<paramref name="maxSeconds"/> &lt;= 0 表示不设硬上限。
+        ///
+        /// 硬上限是「父节点被 SetActive(false) 时 Update 不再跑、实例卡在 playing」的兜底：
+        /// 没有它，池会在 12 件之后永久占满，表现为「打一会儿就再也不掉东西」。
+        /// </summary>
+        public static bool ShouldRecycle(float elapsed, float maxSeconds) =>
+            elapsed > 0f && maxSeconds > 0f && elapsed >= maxSeconds;
     }
 }

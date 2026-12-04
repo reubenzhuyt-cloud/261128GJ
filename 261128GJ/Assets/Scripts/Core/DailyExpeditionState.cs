@@ -80,8 +80,18 @@ namespace ExpeditionAnew.Core
 
     public sealed class DailyExpeditionState
     {
+        /// <summary>
+        /// 新档默认预设：0 = 保守（v2 §3.2.4 的「先稳后进」口径）。
+        /// 旧档已存具体 <c>preset</c> 时以存档为准，不做迁移覆盖。
+        /// </summary>
+        public const int DefaultPreset = 0;
+
         public long simulatedThrough;
-        public int preset = 1;
+        /// <summary>
+        /// 默认预设下标：0 = 保守。新档（以及 JSON 未显式给出该字段的旧档）走这里；
+        /// 旧档若已写入具体下标则按存档值保留，不做覆盖。
+        /// </summary>
+        public int preset = DefaultPreset;
         public int targetDepth, retreatHealth, medicineHealth;
         public int pickupPriority;
         public int spareGear = -1;
@@ -108,6 +118,7 @@ namespace ExpeditionAnew.Core
         private static void ValidateDay(ExpeditionRules rules, ExpeditionDay day)
         {
             if (day == null) return;
+            RepairWarehouseOrder(day);
             if (day.date <= 0 || day.maxHealth <= 0 || day.attack <= 0 || day.defense < 0 ||
                 day.baseHealth <= 0 || day.baseAttack <= 0 || day.baseDefense < 0 || !(day.baseSpeed > 0) ||
                 !(day.trainingMultiplier >= 1) || day.lossRandom == 0 || day.potionLoad < 0 || day.critRate < 0 || day.critRate > 100 || day.critDamage < 100 ||
@@ -123,6 +134,25 @@ namespace ExpeditionAnew.Core
                 day.dropRemainder.Any(x => x.Value < 0 || x.Value >= 100) ||
                 day.reports.Any(x => x == null || x.items == null))
                 throw new InvalidDataException("当天远征记录无效。");
+        }
+
+        /// <summary>
+        /// 自愈 <see cref="ExpeditionDay.warehouseOrder"/>：与 <c>PlayerProfile</c> 的 <c>bagOrder</c> 同族，
+        /// 它只是满仓丢弃排序用的视图。旧档/异常写包出现过「warehouse 有物、order 缺项」，
+        /// 严格相等会把它判成坏档并阻断整个存档。这里按 <c>warehouse</c> 的键重建
+        /// （保留已有顺序，其余按键名补尾）。
+        /// </summary>
+        private static void RepairWarehouseOrder(ExpeditionDay day)
+        {
+            day.warehouse ??= new Dictionary<string, int>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var repaired = new List<string>(day.warehouse.Count);
+            if (day.warehouseOrder != null)
+                foreach (string id in day.warehouseOrder)
+                    if (id != null && day.warehouse.ContainsKey(id) && seen.Add(id)) repaired.Add(id);
+            foreach (string id in day.warehouse.Keys)
+                if (seen.Add(id)) repaired.Add(id);
+            day.warehouseOrder = repaired;
         }
     }
 }

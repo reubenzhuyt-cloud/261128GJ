@@ -460,6 +460,88 @@ public sealed class ExpeditionPreviewTests
         AssertCleanConsole();
     }
 
+    // ---------------------------------------------------------------- c. 掉落物表现
+    //
+    // 用户症状：「掉落效果也没有正常实现」——击杀后既没有对应数量的掉落物，也没有抛射/落地/自转/淡出。
+    // 这里直接驱动场景里真实接线的 FloatingTextSpawner（不伪造实例），锁四件事：
+    // 1) 一条 `id×N` 串必须生成「条目数」个实例（不是 1 个、也不是按数量展开）；
+    // 2) 生成后 dropLayer 下的激活子节点数确实增加；
+    // 3) 每件都真的在抛射（位置离开起抛点）且互不重叠；
+    // 4) 生命周期结束后回收成空闲态。
+    [UnityTest]
+    public IEnumerator EnemyKilledSpawnsOneDropPerEntryAndRecycles()
+    {
+        var spawner = Required<FloatingTextSpawner>();
+        Assert.That(spawner.DropLayer, Is.Not.Null, "dropLayer 必须接线，否则掉落物无处挂载。");
+
+        // 场景资产缺口（不是代码问题）：DropDownLayer 在场景里是 m_IsActive: 0，
+        // 实例化出来的子树整棵不可见、Update 也不跑。这属于 unitymaster 的资产项，
+        // 本线不代为改动，只把用例标成忽略并把原因写进报告。
+        if (!spawner.DropLayer.gameObject.activeInHierarchy)
+        {
+            Assert.Ignore("dropLayer「" + spawner.DropLayer.name +
+                          "」在场景里未激活（m_IsActive: 0），掉落物不可见且不推进生命周期。" +
+                          "需 unitymaster 激活该节点后本条才会真正断言。");
+        }
+
+        spawner.Warm();
+        Assert.That(spawner.DropPoolCount, Is.GreaterThan(0), "掉落物池必须预建至少一个实例。");
+
+        var layer = spawner.DropLayer;
+        int before = ActiveDropCount(layer);
+        var spot = new Vector3(0f, 0.5f, 1.5f);
+
+        // 4 个条目（含金币）：金币同样占一件掉落物，跳字链路本来就这么消费。
+        spawner.ShowDrop(spot, "coin×3 mushroom×2 crystal×1 wood×1", _ => null, _ => 1);
+
+        // 多条目按 dropStaggerSeconds 逐件错开起播，必须等全部发完再数。
+        var drops = layer.GetComponentsInChildren<DropDownView>(true);
+        float spawnDeadline = Time.realtimeSinceStartup + 5f;
+        while (Time.realtimeSinceStartup < spawnDeadline &&
+               drops.Count(drop => drop && drop.IsPlaying) < 4)
+            yield return null;
+
+        var playing = drops.Where(drop => drop && drop.IsPlaying).ToList();
+        Assert.That(playing.Count, Is.EqualTo(4),
+            "4 个掉落条目必须生成 4 件掉落物（不是 1 件、也不是按数量展开）。");
+        Assert.That(ActiveDropCount(layer), Is.GreaterThan(before), "dropLayer 下被激活的子节点数必须增加。");
+
+        // 每件都要真的在抛射：位置必须离开起抛点，且彼此不重叠。
+        yield return new WaitForSeconds(0.25f);
+        var positions = playing.Select(drop => drop.transform.position).ToList();
+        foreach (var position in positions)
+            Assert.That(Vector3.Distance(position, spot), Is.GreaterThan(0.05f), "掉落物必须离开起抛点（抛射可见）。");
+
+        for (int i = 0; i < positions.Count; i++)
+            for (int j = i + 1; j < positions.Count; j++)
+                Assert.That(Vector3.Distance(positions[i], positions[j]), Is.GreaterThan(0.02f),
+                    $"第 {i} 件与第 {j} 件掉落物叠在一起（多件必须铺开）。");
+
+        // 生命周期结束后必须回到空闲态，否则池会被占满（表现为「打一会儿就再也不掉」）。
+        float recycleDeadline = Time.realtimeSinceStartup + 10f;
+        while (Time.realtimeSinceStartup < recycleDeadline && playing.Any(drop => drop && drop.IsPlaying))
+            yield return null;
+
+        Assert.That(playing.Any(drop => drop && drop.IsPlaying), Is.False,
+            "掉落物必须在「飞行 + 落地停留 + 淡出」后回收成空闲态。");
+        Assert.That(ActiveDropCount(layer), Is.EqualTo(before), "回收后激活子节点数必须回到基线。");
+
+        // 复用同一批实例再打一次，确认池能反复用。
+        spawner.ShowDrop(spot, "wood×1 ore×1", _ => null, _ => 1);
+        float reuseDeadline = Time.realtimeSinceStartup + 3f;
+        while (Time.realtimeSinceStartup < reuseDeadline &&
+               drops.Count(drop => drop && drop.IsPlaying) < 2)
+            yield return null;
+        Assert.That(drops.Count(drop => drop && drop.IsPlaying), Is.EqualTo(2),
+            "复用轮次仍必须按条目数生成掉落物。");
+
+        AssertCleanConsole();
+    }
+
+    /// <summary>掉落层下当前被激活的实例数（池里空闲的实例是 SetActive(false)）。</summary>
+    private static int ActiveDropCount(Transform layer) =>
+        layer ? layer.GetComponentsInChildren<DropDownView>(false).Count(drop => drop && drop.gameObject.activeSelf) : 0;
+
     // ---------------------------------------------------------------- c3. P2 上下滑动
 
     /// <summary>
@@ -589,6 +671,226 @@ public sealed class ExpeditionPreviewTests
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
         if (field?.GetValue(view) is ScrollRect declared) return declared;
         return view.GetComponentInChildren<ScrollRect>(true);
+    }
+
+    // ---------------------------------------------------------------- d. 策略侧拉栏
+
+    /// <summary>
+    /// 侧拉栏验收：5 行策略值必须可读（名称 + 值）、卡片摘要必须自解释、
+    /// 上/下一张按钮必须退场、展开时底层 pager 手势必须被吞掉。
+    /// </summary>
+    [UnityTest]
+    public IEnumerator StrategyPanelReadsAsTextAndBlocksGestures()
+    {
+        var panel = Required<StrategyPanelView>();
+        var drawer = Required<DrawerPanelView>();
+        var pager = Required<PagePager>();
+        var p1 = Required<P1View>();
+        yield return SettleAlpha(p1, 1f);
+
+        var hint = FindText(panel.gameObject, "HintText");
+        var reason = FindText(panel.gameObject, "Reason");
+        var probability = FindText(panel.gameObject, "Probability");
+
+        Assert.That(reason, Is.Not.Null, "MidPanel 必须保留决策理由文本节点。");
+        Assert.That(probability, Is.Not.Null, "MidPanel 必须保留概率文本节点。");
+        if (!hint) Debug.Log("[StrategyPanel] 定稿布局尚未接 N/M 提示节点，跳过页码断言。");
+
+        // 1) 5 个策略值：每个都必须带中文名称，不能是裸数字。
+        var values = panel.GetComponentsInChildren<Text>(true)
+            .Where(text => text.transform.parent && text.transform.parent.name == "PolicyValues")
+            .ToList();
+        Assert.That(values.Count, Is.EqualTo(5), "MidPanel 必须有 5 行策略值。");
+        foreach (var value in values)
+        {
+            Assert.That(value.text, Is.Not.Empty);
+            Assert.That(char.IsLetter(value.text[0]), Is.True,
+                "策略值必须是「名称 + 值」，实际是：" + value.text);
+            Assert.That(value.text, Does.Contain(" "), "名称与值之间至少有空格隔开：" + value.text);
+        }
+
+        // 2) 概率行必须写明这是「继续概率」的百分比。
+        Assert.That(probability.text, Does.Contain("继续概率"), "概率行必须自解释，实际是：" + probability.text);
+        Assert.That(probability.text, Does.Contain("%"));
+
+        // 3) 上/下一张按键必须已退场（磁吸拖动取代按键）；节点可仍在场景里。
+        var prev = FindButton(panel.gameObject, "PrevButton");
+        var next = FindButton(panel.gameObject, "NextButton");
+        if (prev) Assert.That(prev.gameObject.activeSelf, Is.False, "上/下一张按键必须 SetActive(false)。");
+        if (next) Assert.That(next.gameObject.activeSelf, Is.False, "上/下一张按键必须 SetActive(false)。");
+
+        // 4) 展开侧拉栏：门禁立刻生效，横向手势被吞。
+        drawer.Open();
+        yield return null;
+        Assert.That(drawer.IsOpen, Is.True);
+        Assert.That(pager.IsGestureBlocked, Is.True, "侧拉栏展开时必须屏蔽底层手势。");
+
+        pager.StepGesture(true, new Vector2(200f, 200f));
+        pager.StepGesture(true, new Vector2(60f, 200f));
+        Assert.That(pager.Phase, Is.EqualTo(PagePager.GesturePhase.Idle),
+            "侧拉栏展开期间底层翻页手势必须被吞。");
+        Assert.That(pager.CurrentPage, Is.Zero, "被吞掉的手势不得翻页。");
+
+        // 5) 收起：门禁解除。
+        drawer.Close();
+        yield return null;
+        Assert.That(drawer.IsOpen, Is.False);
+        Assert.That(pager.IsGestureBlocked, Is.False, "侧拉栏收起后手势必须恢复。");
+
+        // 6) 三卡「3 选 1」：同一时刻只有一张是激活，且激活位 = 快照 PresetIndex。
+        var cards = new[]
+        {
+            FindCardRoot(panel, "Card1"),
+            FindCardRoot(panel, "Card2"),
+            FindCardRoot(panel, "Card3")
+        };
+        Assert.That(cards[0] && cards[1] && cards[2], Is.True, "三张方案卡必须都在场景里。");
+
+        // 颜色是用户在场景里手调的：代码不得改写。先记下初值，刷新后再比对。
+        var initialColors = cards.Select(card => card.GetComponent<Image>().color).ToArray();
+
+        // 默认快照 PresetIndex = 0 → 保守（Card1）激活（缩放更大）。
+        yield return null;
+        AssertSingleActiveCard(cards, 0);
+
+        for (int preset = 0; preset < 3; preset++)
+        {
+            panel.Bind(Rules.daily.presets, Rules.daily.policy, preset,
+                string.Empty, .5f, 0, .4f, .5f, true);
+            yield return null;
+            AssertSingleActiveCard(cards, preset);
+        }
+
+        // 越界下标钳到最后一档（激进），绝不出现「零激活」。
+        panel.Bind(Rules.daily.presets, Rules.daily.policy, 7,
+            string.Empty, .5f, 0, .4f, .5f, true);
+        yield return null;
+        AssertSingleActiveCard(cards, 2);
+
+        // 颜色回归：反复刷新后，三档底色/描边必须与场景初始值逐一相等。
+        for (int i = 0; i < cards.Length; i++)
+        {
+            Assert.That(cards[i].GetComponent<Image>().color, Is.EqualTo(initialColors[i]),
+                $"第 {i} 张卡的颜色被代码改写了；颜色属于用户在场景里手调，代码只读不写。");
+        }
+
+        AssertCleanConsole();
+    }
+
+    // ---------------------------------------------------------------- d2. P2/P3 横向翻页
+
+    /// <summary>
+    /// 回归（用户报的 bug）：P2/P3 左右滑动必须能翻页，只有覆盖层打开时才屏蔽。
+    ///
+    /// 根因：P1 的侧拉门禁没有页作用域，展开后翻到 P2/P3 仍然为真（跨页 latch），
+    /// 横向手势被整体吞掉。修复后门禁绑到 P1，且翻页时收起侧拉。
+    /// </summary>
+    [UnityTest]
+    public IEnumerator P2AndP3StillSwipeHorizontallyWhenNothingIsOpen()
+    {
+        var pager = Required<PagePager>();
+        var p2 = Required<P2View>();
+        var p3 = Required<P3View>();
+        var drawer = Required<DrawerPanelView>();
+
+        // 注入采样必须独占手势入口：组合根仍每帧推进玩法，但 pager 的手势只由本用例驱动。
+        // 同时逐个打桩命中归属，避免依赖真实射线（页内满屏 Image 会挡出不同 owner）。
+        if (bootstrapper) bootstrapper.enabled = false;
+        pager.HitOwnerProbe = _ => PagePager.GestureOwner.None;
+
+        // 覆盖层全部关闭 → 常态。
+        if (drawer.IsOpen) drawer.Close();
+        yield return null;
+        Assert.That(pager.IsGestureBlocked, Is.False, "无覆盖层时不得屏蔽手势。");
+
+        // P1 → P2：向左滑必须翻页。
+        pager.GoTo(0, false);
+        yield return null;
+        yield return SettleAlpha(p2, 0f);
+
+        int flips = 0;
+        void Count(int _) => flips++;
+        pager.PageChanged += Count;
+        try
+        {
+            yield return Swipe(pager, new Vector2(360f, 500f), new Vector2(40f, 500f));
+            Assert.That(pager.CurrentPage, Is.EqualTo(1), "P2 之前的横向滑动必须翻到 P2。");
+            Assert.That(flips, Is.GreaterThanOrEqualTo(1), "翻页必须派发 PageChanged。");
+
+            // P2 → P3：再来一次。
+            yield return SettleAlpha(p2, 1f);
+            yield return Swipe(pager, new Vector2(360f, 500f), new Vector2(40f, 500f));
+            Assert.That(pager.CurrentPage, Is.EqualTo(2), "P2 上向左滑必须翻到 P3。");
+        }
+        finally
+        {
+            pager.PageChanged -= Count;
+        }
+
+        // P3 上纵滑：内容滚动，页码不变。
+        yield return SettleAlpha(p3, 1f);
+        yield return Swipe(pager, new Vector2(200f, 760f), new Vector2(200f, 420f));
+        Assert.That(pager.CurrentPage, Is.EqualTo(2), "纵向手势不得翻页。");
+
+        // 打开侧拉 → P1 上被吞；翻到 P2 立刻放行（页作用域）。
+        pager.GoTo(0, false);
+        yield return null;
+        drawer.Open();
+        yield return null;
+        Assert.That(pager.IsGestureBlocked, Is.True, "P1 上侧拉展开必须屏蔽。");
+
+        yield return Swipe(pager, new Vector2(360f, 500f), new Vector2(40f, 500f));
+        Assert.That(pager.CurrentPage, Is.Zero, "侧拉展开期间 P1 的横向手势必须被吞。");
+
+        pager.GoTo(1, false);
+        yield return null;
+        Assert.That(pager.IsGestureBlocked, Is.False, "翻到 P2 后侧拉门禁不得继续生效。");
+
+        if (drawer.IsOpen) drawer.Close();
+        yield return null;
+        Assert.That(pager.IsGestureBlocked, Is.False, "关闭后必须复位。");
+
+        AssertCleanConsole();
+    }
+
+    /// <summary>驱动一次完整的按下→横拖→抬起，让 pager 走真实的状态机。</summary>
+    private static IEnumerator Swipe(PagePager pager, Vector2 from, Vector2 to)
+    {
+        pager.StepGesture(true, from);
+        yield return null;
+        pager.StepGesture(true, Vector2.Lerp(from, to, .5f));
+        yield return null;
+        pager.StepGesture(true, to);
+        yield return null;
+        pager.StepGesture(false, to);
+        // 等回弹/过渡落定，避免下一段读到半格位置。
+        float deadline = Time.realtimeSinceStartup + 2f;
+        while (Time.realtimeSinceStartup < deadline && (pager.IsSnapping || pager.IsDragging)) yield return null;
+        yield return null;
+    }
+
+    /// <summary>卡片根 = 标题文本的父级（Card1/2/3），用于读缩放与底图颜色。</summary>
+    private static GameObject FindCardRoot(StrategyPanelView panel, string name)
+    {
+        var title = panel.GetComponentsInChildren<Text>(true)
+            .FirstOrDefault(text => text.transform.parent && text.transform.parent.name == name);
+        return title ? title.transform.parent.gameObject : null;
+    }
+
+    /// <summary>
+    /// 同一时刻只有一张卡「激活」：用缩放（非颜色线索）判定 —— 激活卡恒大于非激活卡，
+    /// 且恰好有一张卡处于更大的缩放。
+    /// </summary>
+    private static void AssertSingleActiveCard(GameObject[] cards, int expected, string what = null)
+    {
+        var scales = cards.Select(card => card.transform.localScale.x).ToArray();
+        float max = scales.Max();
+
+        var actives = Enumerable.Range(0, cards.Length).Where(i => Mathf.Abs(scales[i] - max) < 1e-3f).ToList();
+
+        Assert.That(actives, Is.EqualTo(new[] { expected }),
+            (what ?? "PresetIndex=" + expected) + "：必须且只有这一张卡激活（按缩放判定），实际激活 " +
+            string.Join(",", actives) + $"；缩放到 {string.Join(",", scales.Select(s => s.ToString("F2")))}。");
     }
 
     // ---------------------------------------------------------------- 设置持久化（原用例意图）

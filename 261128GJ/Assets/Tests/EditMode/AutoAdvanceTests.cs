@@ -99,19 +99,95 @@ public sealed class AutoAdvanceTests
     // ------------------------------------------------------------------ JSON / DTO
 
     [Test]
-    public void RulesExposeAutoAdvanceOffByDefault()
+    public void RulesExposeAutoAdvanceOnByDefault()
     {
         Assert.That(rules.daily.decision, Is.Not.Null, "daily.decision 段必须存在。");
-        Assert.That(rules.daily.decision.autoAdvance, Is.False, "默认关闭自动推进，行为与引入开关前一致。");
-        Assert.That(RawRules, Does.Contain("\"autoAdvance\": false"), "开关必须落在 JSON 里，不能硬编码。");
+        Assert.That(rules.daily.decision.autoAdvance, Is.True,
+            "用户口径：自动推进默认开启，否则无人操作时永远停在门后。");
+        Assert.That(RawRules, Does.Contain("\"autoAdvance\": true"), "开关必须落在 JSON 里，不能硬编码。");
     }
 
     [Test]
-    public void MissingAutoAdvanceFallsBackToOff()
+    public void MissingAutoAdvanceFallsBackToOn()
     {
-        string json = RawRules.Replace(", \"autoAdvance\": false", string.Empty);
+        string json = RawRules.Replace(", \"autoAdvance\": true", string.Empty);
         var parsed = ExpeditionRules.Parse(json, rules.catalog);
-        Assert.That(parsed.daily.decision.autoAdvance, Is.False, "缺键必须回退关闭，旧 JSON 不会被拒绝。");
+        Assert.That(parsed.daily.decision.autoAdvance, Is.True, "缺键必须回退 Core 默认（开），旧 JSON 不会被拒绝。");
+    }
+
+    // ------------------------------------------------------------------ 存档开关
+
+    /// <summary>新档没写过该字段 → 生效值取规则默认（开）。</summary>
+    [Test]
+    public void NewProfileInheritsTheRulesDefault()
+    {
+        Assert.That(game.Profile.autoAdvance, Is.Null, "新档不得预写这个字段，否则规则默认永远读不到。");
+        Assert.That(game.AutoAdvanceEnabled, Is.True, "新档生效值 = 规则默认（开）。");
+    }
+
+    /// <summary>显式关闭后立刻生效，且落盘后跨进程仍是关闭（不被规则默认覆盖）。</summary>
+    [Test]
+    public void ExplicitChoicePersistsAcrossReload()
+    {
+        Assert.That(game.SetAutoAdvance(false), Is.True, "首次切换应报告有变化。");
+        Assert.That(game.AutoAdvanceEnabled, Is.False);
+        Assert.That(game.SetAutoAdvance(false), Is.False, "值没变时不重复写盘。");
+
+        store.Save(game.Profile);
+        var reloaded = new ExpeditionGame(store.Load(), rules);
+
+        Assert.That(reloaded.Profile.autoAdvance, Is.False, "显式关闭必须落盘，不能被默认值盖掉。");
+        Assert.That(reloaded.AutoAdvanceEnabled, Is.False);
+    }
+
+    /// <summary>反向同样成立：关 → 开后落盘仍是开。</summary>
+    [Test]
+    public void ReEnablingPersistsToo()
+    {
+        game.SetAutoAdvance(false);
+        store.Save(game.Profile);
+        var reloaded = new ExpeditionGame(store.Load(), rules);
+
+        Assert.That(reloaded.AutoAdvanceEnabled, Is.False);
+        Assert.That(reloaded.SetAutoAdvance(true), Is.True);
+        store.Save(reloaded.Profile);
+
+        Assert.That(new ExpeditionGame(store.Load(), rules).AutoAdvanceEnabled, Is.True);
+    }
+
+    /// <summary>
+    /// 旧档 JSON 里没有 <c>autoAdvance</c> 键时反序列化成 null（= 回落规则默认），
+    /// 而不是 false。这是「默认开」能对旧档生效的唯一前提。
+    /// </summary>
+    [Test]
+    public void LegacyProfileWithoutTheFieldFallsBackToTheRulesDefault()
+    {
+        store.Save(game.Profile);
+        string json = File.ReadAllText(store.PathName);
+
+        // 新档本来就不写这个键（null 不序列化），这里显式确认一次。
+        Assert.That(json, Does.Not.Contain("\"autoAdvance\":false"));
+        Assert.That(json, Does.Not.Contain("\"autoAdvance\": false"));
+        var legacy = store.Load();
+        Assert.That(legacy.autoAdvance, Is.Null);
+        Assert.That(new ExpeditionGame(legacy, rules).AutoAdvanceEnabled, Is.EqualTo(rules.daily.decision.autoAdvance));
+    }
+
+    /// <summary>存档开关真的影响门后决策：显式关闭时回到风险门槛硬判定。</summary>
+    [Test]
+    public void SavedOffSwitchOverridesTheRulesDefault()
+    {
+        game.SetAutoAdvance(false);
+        var run = ArmedGate(2, autoAdvance: true); // 规则是「开」，存档说「关」
+        Assert.That(game.ChangePreset(1, Morning), Is.True);
+        rules.daily.presets[1].threshold = 0.0;   // 风险恒 >= 门槛 → 硬判定必撤离
+        game.Profile.daily.day.decisionRandom = SeedsWhere(belowHalf: true, count: 1)[0];
+
+        game.AdvanceDaily(Morning.AddSeconds(1));
+
+        Assert.That(ReportKinds().Single(), Is.EqualTo("extracted"),
+            "存档显式关闭时必须走门槛硬判定，即使规则默认是开。");
+        Assert.That(run, Is.Not.SameAs(game.Profile.run));
     }
 
     [Test]

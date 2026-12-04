@@ -4,6 +4,7 @@ using ExpeditionAnew.Bootstrap;
 using ExpeditionAnew.Core;
 using ExpeditionAnew.Data;
 using ExpeditionAnew.Gameplay;
+using ExpeditionAnew.UI;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -105,6 +106,114 @@ public sealed class DecisionForecastTests
         Assert.That(forecast.ContinueProbability, Is.Zero);
         Assert.That(forecast.PresetIndex, Is.Zero);
         Assert.That(forecast.Threshold, Is.Zero);
+        Assert.That(forecast.HasForecast, Is.False, "教程态没有有效预测，UI 必须走占位而不是 0%。");
+    }
+
+    /// <summary>正式局但本趟已结算（没有进行中的远征）时同样没有有效预测。</summary>
+    [Test]
+    public void FormalModeWithoutARunHasNoForecast()
+    {
+        EnterFormalDay();
+        game.Profile.run = null;
+
+        var forecast = game.Evaluate(Morning.DateTime);
+
+        Assert.That(forecast.HasForecast, Is.False, "没有进行中的远征时概率无意义。");
+        Assert.That(forecast.ContinueProbability, Is.Zero);
+        Assert.That(StrategyLabels.ProbabilityLine(forecast.ContinueProbability, forecast.HasForecast),
+            Is.EqualTo(StrategyLabels.ProbabilityUnknown), "无效预测必须显示占位。");
+    }
+
+    /// <summary>有进行中的远征时状态有效，且读数行是真实百分比。</summary>
+    [Test]
+    public void FormalModeWithARunHasAValidForecast()
+    {
+        EnterFormalDay();
+        var forecast = game.Evaluate(Morning.DateTime);
+
+        Assert.That(forecast.HasForecast, Is.True);
+        Assert.That(StrategyLabels.ProbabilityLine(forecast.ContinueProbability, forecast.HasForecast),
+            Is.EqualTo(StrategyLabels.ProbabilityLine(forecast.ContinueProbability)));
+    }
+
+    /// <summary>
+    /// 用户报的「继续概率长期是 0」：新档首日满血出发时，三档预设都必须给出
+    /// **严格落在 (0,1)** 且按 保守 &lt; 均衡 &lt; 激进 排序的概率，而不是被截断到 0 或 1。
+    /// </summary>
+    [Test]
+    public void FreshRunProbabilitiesAreNonZeroAndOrdered()
+    {
+        EnterFormalDay();
+        var run = game.Profile.run;
+        var day = game.Profile.daily.day;
+        Assert.That(run, Is.Not.Null);
+
+        // 新档形状：满血、没有战利品、起始补给已带在身上。
+        run.health = day.maxHealth;
+        run.bag.Clear();
+        run.bagOrder.Clear();
+        game.Profile.daily.potionsAtStart = 0;
+
+        var probabilities = new float[3];
+        for (int preset = 0; preset < 3; preset++)
+        {
+            Assert.That(game.ChangePreset(preset, Morning), Is.True);
+            var forecast = game.Evaluate(Morning.AddSeconds(1).DateTime);
+            Assert.That(forecast.HasForecast, Is.True);
+            probabilities[preset] = forecast.ContinueProbability;
+        }
+
+        Assert.That(probabilities[0], Is.InRange(0.01f, 0.99f), $"保守档概率必须落在 (0,1)，实际 {probabilities[0]}。");
+        Assert.That(probabilities[1], Is.InRange(0.01f, 0.99f), $"均衡档概率必须落在 (0,1)，实际 {probabilities[1]}。");
+        Assert.That(probabilities[2], Is.InRange(0.01f, 0.99f), $"激进档概率必须落在 (0,1)，实际 {probabilities[2]}。");
+        Assert.That(probabilities[0], Is.LessThan(probabilities[1]), "保守必须比均衡更想撤离。");
+        Assert.That(probabilities[1], Is.LessThan(probabilities[2]), "均衡必须比激进更想撤离。");
+    }
+
+    /// <summary>
+    /// 「旧档没写过 <c>potionsAtStart</c>」不得被读成补给耗尽：基准取规则起始补给，至少 1。
+    /// 直接锁公式形状，避免风险评分因为一个未初始化字段而恒定抬高。
+    /// </summary>
+    [Test]
+    public void UninitialisedPotionsAtStartDoesNotReadAsExhausted()
+    {
+        EnterFormalDay();
+        var run = game.Profile.run;
+        run.health = game.Profile.daily.day.maxHealth;
+        run.bag.Clear();
+        run.bagOrder.Clear();
+        game.Profile.daily.potionsAtStart = 0;
+
+        Assert.That(game.ChangePreset(1, Morning), Is.True);
+        var noPotions = game.Evaluate(Morning.AddSeconds(1).DateTime);
+
+        run.bag["potion"] = game.Rules.daily.combat.startSupply;
+        run.bagOrder.Add("potion");
+        var fullPotions = game.Evaluate(Morning.AddSeconds(1).DateTime);
+
+        Assert.That(fullPotions.Risk, Is.LessThan(noPotions.Risk),
+            "身上带着满额补给时风险必须更低，而不是两边都按耗尽处理。");
+    }
+
+    /// <summary>风险评分随深度单调上升（同血量同背包），因此概率随深度下降而不触底。</summary>
+    [Test]
+    public void ProbabilitiesStayInsideUnitRangeAcrossDepths()
+    {
+        EnterFormalDay();
+        Assert.That(game.ChangePreset(0, Morning), Is.True);
+        var run = game.Profile.run;
+        run.bag.Clear();
+        run.bagOrder.Clear();
+
+        for (int depth = 1; depth <= 8; depth++)
+        {
+            run.depth = depth;
+            run.health = game.Profile.daily.day.maxHealth;
+            var forecast = game.Evaluate(Morning.AddSeconds(1).DateTime);
+            Assert.That(forecast.HasForecast, Is.True);
+            Assert.That(forecast.Risk, Is.InRange(0f, 1f), $"深度 {depth} 的风险必须归一化到 [0,1]。");
+            Assert.That(forecast.ContinueProbability, Is.InRange(0f, 1f));
+        }
     }
 
     /// <summary>正式局进行一次真实评分：门槛来自预设，概率落在 [0,1] 且与公式一致。</summary>
@@ -210,7 +319,23 @@ public sealed class DecisionForecastTests
     public void RulesExposeAPositiveProbabilityGain()
     {
         Assert.That(rules.daily.decision, Is.Not.Null, "daily.decision 段必须存在。");
-        Assert.That(rules.daily.decision.probabilityGain, Is.EqualTo(2f).Within(1e-6f));
         Assert.That(rules.daily.decision.probabilityGain, Is.GreaterThan(0f));
+        Assert.That(rules.daily.decision.probabilityGain, Is.LessThanOrEqualTo(2f),
+            "增益过大时三档概率会被同时截断到 0/1，继续概率就失去区分度。");
+    }
+
+    /// <summary>新档默认预设必须是 0（保守）；旧档已存的下标不受影响。</summary>
+    [Test]
+    public void NewDayDefaultsToTheConservativePreset()
+    {
+        Assert.That(rules.daily.defaultPreset, Is.EqualTo(0), "真源 JSON 的 daily.defaultPreset 必须是 0。");
+        Assert.That(DailyExpeditionState.DefaultPreset, Is.Zero, "Core 兜底常量必须与 JSON 一致。");
+
+        EnterFormalDay();
+        Assert.That(game.Profile.daily.preset, Is.EqualTo(0), "教程收尾建立的新档必须落在保守预设。");
+
+        // 旧档：显式写入的下标必须原样保留，迁移不覆盖。
+        game.Profile.daily.preset = 2;
+        Assert.That(game.Profile.daily.preset, Is.EqualTo(2));
     }
 }

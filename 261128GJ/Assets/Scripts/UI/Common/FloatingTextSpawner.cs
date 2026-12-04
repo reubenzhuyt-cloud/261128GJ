@@ -37,6 +37,12 @@ namespace ExpeditionAnew.UI
         [Tooltip("池的硬上限，防止异常情况下无限扩容。")]
         [SerializeField] private int maxPoolSize = 48;
 
+        [Tooltip("掉落物池的预建实例数（独立上限：一次击杀最多 12 件，连杀需要更多）。")]
+        [SerializeField] private int dropPoolSize = 16;
+
+        [Tooltip("掉落物池的硬上限。小于单次击杀上限时后者优先。")]
+        [SerializeField] private int maxDropPoolSize = 64;
+
         [Header("表现参数")]
         [Tooltip("伤害跳字相对怪物根的世界坐标偏移（头顶）。")]
         [SerializeField] private Vector3 damageWorldOffset = new Vector3(0f, 0.45f, 0f);
@@ -67,6 +73,7 @@ namespace ExpeditionAnew.UI
         private bool warnedMissingCamera;
         private bool warnedMissingDropPrefab;
         private bool warnedMissingDropLayer;
+        private bool warnedInactiveDropLayer;
         private bool warnedUnresolvedDrop;
 
         /// <summary>池里当前已有的实例数（测试/调试用）。</summary>
@@ -91,12 +98,13 @@ namespace ExpeditionAnew.UI
             if (pool.Count > 0 && dropPool.Count > 0) return;
 
             int count = Mathf.Clamp(poolSize, 0, Mathf.Max(0, maxPoolSize));
+            int dropCount = Mathf.Clamp(dropPoolSize, 0, Mathf.Max(DropDownMath.MaxDropsPerKill, maxDropPoolSize));
 
             if (pool.Count == 0 && ValidateTextRefs())
                 for (int i = 0; i < count; i++) pool.Add(CreateInstance());
 
             if (dropPool.Count == 0 && ValidateDropRefs())
-                for (int i = 0; i < count; i++) dropPool.Add(CreateDropInstance());
+                for (int i = 0; i < dropCount; i++) dropPool.Add(CreateDropInstance());
         }
 
         private FloatingTextView CreateInstance()
@@ -112,6 +120,12 @@ namespace ExpeditionAnew.UI
             var instance = Instantiate(dropPrefab, dropLayer, false);
             instance.name = dropPrefab.name;
             instance.gameObject.SetActive(false);
+
+            // 起播位置由 Show() 以世界坐标写入，因此这里只把本地姿态清零，
+            // 避免预制体作者在根上留的偏移/旋转把「怪物脚下」整体推歪。
+            // **不动 localScale**：世界尺寸沿用预制体自身比例，改动会直接改变视觉大小。
+            instance.transform.localRotation = Quaternion.identity;
+            instance.transform.localPosition = Vector3.zero;
             return instance;
         }
 
@@ -169,6 +183,19 @@ namespace ExpeditionAnew.UI
                     "请在世界层建一个掉落容器节点并接线。");
                 ok = false;
             }
+            else if (dropLayer && !dropLayer.gameObject.activeInHierarchy && !warnedInactiveDropLayer)
+            {
+                // 最容易漏的接线坑：容器节点在场景里被存成未激活，实例化出来的子节点整棵不渲染，
+                // 表现就是「数据有、日志有、屏幕上一件都没有」。
+                //
+                // 这里刻意用 Warn 而不是 Error：`Awake` 就会走到这条检查，用 Error 会让所有
+                // PlayMode 用例的控制台断言一起红；文案也刻意避开 `IsWiringProblem` 的关键字。
+                // 不替用户改激活状态（AGENTS.md §9：缺引用/缺资产只报告，不运行时补建）。
+                warnedInactiveDropLayer = true;
+                GameLog.WarnAlways(LogCategory.UI,
+                    "[FloatingTextSpawner] dropLayer「" + dropLayer.name + "」在层级里未激活，" +
+                    "掉落物会被实例化成不可见子树（屏幕上完全看不到）。请在场景里勾选激活该节点。");
+            }
 
             return ok;
         }
@@ -214,6 +241,15 @@ namespace ExpeditionAnew.UI
             {
                 if (!FloatingTextMath.TryParseDropPart(parts[i], out string id, out int count)) continue;
 
+                // 池有硬上限：一条超长掉落串不该把池打爆后让后续击杀整段无表现。
+                if (emitted >= DropDownMath.MaxDropsPerKill)
+                {
+                    GameLog.Warn(LogCategory.Combat,
+                        "[FloatingTextSpawner] 单次击杀掉落条目超过上限 " + DropDownMath.MaxDropsPerKill +
+                        "，其余已跳过：" + detail);
+                    break;
+                }
+
                 if (resolveName == null && !warnedUnresolvedDrop)
                 {
                     warnedUnresolvedDrop = true;
@@ -242,7 +278,8 @@ namespace ExpeditionAnew.UI
             var view = RentDrop();
             if (view == null) return;
 
-            view.Show(worldPos, id);
+            // order 是本次击杀内的序号：同帧同位置的多件必须拿到不同抛物线，否则会完全叠在一点。
+            view.Show(worldPos, id, order);
 
             GameLog.Combat("FloatDrop idx=" + order + "/" + total +
                            " world=(" + worldPos.x.ToString("0.00") + "," + worldPos.y.ToString("0.00") +
@@ -422,7 +459,7 @@ namespace ExpeditionAnew.UI
             return created;
         }
 
-        /// <summary>取一个空闲掉落物实例；全忙时按需扩容（受 <see cref="maxPoolSize"/> 限制）。</summary>
+        /// <summary>取一个空闲掉落物实例；全忙时按需扩容（受 <see cref="maxDropPoolSize"/> 限制）。</summary>
         private DropDownView RentDrop()
         {
             if (dropPool.Count == 0) Warm();
@@ -433,13 +470,22 @@ namespace ExpeditionAnew.UI
                 int index = (dropCursor + i) % dropPool.Count;
                 var candidate = dropPool[index];
                 if (!candidate) continue;
+
+                // 兜底：实例「在播」但整棵子树没被激活时 Update 不会跑，它会永远卡在 playing，
+                // 池被占满后就再也不掉东西。这种实例必须当场收回，否则一次接线失误会永久失效。
+                if (candidate.IsPlaying && !candidate.gameObject.activeInHierarchy)
+                {
+                    candidate.HideNow();
+                }
+
                 if (candidate.IsPlaying) continue;
 
                 dropCursor = (index + 1) % dropPool.Count;
                 return candidate;
             }
 
-            if (dropPool.Count >= Mathf.Max(0, maxPoolSize)) return null;
+            int cap = Mathf.Max(DropDownMath.MaxDropsPerKill, maxDropPoolSize);
+            if (dropPool.Count >= cap) return null;
 
             var created = CreateDropInstance();
             if (created == null) return null;

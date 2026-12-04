@@ -1,5 +1,6 @@
 using ExpeditionAnew.UI;
 using NUnit.Framework;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -202,5 +203,86 @@ public sealed class DropDownMathTests
             Assert.That(value, Is.GreaterThanOrEqualTo(0f));
             Assert.That(value, Is.LessThan(1f));
         }
+    }
+
+    // ------------------------------------------------------------------ 单次击杀多件：种子必须互不相同
+
+    /// <summary>
+    /// 回归：同帧同位置的多件掉落物如果共用种子，会得到同一初速向量、完全叠在一点，
+    /// 屏幕上看起来只掉了一件（这是「掉落数量不对」的主因之一）。
+    /// </summary>
+    [Test]
+    public void SelectionSeedDiffersPerOrdinalAtTheSameSpot()
+    {
+        var spot = new Vector3(0.165f, 0.66f, 1.36f);
+        var seeds = new HashSet<int>();
+        for (int ordinal = 0; ordinal < DropDownMath.MaxDropsPerKill; ordinal++)
+            seeds.Add(DropDownMath.SelectionSeed(100, spot, ordinal));
+
+        Assert.That(seeds.Count, Is.EqualTo(DropDownMath.MaxDropsPerKill),
+            "同帧同位置的不同序号必须拿到互不相同的种子。");
+    }
+
+    [Test]
+    public void SelectionSeedIsReproducible()
+    {
+        var spot = new Vector3(1f, 2f, 3f);
+        Assert.That(DropDownMath.SelectionSeed(42, spot, 3), Is.EqualTo(DropDownMath.SelectionSeed(42, spot, 3)),
+            "同 (帧, 位置, 序号) 必须可复现。");
+    }
+
+    /// <summary>取到的种子喂给抛射纯函数后，多件掉落物的方位角必须真的铺开。</summary>
+    [Test]
+    public void DistinctOrdinalsProduceDistinctTrajectories()
+    {
+        var spot = new Vector3(0f, 0.5f, 0f);
+        var azimuths = new List<float>();
+        for (int ordinal = 0; ordinal < DropDownMath.MaxDropsPerKill; ordinal++)
+        {
+            int seed = DropDownMath.SelectionSeed(7, spot, ordinal);
+            var v = DropDownMath.LaunchVelocity(AngleMin, AngleMax, SpeedMin, SpeedMax, seed);
+            azimuths.Add(Mathf.Atan2(v.z, v.x) * Mathf.Rad2Deg);
+        }
+
+        // 只断言「不是全部都朝同一个方向」：相邻两件的方位差超过 1° 即视为铺开。
+        // 用绝对值差而不是 DeltaAngle，避免 ±180° 附近的浮点噪声。
+        bool spread = false;
+        for (int i = 0; i < azimuths.Count && !spread; i++)
+            for (int j = i + 1; j < azimuths.Count && !spread; j++)
+                if (Mathf.Abs(azimuths[i] - azimuths[j]) > 1f) spread = true;
+
+        Assert.That(spread, Is.True, "不同序号的掉落物必须朝不同方位抛出，否则会叠成一柱。");
+    }
+
+    // ------------------------------------------------------------------ 回收兜底
+
+    /// <summary>
+    /// 硬回收上限：父节点被整层 SetActive(false) 时 Update 不再跑，
+    /// 没有这条兜底实例会永远卡在 playing，池占满后表现为「打一会儿就再也不掉东西」。
+    /// </summary>
+    [Test]
+    public void ShouldRecycleHonoursTheHardCap()
+    {
+        Assert.That(DropDownMath.ShouldRecycle(0f, 4f), Is.False, "刚起播不该被回收。");
+        Assert.That(DropDownMath.ShouldRecycle(3.9f, 4f), Is.False);
+        Assert.That(DropDownMath.ShouldRecycle(4f, 4f), Is.True, "到达上限必须回收。");
+        Assert.That(DropDownMath.ShouldRecycle(99f, 4f), Is.True);
+    }
+
+    [Test]
+    public void ShouldRecycleTreatsZeroCapAsUnlimited()
+    {
+        Assert.That(DropDownMath.ShouldRecycle(1e6f, 0f), Is.False, "上限为 0 表示不设上限。");
+        Assert.That(DropDownMath.ShouldRecycle(1e6f, -1f), Is.False);
+        Assert.That(DropDownMath.ShouldRecycle(0f, 0f), Is.False, "时间未推进时也不回收。");
+    }
+
+    [Test]
+    public void MaxDropsPerKillFitsInsideThePoolCap()
+    {
+        // 预建数必须够一次满额击杀，否则同一帧就会触发扩容。
+        Assert.That(DropDownMath.MaxDropsPerKill, Is.GreaterThan(0));
+        Assert.That(DropDownMath.MaxDropsPerKill, Is.LessThanOrEqualTo(48),
+            "单次击杀上限不该超过池的合理规模。");
     }
 }

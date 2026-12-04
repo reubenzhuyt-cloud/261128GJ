@@ -122,17 +122,39 @@ public sealed class SpriteFrameAnimatorTests
 
     private SpriteFrameAnimator CreateAnimatorWithLibrary(SpriteAnimationLibrary library)
     {
-        var host = Track(new GameObject("SpriteFrameAnimatorTestHost", typeof(MeshRenderer)));
+        var host = Track(new GameObject("SpriteFrameAnimatorTestHost", typeof(MeshRenderer), typeof(MeshFilter)));
         host.SetActive(false);
 
         Material material = Track(new Material(Shader.Find("Expedition/Sprite3D")));
         host.GetComponent<MeshRenderer>().sharedMaterial = material;
+        host.GetComponent<MeshFilter>().sharedMesh = Track(MakeQuadMesh());
 
         var animator = host.AddComponent<SpriteFrameAnimator>();
         SetPrivateField(animator, "library", library);
 
         Invoke(animator, "Awake");
         return animator;
+    }
+
+    /// <summary>
+    /// 造一个 local XY 平面的四边形（UV ∈ [0,1]²），与内置 Quad 同构。
+    /// 几何补偿靠 mesh 的 UV 基推轴，没有 mesh 就退化成「不动几何」，测试会假通过。
+    /// </summary>
+    private static Mesh MakeQuadMesh()
+    {
+        var mesh = new Mesh();
+        mesh.vertices = new[]
+        {
+            new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f),
+            new Vector3(-0.5f, 0.5f, 0f), new Vector3(0.5f, 0.5f, 0f)
+        };
+        mesh.uv = new[]
+        {
+            new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f)
+        };
+        mesh.triangles = new[] { 0, 2, 1, 2, 3, 1 };
+        mesh.RecalculateNormals();
+        return mesh;
     }
 
     private static void Invoke(object target, string methodName)
@@ -760,9 +782,10 @@ public sealed class SpriteFrameAnimatorTests
     }
 
     [Test]
-    public void PlayingNeverTouchesTransformGeometry()
+    public void PlayingNeverTouchesTransformGeometryWhenAlignmentOff()
     {
         SpriteFrameAnimator animator = CreateAnimator(MakeAnimation("walk", 4));
+        SetPrivateField(animator, "alignGeometry", false);
         Transform t = animator.transform;
 
         // 立牌在场景里被摆成 (90,0,180) 旋转、非 1 的缩放、抬高到 1.42 的位置。
@@ -780,16 +803,47 @@ public sealed class SpriteFrameAnimatorTests
         // 三次采样：起播、推进一帧、再推进一帧。
         for (int sample = 0; sample < 3; sample++)
         {
-            Assert.That(t.localScale, Is.EqualTo(scale0), $"第 {sample} 次采样：播放不得改写 localScale。");
-            Assert.That(t.localPosition, Is.EqualTo(position0), $"第 {sample} 次采样：播放不得改写 localPosition。");
-            Assert.That(t.localScale.z, Is.EqualTo(scaleZ0), $"第 {sample} 次采样：播放不得改写 localScale.z。");
-            Assert.That(t.localRotation, Is.EqualTo(rotation0), $"第 {sample} 次采样：播放不得改写 localRotation。");
+            Assert.That(t.localScale, Is.EqualTo(scale0), $"第 {sample} 次采样：关闭补偿后播放不得改写 localScale。");
+            Assert.That(t.localPosition, Is.EqualTo(position0), $"第 {sample} 次采样：关闭补偿后播放不得改写 localPosition。");
+            Assert.That(t.localScale.z, Is.EqualTo(scaleZ0), $"第 {sample} 次采样：关闭补偿后播放不得改写 localScale.z。");
+            Assert.That(t.localRotation, Is.EqualTo(rotation0), $"第 {sample} 次采样：关闭补偿后播放不得改写 localRotation。");
 
             animator.Tick(0.1f);
         }
 
         // 确认三次采样确实覆盖了不同的帧，否则这条回归锁形同虚设。
         Assert.That(animator.CurrentFrame, Is.EqualTo(3), "三轮 Tick 必须真的推进到了第 3 帧。");
+    }
+
+    [Test]
+    public void PlayingKeepsTransformWhenFrameFillsCanvas()
+    {
+        // 预导出等宽 PNG 网格：帧 = canvasSize → 补偿必须恒等，即使 alignGeometry 打开。
+        Texture2D atlas = MakeAtlas(512, 256);
+        SpriteAnimationClip clip = Track(ScriptableObject.CreateInstance<SpriteAnimationClip>());
+        clip.id = "idle";
+        clip.fps = 10f;
+        clip.loop = true;
+        clip.frames = new[]
+        {
+            MakeSprite(atlas, new Rect(0f, 0f, 256f, 256f), new Vector2(128f, 128f)),
+            MakeSprite(atlas, new Rect(256f, 0f, 256f, 256f), new Vector2(128f, 128f))
+        };
+
+        SpriteFrameAnimator animator = CreateAnimator(clip);
+        SetPrivateField(animator, "alignGeometry", true);
+
+        Transform t = animator.transform;
+        t.localPosition = new Vector3(0.3f, 1.42f, -0.17f);
+        t.localScale = new Vector3(0.29f, 0.29f, 0.29f);
+        Vector3 scale0 = t.localScale;
+        Vector3 position0 = t.localPosition;
+
+        animator.Play("idle");
+        animator.Tick(0.1f);
+
+        Assert.That(t.localScale, Is.EqualTo(scale0), "帧铺满画布时补偿必须是恒等变换。");
+        Assert.That(t.localPosition, Is.EqualTo(position0), "帧铺满画布时不得平移角色。");
     }
 
     [Test]
@@ -803,6 +857,118 @@ public sealed class SpriteFrameAnimatorTests
         animator.ClearMaterialOverrides();
 
         Assert.That(ReadUvRect(animator), Is.EqualTo(Vector4.zero), "清空后属性块回到默认值。");
+    }
+
+    // ------------------------------------------------------------------ 几何补偿 / 朝向
+
+    [Test]
+    public void UvBasisRecoversPlaneAxes()
+    {
+        // 内置 Plane：local XZ 平面，uv ∈ [0,1]²，Y 恒 0。
+        var vertices = new[]
+        {
+            new Vector3(-5f, 0f, -5f), new Vector3(5f, 0f, -5f),
+            new Vector3(-5f, 0f, 5f), new Vector3(5f, 0f, 5f)
+        };
+        var uvs = new[]
+        {
+            new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f)
+        };
+
+        Assert.That(SpriteFrameMath.TryComputeUvBasis(vertices, uvs, out Vector3 du, out Vector3 dv), Is.True);
+        Assert.That(du, Is.EqualTo(new Vector3(10f, 0f, 0f)), "+u 沿 local X 走满 10 单位。");
+        Assert.That(dv, Is.EqualTo(new Vector3(0f, 0f, 10f)), "+v 沿 local Z 走满 10 单位，Y 不参与。");
+    }
+
+    [Test]
+    public void CanvasScaleNeverTouchesDepthAxis()
+    {
+        // Plane 的 UV 基是 (X, Z)：缩放只能落在 X/Z 上，Y（朝向深度）必须原样。
+        var baseScale = new Vector3(0.13f, 0.13f, 0.13f);
+        Vector3 scale = SpriteFrameMath.ComputeCanvasScale(
+            baseScale, new Vector3(10f, 0f, 0f), new Vector3(0f, 0f, 10f),
+            SpriteFrameMath.ComputeUvSpan(new Rect(0f, 0f, 130f, 252f), new Vector2(256f, 256f)));
+
+        Assert.That(scale.y, Is.EqualTo(0.13f), "深度轴必须保持基准缩放。");
+        Assert.That(scale.x, Is.EqualTo(0.13f * 130f / 256f).Within(1e-5f), "宽度按帧/画布比例。");
+        Assert.That(scale.z, Is.EqualTo(0.13f * 252f / 256f).Within(1e-5f), "高度按帧/画布比例。");
+    }
+
+    [Test]
+    public void CanvasScaleIsIdentityForFullCanvasFrame()
+    {
+        var baseScale = new Vector3(0.29f, 0.29f, 0.29f);
+        Vector3 scale = SpriteFrameMath.ComputeCanvasScale(
+            baseScale, new Vector3(1f, 0f, 0f), new Vector3(0f, 0f, 1f),
+            SpriteFrameMath.ComputeUvSpan(new Rect(0f, 0f, 256f, 256f), new Vector2(256f, 256f)));
+
+        Assert.That(scale, Is.EqualTo(baseScale), "等宽 PNG 网格的补偿必须是恒等变换。");
+    }
+
+    [Test]
+    public void UvBasisRejectsDegenerateInput()
+    {
+        Assert.That(SpriteFrameMath.TryComputeUvBasis(null, null, out _, out _), Is.False);
+        Assert.That(SpriteFrameMath.TryComputeUvBasis(new Vector3[0], new Vector2[0], out _, out _), Is.False);
+
+        // 所有 UV 相同（退化四边形）：不能解出基。
+        var vertices = new[] { Vector3.zero, Vector3.right, Vector3.up };
+        var uvs = new[] { Vector2.zero, Vector2.zero, Vector2.zero };
+        Assert.That(SpriteFrameMath.TryComputeUvBasis(vertices, uvs, out _, out _), Is.False);
+    }
+
+    [Test]
+    public void FallbackUvBasisPicksPlaneAndQuadPlanes()
+    {
+        // 内置 Plane 的 bounds.size = (10, 0, 10)：厚度在 Y，可见平面是 XZ。
+        Assert.That(SpriteFrameMath.TryFallbackUvBasis(new Vector3(10f, 0f, 10f), out Vector3 planeU, out Vector3 planeV), Is.True);
+        Assert.That(planeU, Is.EqualTo(Vector3.right), "Plane 的屏幕横向是 local X。");
+        Assert.That(planeV, Is.EqualTo(Vector3.forward), "Plane 的屏幕纵向是 local Z。");
+
+        // Quad 的 bounds.size = (1, 1, 0)：厚度在 Z，可见平面是 XY。
+        Assert.That(SpriteFrameMath.TryFallbackUvBasis(new Vector3(1f, 1f, 0f), out Vector3 quadU, out Vector3 quadV), Is.True);
+        Assert.That(quadU, Is.EqualTo(Vector3.right));
+        Assert.That(quadV, Is.EqualTo(Vector3.up));
+
+        Assert.That(SpriteFrameMath.TryFallbackUvBasis(Vector3.zero, out _, out _), Is.False, "退化的 bounds 不能猜轴。");
+    }
+
+    [Test]
+    public void CanvasScaleRestoresFrameAspectRatio()
+    {
+        // 130×252 的帧铺到 1×1 的 quad 上后，quad 的宽高比必须等于帧的宽高比。
+        var baseScale = Vector3.one;
+        Vector3 scale = SpriteFrameMath.ComputeCanvasScale(
+            baseScale, new Vector3(1f, 0f, 0f), new Vector3(0f, 0f, 1f),
+            SpriteFrameMath.ComputeUvSpan(new Rect(0f, 0f, 130f, 252f), new Vector2(256f, 256f)));
+
+        Assert.That(scale.x / scale.z, Is.EqualTo(130f / 252f).Within(1e-4f),
+            "补偿后 quad 的宽高比必须等于帧的宽高比，否则就是用户说的「拉伸」。");
+    }
+
+    [Test]
+    public void SetFlipUDrivesShaderPropertyAndKeepsGeometry()
+    {
+        SpriteFrameAnimator animator = CreateAnimator(MakeAnimation("walk", 4));
+        SetPrivateField(animator, "alignGeometry", false);
+
+        Transform t = animator.transform;
+        t.localScale = new Vector3(0.29f, 0.29f, 0.29f);
+        t.localPosition = new Vector3(0.3f, 1.42f, -0.17f);
+
+        animator.Play("walk");
+        animator.SetFlipU(true);
+
+        var block = new MaterialPropertyBlock();
+        animator.GetComponent<MeshRenderer>().GetPropertyBlock(block);
+
+        Assert.That(block.GetFloat(Shader.PropertyToID("_FlipU")), Is.EqualTo(1f), "翻 U 走 MPB，不改材质资产。");
+        Assert.That(t.localScale, Is.EqualTo(new Vector3(0.29f, 0.29f, 0.29f)), "翻 U 不得改几何。");
+        Assert.That(t.localPosition, Is.EqualTo(new Vector3(0.3f, 1.42f, -0.17f)), "翻 U 不得改位置。");
+
+        animator.SetFlipU(false);
+        animator.GetComponent<MeshRenderer>().GetPropertyBlock(block);
+        Assert.That(block.GetFloat(Shader.PropertyToID("_FlipU")), Is.EqualTo(0f), "可复位。");
     }
 
     // ------------------------------------------------------------------ shader UV 复刻（CPU 侧）
@@ -1218,6 +1384,52 @@ public sealed class SpriteFrameAnimatorTests
         {
             Assert.That(frames[i].texture, Is.SameAs(frames[0].texture), "同一动画必须共用一个图集贴图。");
         }
+    }
+
+    /// <summary>
+    /// 回归锁：真实 .aseprite clip 的帧是**紧致裁切**，同一 clip 内尺寸不一致 ——
+    /// 这说明几何补偿必须打开，否则播放时逐帧拉伸。主角喝药与怪物同源。
+    /// </summary>
+    [Test]
+    public void RealAsepriteClipsHaveUnevenFrameSizes()
+    {
+        var clips = new[]
+        {
+            "Assets/Data/Animations/gamejamzhujiao_drink.asset",
+            "Assets/Data/Animations/chongzuchiwei_idle.asset",
+            "Assets/Data/Animations/gebulingushou_attack.asset",
+            "Assets/Data/Animations/yingcong_idle.asset"
+        };
+
+        int checkedClips = 0;
+        foreach (string path in clips)
+        {
+            var clip = AssetDatabase.LoadAssetAtPath<SpriteAnimationClip>(path);
+            if (clip == null || clip.frames == null || clip.frames.Length < 2)
+            {
+                continue;
+            }
+
+            bool uneven = false;
+            Rect first = clip.frames[0].textureRect;
+            for (int i = 1; i < clip.frames.Length; i++)
+            {
+                Rect rect = clip.frames[i].textureRect;
+                if (!Mathf.Approximately(rect.width, first.width) ||
+                    !Mathf.Approximately(rect.height, first.height))
+                {
+                    uneven = true;
+                    break;
+                }
+            }
+
+            Assert.That(uneven, Is.True,
+                $"{path} 的帧尺寸应当不一致（紧致裁切）；若一致则说明图源已换成等宽网格，" +
+                "需要同步检查 alignGeometry 是否还有意义。");
+            checkedClips++;
+        }
+
+        Assert.That(checkedClips, Is.GreaterThan(0), "至少要有真实 clip 参与校验，否则本用例形同虚设。");
     }
 
     private static bool AssetExists(string assetPath) =>

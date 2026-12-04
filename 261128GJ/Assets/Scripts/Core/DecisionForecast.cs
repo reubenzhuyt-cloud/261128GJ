@@ -22,6 +22,12 @@ namespace ExpeditionAnew.Core
 
         /// <summary>本次预测使用的预设下标。</summary>
         public int PresetIndex;
+
+        /// <summary>
+        /// 本次预测是否有效：只有正式局且存在进行中的远征时才有可展示的概率。
+        /// 无效时 <see cref="ContinueProbability"/> 的 0 只是缺省值，UI 不得渲染成「0%」。
+        /// </summary>
+        public bool HasForecast;
     }
 
     /// <summary>

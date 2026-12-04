@@ -116,6 +116,12 @@ namespace ExpeditionAnew.UI
             {
                 if (!cards[i] || !cards[i].gameObject.activeSelf) continue;
                 var data = cards[i].Data;
+                // 没有材料快照 ≠ 材料不足：宁可不上红框，也不能把所有卡误判成买不起。
+                if (materials == null)
+                {
+                    cards[i].ClearAffordability();
+                    continue;
+                }
                 int have = Have(materials, data);
                 cards[i].SetUnaffordable(Lacks(gold, data.costGold) || Lacks(have, data.costMaterial));
             }

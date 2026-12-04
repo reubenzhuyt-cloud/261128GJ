@@ -26,6 +26,7 @@ MonoBehaviour:
   - {fileID: -5270412200303783317, guid: b131c0e67400a2e4b90dc4f2601e0e6f, type: 3}
   - {fileID: -8658648981062890652, guid: b131c0e67400a2e4b90dc4f2601e0e6f, type: 3}
   - {fileID: -3561252020558788848, guid: b131c0e67400a2e4b90dc4f2601e0e6f, type: 3}
+  - {fileID: -3561252020558788848, guid: b131c0e67400a2e4b90dc4f2601e0e6f, type: 3}
   fps: 10
   loop: 0
   frameDurations: []

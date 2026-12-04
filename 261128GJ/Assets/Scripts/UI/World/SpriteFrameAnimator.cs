@@ -19,10 +19,16 @@ namespace ExpeditionAnew.UI
     /// 写材质走 <see cref="MaterialPropertyBlock"/>：不改共享材质、不产生 Material 实例。
     /// 代价是该渲染器退出 SRP Batcher 批处理，对单个角色完全可接受。
     ///
-    /// **硬约束：本组件绝不写 <c>transform</c> 的任何字段**（<c>localScale</c> /
-    /// <c>localPosition</c> / <c>localRotation</c> 一次都不碰）。帧动画只允许改材质上的
-    /// <c>_MainTex</c> 与 <c>_MainTex_ST</c>；立牌位置、缩放、朝向由场景与其它组件负责。
-    /// 早期版本曾按每帧裁切矩形补偿几何，实测会压扁角色并让其滑进屏幕深度，已整体删除。
+    /// **几何补偿（<see cref="alignGeometry"/>）**：材质是 <c>_AspectMode = 0</c>(Stretch)，
+    /// 整帧铺满 quad，所以帧的宽高比必须由几何表达。AsepriteImporter 对 .aseprite 帧做
+    /// **紧致裁切**，同一 clip 内每帧 <c>textureRect</c> 尺寸都不同（例如 130×252 / 152×254），
+    /// 直接铺到同一个 quad 上就会逐帧拉伸。因此按 <c>textureRect / canvasSize</c> 写
+    /// <c>localScale</c>，写入的轴由 mesh 自己的 UV 基推出 —— 绝不碰朝向深度的那根轴。
+    ///
+    /// 预导出的等宽 PNG 网格（每帧 256×256 = canvasSize）代入同一公式恒为恒等变换，
+    /// 所以这条补偿对它们零副作用。它与旧版「压扁角色」实现的区别：
+    /// 旧版无条件按帧缩放、且固定写 local X/Y，在 <c>(90,0,180)</c> 的实例旋转下把角色压扁并
+    /// 推进了屏幕深度。
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class SpriteFrameAnimator : MonoBehaviour
@@ -34,6 +40,7 @@ namespace ExpeditionAnew.UI
 
         private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
         private static readonly int MainTexStId = Shader.PropertyToID("_MainTex_ST");
+        private static readonly int FlipUId = Shader.PropertyToID("_FlipU");
 
         [Tooltip("动画库。Play(clipId) 在这个资产里按 id 查 clip。")]
         [SerializeField] private SpriteAnimationLibrary library;
@@ -56,7 +63,23 @@ namespace ExpeditionAnew.UI
         [Tooltip("播放速度倍率。1 = 按 fps 原速，0 = 暂停推进。")]
         [SerializeField] private float playbackSpeed = 1f;
 
+        [Tooltip(
+            "按帧裁切框补偿几何：只有「同一 clip 内帧尺寸与 canvasSize 不一致」时才生效" +
+            "（.aseprite 的紧致裁切帧）。预导出的等宽 PNG 网格是恒等变换。" +
+            "关闭后播放绝不碰 transform。")]
+        [SerializeField] private bool alignGeometry = true;
+
+        [Tooltip("水平翻转 U（朝左）。走 MaterialPropertyBlock 写 _FlipU，不改材质资产、不碰 transform。")]
+        [SerializeField] private bool flipU;
+
         private MaterialPropertyBlock propertyBlock;
+
+        private Vector3 baseLocalScale = Vector3.one;
+
+        private Vector3 uvBasisU;
+        private Vector3 uvBasisV;
+        private bool uvBasisValid;
+        private bool geometryCached;
 
         private SpriteAnimationClip currentClip;
         private string currentClipId;
@@ -69,6 +92,7 @@ namespace ExpeditionAnew.UI
         private Action oneShotCallback;
         private bool completedFired;
         private bool warnedMissingRenderer;
+        private bool warnedUvBasis;
 
         private bool appliedValid;
         private Texture appliedTexture;
@@ -80,6 +104,32 @@ namespace ExpeditionAnew.UI
 
         /// <summary>非循环动画播到最后一帧时派发一次 clip id。</summary>
         public event Action<string> AnimationCompleted;
+
+        /// <summary>当前是否水平镜像（朝左）。改它会立即刷新当前帧。</summary>
+        public bool FlipU => flipU;
+
+        /// <summary>
+        /// 打开 / 关闭水平镜像。**走 MPB 写 <c>_FlipU</c>**，不改材质资产、不碰 transform。
+        ///
+        /// 帧内局部镜像语义由 shader 的 <c>ResolveSpriteUV</c> 保证，因此图集帧不会跳到
+        /// 水平对称的另一帧（见 <see cref="SpriteFrameMath.ComputeUvRect"/> 的注释）。
+        /// 供表现层统一把怪物摆成朝左；同一渲染器复用材质时也不需要复制材质。
+        /// </summary>
+        public void SetFlipU(bool value)
+        {
+            if (flipU == value)
+            {
+                return;
+            }
+
+            flipU = value;
+
+            // 还没播过任何帧时只记下开关：此时没有可靠贴图/UV，贸然下发会清掉渲染器的贴图。
+            if (appliedValid)
+            {
+                ApplyMaterial(appliedTexture, appliedUvRect);
+            }
+        }
 
         /// <summary>是否正在推进（已播放且未暂停、未播完）。</summary>
         public bool IsPlaying => playing && !paused;
@@ -296,6 +346,10 @@ namespace ExpeditionAnew.UI
 
         private void OnEnable()
         {
+            // UV 基随 mesh 变化，重新启用时重取；基准几何**不**重取 ——
+            // 它可能已被上一轮补偿过，再取会把补偿量当成基准、越播越小。
+            uvBasisValid = false;
+
             // 已在播放时不打断（禁用再启用不该把动画重置回第 0 帧）。
             if (!playOnEnable || playing)
             {
@@ -471,6 +525,11 @@ namespace ExpeditionAnew.UI
             appliedTexture = texture;
             appliedUvRect = uvRect;
 
+            if (alignGeometry)
+            {
+                ApplyGeometry(sprite);
+            }
+
             FrameChanged?.Invoke(frame);
         }
 
@@ -492,7 +551,127 @@ namespace ExpeditionAnew.UI
             }
 
             propertyBlock.SetVector(MainTexStId, uvRect);
+            propertyBlock.SetFloat(FlipUId, flipU ? 1f : 0f);
             r.SetPropertyBlock(propertyBlock);
+        }
+
+        /// <summary>
+        /// 记录一次基准缩放，之后每次补偿都相对它算。
+        ///
+        /// **惰性**：在第一次换帧时取，而不是 <c>Awake</c>。这样场景摆放（含运行时 autoLayout）
+        /// 永远是权威，且 EditMode 测试可以在 <c>Play</c> 前改 transform 而不被旧值覆盖。
+        /// 只在值还没取过时才读 transform，所以每帧换帧不会把已补偿的缩放再乘一遍。
+        /// </summary>
+        private void CacheGeometry()
+        {
+            if (geometryCached)
+            {
+                return;
+            }
+
+            baseLocalScale = transform.localScale;
+            geometryCached = true;
+        }
+
+        /// <summary>
+        /// 按当前帧的裁切框补偿 <c>localScale</c>，让整帧铺满 quad 时宽高比与原画一致。
+        ///
+        /// 只写**缩放**，不碰 <c>localPosition</c>：立牌的可见平面轴由 mesh 的 UV 基推出来
+        /// （Plane → local XZ、Quad → local XY），因此绝不会把尺寸写进朝向深度的那根轴上 ——
+        /// 旧版固定写 local X/Y 才是「压扁角色 + 滑进屏幕深度」的根因。
+        ///
+        /// <c>textureRect == canvasSize</c>（预导出等宽 PNG 网格）时是恒等变换。
+        /// </summary>
+        private void ApplyGeometry(Sprite sprite)
+        {
+            CacheGeometry();
+
+            if (!TryResolveUvBasis(out Vector3 du, out Vector3 dv))
+            {
+                return;
+            }
+
+            transform.localScale = SpriteFrameMath.ComputeCanvasScale(
+                baseLocalScale, du, dv, SpriteFrameMath.ComputeUvSpan(sprite.textureRect, canvasSize));
+        }
+
+        /// <summary>取本物体 mesh 的 UV 基（local 空间）。取不到时返回 false 并保持几何不动。</summary>
+        /// <remarks>
+        /// 结果缓存：UV 基只由 mesh 决定，与帧无关。第一次用到时求一次，
+        /// 之后每帧换帧都是零分配的常数时间。
+        /// </remarks>
+        private bool TryResolveUvBasis(out Vector3 du, out Vector3 dv)
+        {
+            if (uvBasisValid)
+            {
+                du = uvBasisU;
+                dv = uvBasisV;
+                return true;
+            }
+
+            du = Vector3.zero;
+            dv = Vector3.zero;
+
+            Renderer r = ResolveRenderer();
+            if (r == null)
+            {
+                return false;
+            }
+
+            Mesh mesh = null;
+            if (r is MeshRenderer)
+            {
+                var filter = GetComponent<MeshFilter>();
+                mesh = filter != null ? filter.sharedMesh : null;
+            }
+            else if (r is SkinnedMeshRenderer skinned)
+            {
+                mesh = skinned.sharedMesh;
+            }
+
+            if (mesh == null)
+            {
+                WarnUvBasisOnce("没有 MeshFilter/sharedMesh");
+                return false;
+            }
+
+            // 内置 Plane / Quad 的 mesh 默认不可读（isReadable=false），顶点走不通，
+            // 但 bounds 一定拿得到 —— 而「按比例缩放」只需要知道哪两轴是可见平面。
+            if (mesh.isReadable &&
+                SpriteFrameMath.TryComputeUvBasis(mesh.vertices, mesh.uv, out du, out dv))
+            {
+                uvBasisU = du;
+                uvBasisV = dv;
+                uvBasisValid = true;
+                return true;
+            }
+
+            if (!SpriteFrameMath.TryFallbackUvBasis(mesh.bounds.size, out du, out dv))
+            {
+                WarnUvBasisOnce("mesh 不可读且 bounds 退化");
+                return false;
+            }
+
+            uvBasisU = du;
+            uvBasisV = dv;
+            uvBasisValid = true;
+            return true;
+        }
+
+        /// <summary>
+        /// UV 基取不到时只告警一次。此时**保持几何不动**（宁可不补偿，也不猜轴号把角色写歪），
+        /// 因此这条日志就是「几何补偿静默失效」的唯一线索。
+        /// </summary>
+        private void WarnUvBasisOnce(string reason)
+        {
+            if (warnedUvBasis)
+            {
+                return;
+            }
+
+            warnedUvBasis = true;
+            GameLog.WarnAlways(LogCategory.Animation,
+                $"[SpriteFrameAnimator] 取不到 UV 基（{name}）：{reason}。帧几何补偿已跳过，帧比例可能被拉伸。");
         }
 
         private Renderer ResolveRenderer()

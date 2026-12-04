@@ -89,13 +89,19 @@ namespace ExpeditionAnew.UI
         [SerializeField] private Button button;
         [SerializeField] private MonoBehaviour tweenProvider;
 
-        private bool wired;
         private Color baseBorder = Color.clear;
         private bool baseCaptured;
         private IUiTween tween;
         private bool tweenResolved;
 
         public UpgradeCardData Data { get; private set; }
+
+        /// <summary>快照里这张卡「材料不够」；只用于表现（红框/抖动），不参与规则判定。</summary>
+        public bool Unaffordable { get; private set; }
+
+        /// <summary>是否已经有当帧的材料数据参与过判定；没有数据时不得据此推断材料不足。</summary>
+        public bool AffordabilityKnown { get; private set; }
+
         public event Action<UpgradeCardData> Clicked;
 
         private IUiTween Tween =>
@@ -105,7 +111,7 @@ namespace ExpeditionAnew.UI
         {
             CaptureBorder();
             ApplyTextColors();
-            Wire();
+            EnsureWired();
         }
 
         private void OnEnable()
@@ -114,7 +120,7 @@ namespace ExpeditionAnew.UI
             tween = null;
             CaptureBorder();
             ApplyTextColors();
-            Wire();
+            EnsureWired();
         }
 
         private void ApplyTextColors()
@@ -139,14 +145,31 @@ namespace ExpeditionAnew.UI
             baseCaptured = true;
         }
 
-        private void Wire()
+        /// <summary>
+        /// 幂等接线：<see cref="Awake"/> 与 <see cref="OnEnable"/> 都会走到这里。
+        /// 先移除再挂，所以重复调用不会叠加监听器；<see cref="OnDestroy"/> 同样解绑，
+        /// 因此对象被回收复用后仍会重新绑上，绝不会出现「第一次能点、复用后点不动」。
+        /// </summary>
+        private void EnsureWired()
         {
-            if (wired || !button) return;
-            wired = true;
+            if (!button) return;
+            button.onClick.RemoveListener(OnClick);
             button.onClick.AddListener(OnClick);
         }
 
-        private void OnClick() => Clicked?.Invoke(Data);
+        private void OnClick()
+        {
+            // 只负责「别让点击看起来没反应」：规则判定仍在 Gameplay，这里绝不改状态。
+            // - 没有 id：占位卡，没有可升级目标，抖一下并跳过，避免空 id 一路传到 Bootstrap。
+            // - 快照已判定材料不足：先给拒绝反馈，再照常冒泡（Gameplay 会再次守卫）。
+            if (string.IsNullOrEmpty(Data.id) || (AffordabilityKnown && Unaffordable))
+            {
+                PlayReject();
+                if (string.IsNullOrEmpty(Data.id)) return;
+            }
+
+            Clicked?.Invoke(Data);
+        }
 
         public void Bind(UpgradeCardData data)
         {
@@ -162,8 +185,7 @@ namespace ExpeditionAnew.UI
                     ? data.costMaterial.ToString()
                     : data.materialName + " ×" + data.costMaterial;
             ApplyIcon(data);
-            if (border) border.color = baseBorder;
-            SetUnaffordable(false);
+            ClearAffordability();
         }
 
         private void ApplyIcon(UpgradeCardData data)
@@ -206,9 +228,20 @@ namespace ExpeditionAnew.UI
 
         public void SetUnaffordable(bool unaffordable)
         {
+            Unaffordable = unaffordable;
+            AffordabilityKnown = true;
             CaptureBorder();
             if (!border) return;
             border.color = unaffordable ? LackBorder : baseBorder;
+        }
+
+        /// <summary>没有当帧材料数据时清掉「不够」标记，而不是当成材料不足。</summary>
+        public void ClearAffordability()
+        {
+            Unaffordable = false;
+            AffordabilityKnown = false;
+            CaptureBorder();
+            if (border) border.color = baseBorder;
         }
 
         public void PlayReject()
