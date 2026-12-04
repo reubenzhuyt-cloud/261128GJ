@@ -1,6 +1,6 @@
 # Visual Assets
 
-> last-verified: f85dd6c(工作区) @ 2026-12-04
+> last-verified: 36ae86e @ 2026-12-04
 
 ## 职责范围
 管理 UI 贴图目录、主题令牌与物品图标目录约定。原来的安全区锚定与像素肖像组件（`PortraitSafeArea` / `CombatPortrait`）已随 legacy UI 删除；本页不再描述已不存在的类。
@@ -25,7 +25,7 @@
 ## 数据与配置
 - 新增颜色/字号令牌只加在 `UiTheme`，不要散落在视图脚本里。
 - UI 贴图放在 `261128GJ/Assets/Textures/UI/`；物品图标放 `Icon/` 与 `Icon_64/`。`.meta` GUID 必须提交并保持稳定。
-- `Icon/` 与 `Icon_64/` 必须一一对应（按文件名与分类），两套各 66 张、零孤儿。`Icon/` 下 PNG 的 importer 为 Sprite/Single/PPU100/alphaIsTransparency/Bilinear/Clamp/无 mipmap（`.meta` 中 `textureType: 8`/`spriteMode: 1`/`spritePixelsToUnits: 100`）。
+- `Icon/` 与 `Icon_64/` 必须一一对应（按文件名与分类），两套各 66 张、零孤儿。HEAD 逐份核对：`Icon/` 递归 66 份 `.png.meta` 全部 `textureType: 8` / `spriteMode: 1` / `spritePixelsToUnits: 100` / 无 mipmap，GUID 保留（世界层精灵曾因 importer 类型错误不可见，已修复）。
 
 ## 已知约束 / 坑
 - XTween 由 `Common/UiTween.cs` 统一门面；本模块不直接引用第三方程序集。

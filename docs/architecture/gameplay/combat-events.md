@@ -1,6 +1,6 @@
 # Combat Events
 
-> last-verified: 工作区(未提交) @ 2026-12-03
+> last-verified: 36ae86e @ 2026-12-04
 
 ## 职责范围
 拥有单趟模拟向外发出的战斗事件流：`CombatEvent`/`CombatEventType` 定义、单调递增序号与增量读取。UI 只消费这些事件驱动一次性表现，不再靠快照 diff 猜发生了什么。不负责规则计算本身（见 gameplay/run-simulation.md），不负责表现（见 ui/world.md）。
@@ -8,14 +8,14 @@
 ## 关键路径
 - `261128GJ/Assets/Scripts/Gameplay/CombatEvent.cs` — 事件类型枚举与只读事件结构
 - `261128GJ/Assets/Scripts/Gameplay/ExpeditionGame.cs` — `Emit`、`CopyCombatEventsAfter` 与九类事件的发出点
-- `261128GJ/Assets/Tests/EditMode/CombatEventStreamTests.cs` — 事件流断言（工作区未提交）
+- `261128GJ/Assets/Tests/EditMode/CombatEventStreamTests.cs`、`PotionEventTests.cs` — 事件流与喝药节拍断言
 
 ## 核心符号
-- `CombatEventType` (`CombatEvent.cs:8`) — 九类：`RunStarted`(`:11`)、`EncounterStarted`(`:14`)、`HeroAttacked`(`:17`)、`EnemyAttacked`(`:20`)、`EnemyKilled`(`:23`)、`RoomCleared`(`:26`)、`Descended`(`:29`)、`AtGate`(`:32`)、`Settled`(`:35`)。
-- `CombatEvent` (`CombatEvent.cs:42`) — 不可变 `readonly struct`，字段 `Sequence`/`Type`/`TargetIndex`/`Damage`/`Crit`/`Killed`/`AliveCount`/`EnemyCount`/`EnemyHp`/`EnemyMaxHp`/`HeroHp`/`HeroMaxHp`/`Room`/`Depth`/`EnemyIndex`/`RoomName`/`Detail` (`:44`–`:69`)；构造私有，`internal static Create` (`:94`) 仅供 Gameplay 使用。
+- `CombatEventType` (`CombatEvent.cs:8`) — 十类：`RunStarted`(`:11`)、`EncounterStarted`(`:14`)、`HeroAttacked`(`:17`)、`EnemyAttacked`(`:20`)、`EnemyKilled`(`:23`)、`RoomCleared`(`:26`)、`Descended`(`:29`)、`AtGate`(`:32`)、`Settled`(`:35`)、`PotionUsed = 9` (`:41`，房间间自动回血每消耗一瓶发一次，`Damage`=回血量，`HeroHp`=喝药后值；不存在手动使用药水入口)。
+- `CombatEvent` (`CombatEvent.cs:48`) — 不可变 `readonly struct`，字段 `Sequence` (`:50`)/`HeroHp` (`:66`) 等；构造私有 (`:77`)，`internal static Create` (`:100`) 仅供 Gameplay 使用。
 - `MaxCombatEvents = 256` (`ExpeditionGame.cs:12`) — 环形队列上限，超出丢弃最旧一条（`:54`）。
 - `ExpeditionGame.CopyCombatEventsAfter(long, List<CombatEvent>)` (`ExpeditionGame.cs:29`) — 按游标增量读取；`HasCombatEventsAfter` (`:37`) 判空。
-- `ExpeditionGame.Emit(...)` (`ExpeditionGame.cs:40`) — 唯一产出入口，写 `combatSequence` 同时生成 `Describe(...)` 日志文本 (`:59`)。
+- `ExpeditionGame.Emit(...)` (`ExpeditionGame.cs:40`) — 唯一产出入口；`HealBeforeRoom` 在血量变化后发 `PotionUsed` (`:313`)，`DescendAtGate` 先 `Descended` (`:326`) 再 `HealBeforeRoom()` (`:327`)。`BuyPotion`/`SetPotionLoad` (`DailyExpedition.cs:98`/`:91`) 只购买/设置携带量；`CombatSfxMap` 给 `PotionUsed` 显式映射 `(null,null)` (`CombatSfxMap.cs:31`)。
 
 ## 依赖关系
 - 上游: core/domain-types.md（`PlayerProfile`/`RunState`）、core/rules-model.md；data/game-log.md（发事件时同步打 Combat 日志）。

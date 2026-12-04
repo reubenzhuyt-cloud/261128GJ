@@ -1,6 +1,6 @@
 # Assembly Definitions
 
-> last-verified: 工作区(未提交) @ 2026-12-04
+> last-verified: 36ae86e @ 2026-12-04
 
 ## 职责范围
 记录运行时、编辑器与测试程序集的名称、引用边与平台限制，用于校验单向依赖。不负责目录路径语义（见 repo/layout.md），不负责第三方程序集（见 repo/third-party.md）。
@@ -38,7 +38,7 @@
 - 测试程序集可引用所有运行时层，运行时层不得引用测试；`Expedition.Editor` 为 Editor-only 工具程序集，不进入 Player。
 
 ## 已知约束 / 坑
-- 程序集全部编译通过；最新提交 `abaced3` 的音频系统未新增 asmdef、未改任何 `references` 边：`Assets/Editor/AudioSetup.cs` 属 `Expedition.Editor`，音频 EditMode 用例（`AudioMathTests`/`BgmDirectorTests`/`CombatSfxMapTests`/`AudioLibraryTests`/`SfxThrottleTests`）沿用已有的 Editor/Bootstrap 引用。历史实测基线 0 error / 0 warning；各轮测试数见 tests/editmode.md / tests/playmode.md。
+- 程序集全部编译通过；`36ae86e` 含 `Expedition.Rendering`（只引用 URP Universal/Core Runtime），音频与怪物帧动画未新增运行时 asmdef、未改其它 `references` 边：`Assets/Editor/AudioSetup.cs`/`MonsterAnimationSetup.cs` 属 `Expedition.Editor`。历史实测基线 0 error / 0 warning；各轮测试数见 tests/editmode.md / tests/playmode.md。
 - Core 使用 `Newtonsoft.Json`（`ExpeditionRules.cs:4`、`PlayerProfile.cs:5`）；AGENTS.md 已显式允许，其他外部包仍禁止。
 - `Expedition.UI` 对 `XTween.Runtime` 的引用已生效，但只有 `Common/UiTween.cs` 允许直接调用 XTween。
 - `Expedition.UI` 对 `Unity.InputSystem` 的引用是 AGENTS.md §1 显式允许的；legacy `UnityEngine.Input.*` 仍禁止。

@@ -1,6 +1,6 @@
 # Floating Text & Drops
 
-> last-verified: f85dd6c(工作区) @ 2026-12-04
+> last-verified: 36ae86e @ 2026-12-04
 
 ## 职责范围
 拥有 P1 伤害/掉落跳字与掉落物 3D Plane 表现：文本时间轴、2D 避让偏置、池化与抛射积分。只消费战斗事件，不产生规则；不负责怪物血条（见 ui/world.md），不做运行时新建可见对象（仅 `Instantiate` 已有预制体，见 rules/no-runtime-construction.md）。
@@ -31,7 +31,8 @@
 - 掉落串格式兼容空格/半角逗号/全角逗号/顿号/`·`，数量符号 `×`/`x`/`X`/`*`，缺省 1。
 
 ## 已知约束 / 坑
-- `FloatingTextSpawner.layer`/`worldCamera`/`prefab` 与 `dropPrefab`/`dropLayer` 场景尚未接线；缺口由 PlayMode `IsKnownWiringGap` 放行，接好后须删除白名单。
+- HEAD 场景已绑定 `dropPrefab` (`ExpeditionPreview.unity:16889`，guid `ccf9e287…` → `DropDown.prefab`) 与 `dropLayer` (`:16890` → 世界空间 `DropDownLayer`，`:2367`)；PlayMode `IsKnownWiringGap` 仍放行这两条（白名单滞后，见 tests/playmode.md），不要据此认为仍未接线。
+- `DropDownView.ApplyIcon` (`DropDownView.cs:90`) 在 HEAD 对缺图标只告警并保留上一件的 MPB `_MainTex` 覆盖（池化复用会残留贴图）；清空覆盖的 `ClearIcon()` 仅在 HEAD 之后的工作区改动中，尚不可当作已提交事实。
 - `dropLayer` 必须是**世界空间**节点：`DropDownView` 写 `transform.position`，不能用 UI Canvas 下的 RectTransform 层。
 - 延迟掉落依赖 `FloatingTextSpawner.Update`；整层 `SetActive(false)` 会让未到期条目在恢复后按 `DueAt` 一次性补播。
 - `FloatingTextView` 用 `Invoke(nameof(HideNow), duration)` 兜底回收（`IUiTween` 未暴露完成回调），误差约一帧。

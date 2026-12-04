@@ -1,6 +1,6 @@
 # Composition Root
 
-> last-verified: abaced3 @ 2026-12-04（工作区仍有未提交改动；音频代码侧已按工作区核对）
+> last-verified: 36ae86e @ 2026-12-04
 
 ## 职责范围
 唯一组合根：把规则、存档、三个视图、分页器、世界层、战斗表现、关卡进度块、分类日志与三张弹层接起来，驱动推进与自动存档，接收场景按钮命令。不实现游戏规则（在 Gameplay），不实现视图内部（在 UI），不持有可见对象的运行时构造（见 rules/no-runtime-construction.md）。
@@ -13,9 +13,10 @@
 - `261128GJ/Assets/Scenes/ExpeditionPreview.unity` — `Game UI` Canvas 下的 Bootstrapper 节点（见 bootstrap/scene.md）
 
 ## 核心符号
-- `GameBootstrapper` (`GameBootstrapper.cs`) — 序列化引用：`rulesConfiguration` (`:35`) TextAsset、`catalog` (`:36`)、`logSettings` (`:39` `GameLogSettings`)、`p1`/`p2`/`p3` (`:42`–`:44`)、`pager` (`:45`)、`world` (`:48` `GameManager`)、`battleStage` (`:51` `BattleStageView`)、`worldCamera` (`:54` `Camera`)、`itemSheet`/`compareSheet`/`settlementSheet` (`:57`–`:59`)、`rootGroup` (`:62` CanvasGroup)、`audio` (`:61` `AudioService`)。引用为 null 时 `Warn` 一次并跳过对应子系统，**不 fallback 建对象**。
-- 生命周期：`Awake()` (`:91`) 调 `GameLog.Apply(logSettings)` (`:93`)；`Start()` (`:123`) 走 `Wire()` (`:158`) 绑定分页/视图/命令，并在其中调 `EnsureWorldLayer()` (`:165`)/`WireBattleStage()` (`:167`)/`WireSceneButtons()` (`:214`)；`Update()` (`:411`) 按 `Time.deltaTime` 调 `ExpeditionGame.Advance`，正式模式每秒 `TryAdvanceDaily`，末段 `ApplyBattleStage(snapshot, force)` (`:543`)。
-- 战斗表现接线：`WireBattleStage()` (`:367`) 只注入场景引用（`BindPlayer`/`BindTween`/`ValidateSlots`/`SetHeroMax`），`battleStage` 为空走 `Warn` 跳过；`ApplyBattleStage(...)` (`:395`) 用 `consumedCombatSequence` (`:84`) + `game.CopyCombatEventsAfter` 按序执行 `battleStage.Consume`，快照 `Apply` 只对齐。旧的 `EnsureBattleStage()`（运行时建对象）已删除；`EnsureWorldLayer()` (`:294`) 仅建非可见 `GameManager` 宿主。
+- `GameBootstrapper` (`GameBootstrapper.cs`) — 序列化引用：`rulesConfiguration` (`:36`) TextAsset、`catalog` (`:37`)、`logSettings` (`:40` `GameLogSettings`)、`p1`/`p2`/`p3` (`:43`–`:45`)、`pager` (`:46`)、`world` (`:49` `GameManager`)、`battleStage` (`:52` `BattleStageView`)、`floatingText` (`:55`)、`monsterAppearancePool` (`:58` `MonsterAppearanceList`，HEAD 场景为 `{fileID: 0}`，`ExpeditionPreview.unity:17105`)、`worldCamera` (`:61` `Camera`)、`audio` (`:64` `AudioService`)。引用为 null 时 `Warn` 一次并跳过对应子系统，**不 fallback 建对象**。
+- 世界层兜底：`EnsureWorldLayer()` (`GameBootstrapper.cs:393`) 在 `world` 为空时相对定位 `/Game`，复用或新建非可见 `WorldLayer` 宿主并 `AddComponent<GameManager>()` (`:417`)，注入 P1/P2/P3 三条 `WorldEntry` 后 `Configure(entries, pager)` (`:420`)；HEAD 场景 `world: {fileID: 0}` (`ExpeditionPreview.unity:17102`)，不序列化 `GameManager`。
+- 生命周期：`Awake()` (`:111`) 调 `GameLog.Apply(logSettings)`；`Start()` (`:143`) 走 `Wire()` (`:184`) 绑定分页/视图/命令，并在其中调 `EnsureWorldLayer()` (`:191`)/`WireBattleStage()` (`:193`)/`WireSceneButtons()` (`:156`)；`Update()` (`:571`) 按 `Time.deltaTime` 调 `ExpeditionGame.Advance`，末段 `ApplyBattleStage(snapshot, force)` (`:703`)。
+- 战斗表现接线：`WireBattleStage()` (`:466`) 只注入场景引用（`BindPlayer`/`BindTween`/`ValidateSlots`/`SetHeroMax`），`battleStage` 为空走 `Warn` 跳过；`ApplyBattleStage(...)` (`:703`) 用 `consumedCombatSequence` + `game.CopyCombatEventsAfter` 按序执行 `battleStage.Consume`，快照 `Apply` 只对齐。旧的 `EnsureBattleStage()`（运行时建可见对象）已删除。怪物外观池通过 `monsterAppearancePool` (`:58`) 在 `WireBattleStage` 注入 (`BattleStageView.cs:928`)。
 - 存档与刷新：`Change(Func<bool>)` (`:850`) → `Save()` (`:869`) → `ProfileStore.Save`；`Capture()` (`:927`) 的 `Signature` (`:957`) 含 `expeditionCount`/`enemyCount`/`roomName`/`atGate` 参与相等与哈希；`Refresh(bool force)` 比对签名，无变化不重绘。`Checkpoint()` (`:902`) 由 OnApplicationPause/Focus/Quit 触发。
 - 清档与自动开打：`CmdClearSaveConfirm()` (`:716`) 五步 `store.DeleteAll()` → `ResetGame()` (`:757`) → `ResetUiBaseline()` (`:770`) → `Save()` → `Refresh(true)`；`TryAutoStartRun()` (`:447`) 一次性自动开新趟，结算后 `AfterSettlement()` (`:844`) 复位 `autoStartTried`。
 - 命令面（`public void`）：`CmdGoToPage`/`CmdSelectBagTab`/`CmdSelectWarehouseTab`/`CmdNextFloor`/`CmdExtract`/`CmdClearSave`/`CmdClearSaveConfirm` (`:716`)/`CmdSettlementHome`/`CmdSettlementRestart`，由 `WireSceneButtons()` 用 `RemoveListener`+`AddListener` 幂等挂接，`OnDestroy` (`:132`) 解绑。
@@ -37,10 +38,10 @@
 - Gameplay 不暴露变更事件，靠 `Signature` 逐帧比对；新增影响 UI 的字段必须加进 `Capture()` (`:927`) 的签名（含战斗与远征计数），否则界面不刷新。战斗一次性动画不走签名 diff，而走事件流游标，避免同帧多攻击被压成一次。
 - 场景按钮的 C# 订阅统一由本类 `Cmd*` 持久监听器转发，不要在视图里重新订阅，否则双触发。
 - 本类持有 `File.*` 是合规的（Bootstrap 层允许），UI 层禁止；不要把这些保存逻辑下移到视图脚本。
-- v1→v2 存档升级：旧档 `coin` 条目在 `PlayerProfile.Validate` 中直接清零（不折算余额），用户已确认；清档后 `ResourcePill.prefab` 尚无 Button/`raycastTarget`，`Clicked` 不触发（仅 `Warn`），需 unitymaster 补接线。
-- `GameBootstrapper.audio` (`:61`) 已在提交 `abaced3` 的场景接线（指向 `/Game UI/Pages/Track/P2/Bootstrapper/Audio` 的 `AudioService`，场景 `audio: {fileID: 1926291009}` at `ExpeditionPreview.unity:16994`），旧 `IsKnownWiringGap` 的「audio」白名单应删除；跳字 `dropPrefab`/`dropLayer` 仍未接线，保留放行。
-- `Bootstrap/AssemblyInfo.cs`（工作区新增，`InternalsVisibleTo("Expedition.Navigation.EditModeTests")`）+ 测试 asmdef 增加 `Expedition.Bootstrap` 引用，使 EditMode 可直接断言 `SnapshotMapper`。
-- 工作区改动未提交，未做本仓库 Unity 全量验证；镜像工程各轮实测见各 delta 原始验证（最新一轮 EditMode 513/513、PlayMode 10/10）。
+- v1→v2 存档升级：旧档 `coin` 条目在 `PlayerProfile.Validate` 中直接清零（不折算余额），用户已确认；`ResourcePill.prefab` 现已补 Button 与 `raycastTarget=1`（见 ui/prefabs.md），不要再按「点击不触发」处理。
+- `GameBootstrapper.audio` (`:64`) 场景已接线 (`ExpeditionPreview.unity:17107`)，`decisionRate`/`strategyPanel` (`:17111`/`:17112`) 与跳字 `dropPrefab`/`dropLayer` (`:16889`/`:16890`) 亦已接线；`IsKnownWiringGap` 中这些白名单项属滞后残留（见 tests/playmode.md）。
+- `Bootstrap/AssemblyInfo.cs`（HEAD 已提交，`InternalsVisibleTo("Expedition.Navigation.EditModeTests")`）+ 测试 asmdef 的 `Expedition.Bootstrap` 引用，使 EditMode 可直接断言 `SnapshotMapper`。
+- 怪物帧动画接线在 HEAD 仍缺三只怪的 `SpriteFrameAnimator`、`monsterAppearancePool` 场景引用与 Player 的 `Drink` binding（见 ui/world-frame-animation.md）；相关工作区改动未提交，不能当作 HEAD 事实。
 
 ## Links
 - Parent: INDEX.md
