@@ -20,9 +20,16 @@ namespace ExpeditionAnew.UI
         public readonly int costMaterial;
         public readonly string materialId;
 
+        /// <summary>
+        /// 该项已达规则上限（设施等级封顶）。由 Gameplay 的 <c>AtFacilityLimit</c> 判定后经
+        /// <c>SnapshotMapper</c> 带过来 —— 本层**只读**，绝不在这里再算一遍上限规则。
+        /// 用于把「已满级」表现成不可用（红框 + 点击拒绝），而不是让点击静默无效。
+        /// </summary>
+        public readonly bool atLimit;
+
         public UpgradeCardData(string id, string name, string glyph, Sprite icon, int level,
             int currentValue, int nextValue, int costGold, string materialName, int costMaterial,
-            string materialId = null)
+            string materialId = null, bool atLimit = false)
         {
             this.id = id;
             this.name = name;
@@ -35,6 +42,7 @@ namespace ExpeditionAnew.UI
             this.materialName = materialName;
             this.costMaterial = costMaterial;
             this.materialId = materialId;
+            this.atLimit = atLimit;
         }
     }
 
@@ -102,6 +110,21 @@ namespace ExpeditionAnew.UI
         /// <summary>是否已经有当帧的材料数据参与过判定；没有数据时不得据此推断材料不足。</summary>
         public bool AffordabilityKnown { get; private set; }
 
+        /// <summary>该项已达规则上限（来自快照的 <see cref="UpgradeCardData.atLimit"/>）。只读。</summary>
+        public bool AtLimit => Data.atLimit;
+
+        /// <summary>
+        /// 当前是否不可购买：材料不足 **或** 已达上限。两者都表现成红框，且点击一律拒绝。
+        /// 唯一用来决定描边颜色的判据，避免两处（材料/上限）各写一份。
+        /// </summary>
+        public bool Blocked => Unaffordable || AtLimit;
+
+        /// <summary>
+        /// 合计拒绝次数（诊断/测试用）。<see cref="PlayReject"/> 是唯一写入点，
+        /// 因此「一次点击只闪一次」可以直接断言，不必依赖动画或控制台。
+        /// </summary>
+        public int RejectCount { get; private set; }
+
         public event Action<UpgradeCardData> Clicked;
 
         private IUiTween Tween =>
@@ -161,12 +184,13 @@ namespace ExpeditionAnew.UI
         {
             // 只负责「别让点击看起来没反应」：规则判定仍在 Gameplay，这里绝不改状态。
             // - 没有 id：占位卡，没有可升级目标，抖一下并跳过，避免空 id 一路传到 Bootstrap。
-            // - 快照已判定材料不足：先给拒绝反馈，再照常冒泡（Gameplay 会再次守卫）。
-            if (string.IsNullOrEmpty(Data.id) || (AffordabilityKnown && Unaffordable))
-            {
-                PlayReject();
-                if (string.IsNullOrEmpty(Data.id)) return;
-            }
+            // - 已达规则上限：**直接拒绝并且不冒泡** —— Build 必然返回 false，冒泡只会让
+            //   组合根再闪一次（一次点击闪两下）。上限是纯展示信息，这里已经知道答案。
+            // - 快照已判定材料不足：先给拒绝反馈，再照常冒泡（材料判定归 Gameplay）。
+            if (string.IsNullOrEmpty(Data.id)) { PlayReject(); return; }
+            if (AtLimit) { PlayReject(); return; }
+
+            if (AffordabilityKnown && Unaffordable) PlayReject();
 
             Clicked?.Invoke(Data);
         }
@@ -226,13 +250,26 @@ namespace ExpeditionAnew.UI
             return value.Substring(0, 1);
         }
 
+        /// <summary>
+        /// 标记「材料不足」。已达上限的红框由 <see cref="SetBlocked"/> 或绑定时的
+        /// <see cref="UpgradeCardData.atLimit"/> 决定，这里更新后统一经 <see cref="ApplyBorder"/> 落色。
+        /// </summary>
         public void SetUnaffordable(bool unaffordable)
         {
             Unaffordable = unaffordable;
             AffordabilityKnown = true;
+            ApplyBorder();
+        }
+
+        /// <summary>
+        /// 把「材料不足 / 已达上限」的合并结果刷到边框。**唯一的描边写入点**（外加闪烁协程），
+        /// 因此材料判定与上限判定不会各写一份颜色逻辑。
+        /// </summary>
+        private void ApplyBorder()
+        {
             CaptureBorder();
             if (!border) return;
-            border.color = unaffordable ? LackBorder : baseBorder;
+            border.color = Blocked ? LackBorder : baseBorder;
         }
 
         /// <summary>没有当帧材料数据时清掉「不够」标记，而不是当成材料不足。</summary>
@@ -240,20 +277,25 @@ namespace ExpeditionAnew.UI
         {
             Unaffordable = false;
             AffordabilityKnown = false;
-            CaptureBorder();
-            if (border) border.color = baseBorder;
+            ApplyBorder();
         }
 
         public void PlayReject()
         {
+            RejectCount++;
             if (transform is RectTransform rect)
             {
                 var active = Tween;
                 if (active != null) active.Shake(rect);
             }
-            if (!gameObject.activeInHierarchy) return;
-            StopAllCoroutines();
-            StartCoroutine(FlashLack());
+            // EditMode 里没有协程调度器：只做瞬时表现，不启协程（否则会污染控制台并判定失败）。
+            if (Application.isPlaying && gameObject.activeInHierarchy)
+            {
+                StopAllCoroutines();
+                StartCoroutine(FlashLack());
+                return;
+            }
+            ApplyBorder();
         }
 
         private IEnumerator FlashLack()
@@ -261,7 +303,9 @@ namespace ExpeditionAnew.UI
             if (!border) yield break;
             border.color = LackBorder;
             yield return new WaitForSecondsRealtime(0.38f);
-            if (border) border.color = baseBorder;
+            // 闪烁结束必须回到「当前是否不可购买」对应的颜色，而不是无条件回底色 ——
+            // 否则材料不足/已满级的卡在一次点击后会被刷成正常色，红框提示丢失。
+            ApplyBorder();
         }
     }
 }

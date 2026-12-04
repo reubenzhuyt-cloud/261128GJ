@@ -97,7 +97,10 @@ namespace ExpeditionAnew.UI
             RequestArrange();
         }
 
-        /// <summary>零消耗不算「不足」：只有真正需要的资源才参与比较。</summary>
+        /// <summary>
+        /// 材料判定。**已达上限的卡不参与**：上限不是材料问题，任何一次材料刷新都不该把它洗白。
+        /// 零消耗不算「不足」：只有真正需要的资源才参与比较。
+        /// </summary>
         private static bool Lacks(int have, int need) => need > 0 && have < need;
 
         public void RefreshAffordability(int gold, int material)
@@ -105,6 +108,12 @@ namespace ExpeditionAnew.UI
             for (int i = 0; i < cards.Count; i++)
             {
                 if (!cards[i] || !cards[i].gameObject.activeSelf) continue;
+                if (cards[i].AtLimit)
+                {
+                    // 满级卡：保持红框，但材料标记本身无意义，交由 AtLimit 决定 Blocked。
+                    cards[i].SetUnaffordable(false);
+                    continue;
+                }
                 var data = cards[i].Data;
                 cards[i].SetUnaffordable(Lacks(gold, data.costGold) || Lacks(material, data.costMaterial));
             }
@@ -115,6 +124,14 @@ namespace ExpeditionAnew.UI
             for (int i = 0; i < cards.Count; i++)
             {
                 if (!cards[i] || !cards[i].gameObject.activeSelf) continue;
+                if (cards[i].AtLimit)
+                {
+                    // 满级卡：保持红框，但材料标记本身无意义，交由 AtLimit 决定 Blocked。
+                    // 用 SetUnaffordable(false) 而不是 ClearAffordability()：后者会连
+                    // AffordabilityKnown 一起清掉，而这里确实看过材料。
+                    cards[i].SetUnaffordable(false);
+                    continue;
+                }
                 var data = cards[i].Data;
                 // 没有材料快照 ≠ 材料不足：宁可不上红框，也不能把所有卡误判成买不起。
                 if (materials == null)

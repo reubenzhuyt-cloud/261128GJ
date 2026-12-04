@@ -69,9 +69,22 @@ public sealed class UpgradeGridAffordabilityTests
             var all = host.GetComponentsInChildren<UpgradeCardView>(true);
             var active = new List<UpgradeCardView>(all.Length);
             foreach (var card in all)
-                if (card.gameObject.activeSelf) active.Add(card);
+            {
+                if (!card.gameObject.activeSelf) continue;
+                // EditMode 不跑 Awake/OnEnable，卡片克隆不会自动接线，这里补一次幂等接线。
+                WireCard(card);
+                active.Add(card);
+            }
             return active.ToArray();
         }
+    }
+
+    private static void WireCard(UpgradeCardView card)
+    {
+        var method = typeof(UpgradeCardView).GetMethod("EnsureWired",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.That(method, Is.Not.Null, "UpgradeCardView.EnsureWired 必须存在（点击接线的唯一入口）。");
+        method.Invoke(card, null);
     }
 
     [Test]
@@ -118,13 +131,11 @@ public sealed class UpgradeGridAffordabilityTests
         var received = new List<string>();
         grid.CardClicked += data => received.Add(data.id);
 
-        var buttons = host.GetComponentsInChildren<Button>(true);
-        var active = new List<Button>(buttons.Length);
-        foreach (var item in buttons)
-            if (item.gameObject.activeSelf) active.Add(item);
-        Assert.That(active.Count, Is.EqualTo(2), "两张卡都必须带可点击按钮。");
+        var cards = Cards;
+        Assert.That(cards.Length, Is.EqualTo(2), "两张卡都必须真的摆出来。");
 
-        active[1].onClick.Invoke();
+        // 点第二张（defense）：必须拿到它自己的 id，且只转发一次。
+        cards[1].GetComponent<Button>().onClick.Invoke();
 
         Assert.That(received, Is.EqualTo(new[] { "defense" }),
             "一次点击只转发一次，且必须原样携带卡片 id（不是中文名、不是序号）。");

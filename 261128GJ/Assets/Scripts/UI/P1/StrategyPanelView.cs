@@ -128,6 +128,7 @@ namespace ExpeditionAnew.UI
         // 手指是否还在卡片条上（由 Update 轮询 Input System 维护）。收起侧拉栏时据此判断
         // 「要不要立刻把当前落点提交」，空闲拆卸则完全 no-op。
         private bool stripDragging;
+        private bool drawerWasOpen;
         private bool warnedAutoAdvance;
         private UnityEngine.Events.UnityAction<bool> autoAdvanceAction;
         private bool autoAdvanceWired;
@@ -142,6 +143,7 @@ namespace ExpeditionAnew.UI
         private readonly string[] boundCardLabels = new string[3];
         private readonly string[] boundCardDetails = new string[3];
         private readonly bool[] boundCardActive = new bool[3];
+        private bool cardActivationBound;
 
         /// <summary>用户点了第 index 张预设卡片（0 基）。</summary>
         public event Action<int> PresetSelected;
@@ -512,15 +514,23 @@ namespace ExpeditionAnew.UI
         /// **不写任何颜色**：三档的底色/边框/文字色是用户在场景里手调的，代码只读不写。
         /// 激活线索只用非颜色手段 —— 场景预置的角标子节点 <see cref="presetCardActiveMarks"/>
         /// 的 <c>SetActive</c>，以及卡片的 <c>localScale</c>。两者都缺失时完全 no-op（不补建节点）。
+        ///
+        /// **首次绑定必须无条件写一次**：<see cref="boundCardActive"/> 是纯脏检查缓存，
+        /// 初值全 <c>false</c>；而场景里三张卡的 <c>localScale</c> 初始都是 1。若首次绑定
+        /// 也走脏检查，`PresetIndex = 0` 时三张卡会全部读到「不需要写」而保持同样缩放，
+        /// 「唯一激活卡」就无从判定（验收用例按缩放取最大值）。因此首帧强制落一次激活态。
         /// </summary>
         private void BindCardActivation(int count, int presetIndex)
         {
             int active = StrategyLabels.ActivePreset(presetIndex, count);
 
+            bool force = !cardActivationBound && count > 0;
+            if (count > 0) cardActivationBound = true;
+
             for (int i = 0; i < boundCardActive.Length; i++)
             {
                 bool isActive = i < count && i == active;
-                if (boundCardActive[i] == isActive) continue;
+                if (!force && boundCardActive[i] == isActive) continue;
                 boundCardActive[i] = isActive;
 
                 var mark = At(presetCardActiveMarks, i);
@@ -667,8 +677,8 @@ namespace ExpeditionAnew.UI
             if (!presetStrip) return;
 
             // 侧拉栏被自己的 handle 收起时收不到任何事件（开合表现完全在 DrawerPanelView 内），
-            // 这里补一次「关闭即落定」：手还按在卡片条上时按当前位置提交，避免选择丢失。
-            if (drawer && !drawer.IsOpen && (stripDragging || stripSnapping)) CancelPendingSnap();
+            // 这里只在「开着 → 关了」这一帧补一次落定，避免把选择吞掉。
+            SyncDrawerClosed();
 
             // 吸附缓动期间只推进计时器：到位（或被时长兜底）后解除吸附态，恢复页码联动。
             if (stripSnapping)
@@ -879,6 +889,18 @@ namespace ExpeditionAnew.UI
         }
 
         /// <summary>
+        /// 侧拉栏由它自己的 handle 收起时视图收不到任何回调：这里只在「开着 → 关了」的
+        /// 那一帧把未完成的拖动落定一次，之后完全 no-op（不能每帧提交）。
+        /// </summary>
+        private void SyncDrawerClosed()
+        {
+            bool open = drawer && drawer.IsOpen;
+            bool justClosed = drawerWasOpen && !open;
+            drawerWasOpen = open;
+            if (justClosed) FlushPendingSnap();
+        }
+
+        /// <summary>
         /// 侧拉栏收起时解析掉一次未完成的拖动：按当前位置**提交一次**（用户的手势不该被吞掉），
         /// 并停掉吸附计时。由 Bootstrap 在关闭侧拉栏时调用；空闲时完全 no-op。
         /// </summary>
@@ -898,10 +920,18 @@ namespace ExpeditionAnew.UI
         /// 停用时**干净取消**未完成的吸附：清计时、清吸附态、解除缓动，绝不把
         /// <c>stripSnapping</c> 或一个跑着的 tween 带到禁用/销毁的对象上。
         /// 这里不提交：停用多半是整页拆卸（切档/卸载），提交会变成一次幽灵存档写。
+        /// 只用**已解析**的 tween 缓存，绝不在这里触发解析（解析失败会告警，污染拆卸路径）。
         /// </summary>
         private void CancelPendingSnap()
         {
-            if (presetStrip && presetStrip.content && Tween != null) Tween.KillAll(presetStrip.content);
+            // 只在**已解析**的缓存上取消，绝不在这里触发解析（失败会告警，污染拆卸路径）。
+            // 门面对象可能随场景一起销毁，取消失败按「已无缓动」处理。
+            if (tween != null && presetStrip && presetStrip.content)
+            {
+                try { tween.KillAll(presetStrip.content); }
+                catch (Exception) { /* 门面已销毁：没有缓动可取消 */ }
+            }
+
             stripDragging = false;
             stripSnapping = false;
             stripRestSeconds = 0f;

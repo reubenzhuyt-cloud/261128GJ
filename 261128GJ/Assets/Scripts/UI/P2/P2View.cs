@@ -140,6 +140,18 @@ namespace ExpeditionAnew.UI
         private void ForwardAttribute(UpgradeCardData data) => AttributeClicked?.Invoke(data);
         private void ForwardFacility(UpgradeCardData data) => FacilityClicked?.Invoke(data);
 
+        /// <summary>
+        /// 规则拒绝后的表现反馈（材料不足 / 已到设施上限）。**不参与判定**：Gameplay 已经
+        /// 拒绝了这次升级，组合根在 <c>Upgrade</c>/<c>Build</c> 返回 false 时调它一次即可，
+        /// 卡片会抖一下并闪红框 —— 否则玩家看到的只是「点了没反应」。
+        /// 属性 id 与设施 id 互不相交，因此两张网格都查一遍也不会误伤。
+        /// </summary>
+        public void PlayReject(UpgradeCardData data)
+        {
+            if (attributeGrid) attributeGrid.PlayReject(data);
+            if (facilityGrid) facilityGrid.PlayReject(data);
+        }
+
         public void SetVisible(bool visible)
         {
             if (pageGroup)

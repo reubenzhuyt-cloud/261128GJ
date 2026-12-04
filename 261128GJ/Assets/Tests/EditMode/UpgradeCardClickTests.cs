@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using ExpeditionAnew.UI;
 using NUnit.Framework;
 using UnityEngine;
@@ -15,7 +13,7 @@ using UnityEngine.UI;
 /// </summary>
 public sealed class UpgradeCardClickTests
 {
-    private const UpgradeCardData AttackCard =
+    private static readonly UpgradeCardData AttackCard =
         new("attack", "attack", string.Empty, null, 0, 10, 11, 0, "衰败菌", 1);
 
     private GameObject host;

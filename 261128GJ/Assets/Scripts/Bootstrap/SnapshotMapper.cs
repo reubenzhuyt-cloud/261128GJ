@@ -76,7 +76,7 @@ namespace ExpeditionAnew.Bootstrap
                 gold = profile.coinBalance,
                 slots = Slots(profile, rules),
                 attributes = Attributes(profile, game, rules),
-                facilities = Facilities(profile, rules),
+                facilities = Facilities(profile, game, rules),
                 gear = Gear(profile, rules),
                 materials = Materials(profile, rules)
             };
@@ -212,7 +212,12 @@ namespace ExpeditionAnew.Bootstrap
             return cards;
         }
 
-        private static List<UpgradeCardData> Facilities(PlayerProfile profile, ExpeditionRules rules)
+        /// <summary>
+        /// 藏身处设施卡。<c>atLimit</c> 直接问 Gameplay 的 <see cref="ExpeditionGame.AtFacilityLimit"/>
+        /// —— 上限规则只有那一份（训练场用 trainingLevelLimit，其余用 capacityLevelLimit），
+        /// 映射层不得再抄一遍，否则界面与 <c>Build</c> 的守卫必然分叉。
+        /// </summary>
+        private static List<UpgradeCardData> Facilities(PlayerProfile profile, ExpeditionGame game, ExpeditionRules rules)
         {
             var cards = new List<UpgradeCardData>();
             if (rules.facilities == null) return cards;
@@ -222,7 +227,8 @@ namespace ExpeditionAnew.Bootstrap
                 if (offer == null) continue;
                 int level = profile.facilities.GetValueOrDefault(pair.Key);
                 cards.Add(new UpgradeCardData(pair.Key, offer.target, string.Empty, null, level,
-                    level, level + 1, 0, rules.ItemName(offer.material), offer.cost));
+                    level, level + 1, 0, rules.ItemName(offer.material), offer.cost,
+                    pair.Key, game != null && game.AtFacilityLimit(pair.Key)));
             }
             return cards;
         }

@@ -343,6 +343,14 @@ namespace ExpeditionAnew.Bootstrap
 
         private void SetAutoAdvanceCore(bool enabled)
         {
+            if (!EnsureGame(nameof(SetAutoAdvanceCore))) return;
+            if (game.AutoAdvanceEnabled == enabled)
+            {
+                // 两条入口（场景 Toggle 持久监听器 + 视图事件）可能同时到达：幂等，不重复发声/写盘。
+                if (strategyPanel) strategyPanel.SetAutoAdvanceShown(enabled);
+                return;
+            }
+
             if (audio) audio.Play(SfxId.UiToggle);
             Change(() => game.SetAutoAdvance(enabled));
             if (strategyPanel) strategyPanel.SetAutoAdvanceShown(game.AutoAdvanceEnabled);
@@ -867,9 +875,11 @@ namespace ExpeditionAnew.Bootstrap
             return default;
         }
 
-        private void OnAttributeClicked(UpgradeCardData data) => Change(() => game.Upgrade(data.id));
+        private void OnAttributeClicked(UpgradeCardData data) =>
+            ChangeRejecting(() => game.Upgrade(data.id), data);
 
-        private void OnFacilityClicked(UpgradeCardData data) => Change(() => game.Build(data.id));
+        private void OnFacilityClicked(UpgradeCardData data) =>
+            ChangeRejecting(() => game.Build(data.id), data);
 
         // ------------------------------------------------------------------ 场景按钮命令
         //
@@ -924,15 +934,28 @@ namespace ExpeditionAnew.Bootstrap
         /// <summary>
         /// 「进入正式远征」：正式日循环的唯一入口。教程局（<c>Profile.daily == null</c>）里
         /// <see cref="ExpeditionGame"/> 走的是房间固定掉落，只有收尾后才会读 <c>daily.drop.pools</c>；
-        /// 旧 UI 删除后这个方法没有任何调用者，因此存档会永久停在教程态（症状：只掉 3 种物品 + 王国币）。
-        /// 场景里的按钮请把 onClick 指向这里（<see cref="WireSceneButtons"/> 同族命令面）。
+        /// 场景里如有按钮请把 onClick 指向这里（<see cref="WireSceneButtons"/> 同族命令面）。
+        /// 结算表的两个按钮也复用同一转换核心 <see cref="TryEnterFormalExpedition"/>。
         /// </summary>
         public void CmdEnterFormalExpedition()
         {
             if (!EnsureGame(nameof(CmdEnterFormalExpedition))) return;
             if (game.IsFormal) return;
             if (audio) audio.Play(SfxId.UiConfirm);
+            TryEnterFormalExpedition();
+        }
+
+        /// <summary>
+        /// 教程 → 正式的**唯一转换核心**（含 <c>IsFormal</c> 早退，因此天然幂等：
+        /// 重复点击不会二次 <c>FinishTutorial</c>，也不会二次写盘）。
+        /// 返回「本帧是否真的发生了转换」。不发声、不管 UI 刷新，交给调用方。
+        /// </summary>
+        private bool TryEnterFormalExpedition()
+        {
+            if (game == null || game.IsFormal) return false;
+            // FinishTutorial 内部会 BeginDay + AdvanceDaily → StartFormalRun，正式第一趟即开打。
             Change(() => game.FinishTutorial(LocalClock()));
+            return game.IsFormal;
         }
 
         /// <summary>
@@ -1120,17 +1143,28 @@ namespace ExpeditionAnew.Bootstrap
             if (audio) audio.Play(SfxId.UiToggle);
         }
 
-        private void OnSettlementHome()
-        {
-            if (settlementSheet) settlementSheet.Hide();
-            if (!game.IsFormal) Change(game.Acknowledge);
-            Refresh(true);
-            AfterSettlement();
-        }
+        private void OnSettlementHome() => LeaveTutorialSettlement();
 
-        private void OnSettlementRestart()
+        private void OnSettlementRestart() => LeaveTutorialSettlement();
+
+        /// <summary>
+        /// 结算表的两个按钮共用的收尾路径。教程结算就是教程的**唯一出口**：
+        /// 原实现只做 <c>Acknowledge</c> + <c>AfterSettlement</c>，于是 <c>TryAutoStartRun</c>
+        /// 又开一趟教程，存档永远进不了正式日循环（症状：只掉 3 种物品 + 王国币）。
+        ///
+        /// 这里先走转换核心 <see cref="TryEnterFormalExpedition"/>（与
+        /// <see cref="CmdEnterFormalExpedition"/> 同一来源，含 <c>IsFormal</c> 早退，
+        /// 重复点击不会二次转换，也不重复播确认音——结算按钮自己已经播过 UiClick），
+        /// 成功转换后 <c>IsFormal</c> 已是 true，下面那行 <c>Acknowledge</c> 自然跳过，
+        /// 因此一帧内只会 <c>Change</c>/<c>Save</c> 一次。
+        /// 正式局（日结算表）行为不变：转换直接早退，仍是 <c>Acknowledge</c> + 刷新。
+        /// </summary>
+        private void LeaveTutorialSettlement()
         {
             if (settlementSheet) settlementSheet.Hide();
+
+            TryEnterFormalExpedition();
+
             if (!game.IsFormal) Change(game.Acknowledge);
             Refresh(true);
             AfterSettlement();
@@ -1154,6 +1188,32 @@ namespace ExpeditionAnew.Bootstrap
             {
                 bool advanced = TryAdvanceDailyBoolean();
                 if ((action() || advanced) && Save()) Refresh(true);
+            }
+            catch (Exception ex)
+            {
+                GameLog.Error(LogCategory.Run, $"[GameBootstrapper] 操作失败：{ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// 同 <see cref="Change"/>，但把 <paramref name="action"/> 的 <c>false</c> 变成**可见反馈**：
+        /// 卡片抖一下 + 闪红框（材料不足 / 已达设施上限）。否则「点了没反应」，
+        /// 用户会以为接线坏了，而实际是规则在静默拒绝。
+        ///
+        /// 管线与 <see cref="Change"/> 完全一致（推进日循环 → 动作 → 有变化才存档并刷新），
+        /// 只多一件事：<c>false</c> 时调一次 <see cref="P2View.PlayReject"/>。
+        /// 被拒绝就没有状态变化，因此不会额外写盘；也绝不调用 <see cref="Change"/>（避免双跑管线）。
+        /// </summary>
+        private void ChangeRejecting(Func<bool> action, UpgradeCardData data)
+        {
+            if (game == null) return;
+            try
+            {
+                bool advanced = TryAdvanceDailyBoolean();
+                bool succeeded = action();
+                // Unity 的对象判空必须走 `if (p2)`，`?.` 会绕过已销毁对象的伪 null。
+                if (!succeeded && p2) p2.PlayReject(data);
+                if ((succeeded || advanced) && Save()) Refresh(true);
             }
             catch (Exception ex)
             {

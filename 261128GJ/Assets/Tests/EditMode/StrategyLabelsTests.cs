@@ -163,6 +163,22 @@ public sealed class StrategyLabelsTests
         Assert.That(StrategyLabels.ProbabilityLine(float.NaN), Is.EqualTo("继续概率 0%"));
     }
 
+    /// <summary>
+    /// 没有有效预测时绝不能显示 0%：那会被读成「一定撤离」。占位仍自带「继续概率」与「%」，
+    /// 读数行始终是同一个单位、同一句话。
+    /// </summary>
+    [Test]
+    public void InvalidForecastShowsAPlaceholderInsteadOfZero()
+    {
+        Assert.That(StrategyLabels.ProbabilityLine(0f, false), Is.EqualTo(StrategyLabels.ProbabilityUnknown));
+        Assert.That(StrategyLabels.ProbabilityUnknown, Does.Contain("继续概率"));
+        Assert.That(StrategyLabels.ProbabilityUnknown, Does.Contain("%"));
+        Assert.That(StrategyLabels.ProbabilityUnknown, Does.Not.Contain("0%"));
+        Assert.That(StrategyLabels.ProbabilityLine(0f, true), Is.EqualTo("继续概率 0%"),
+            "有有效预测时 0% 才是真的 0%。");
+        Assert.That(StrategyLabels.ProbabilityLine(.42f, true), Is.EqualTo(StrategyLabels.ProbabilityLine(.42f)));
+    }
+
     [Test]
     public void RateLabelIsARealPhrase()
     {

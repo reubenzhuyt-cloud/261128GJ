@@ -278,6 +278,13 @@ namespace ExpeditionAnew.UI
         private float snapFromX, snapToX, snapElapsed, snapDuration = Tuning.SnapDuration;
         private int snapTargetPage = -1;
 
+        /// <summary>
+        /// 回弹的**起始页**。逻辑页在松手那一刻就提交到 <see cref="CurrentPage"/>，但过渡进度
+        /// 必须相对起始页测量（轨道此刻还在起始页边界），否则出页/入页的 alpha 会互换。
+        /// -1 = 没有回弹。
+        /// </summary>
+        private int snapFromPage = -1;
+
         // ---- 轮询手势状态机 ------------------------------------------------
         private GesturePhase phase = GesturePhase.Idle;
 
@@ -431,6 +438,16 @@ namespace ExpeditionAnew.UI
             gate = () => CurrentPage == scope && blockWhile();
         }
 
+        /// <summary>
+        /// 是否已由 <see cref="StepGesture"/>（测试/外部注入）接管手势入口。一旦置真，
+        /// <see cref="Update"/> 不再读真实设备、也不再跑安全网：注入方自己就是唯一驱动者。
+        ///
+        /// 没有这条闸门时，注入的每个采样都会被同一帧的轮询覆盖（轮询看到真实设备「没按着」
+        /// 就会收掉这次手势），表现为「注入的横滑永远停在原页」。真实游戏从不调用
+        /// <see cref="StepGesture"/>，因此对玩家路径完全无影响。
+        /// </summary>
+        private bool externalGestureDrive;
+
         /// <summary>是否正在回弹到页边界。</summary>
         public bool IsSnapping => snapping;
 
@@ -444,10 +461,18 @@ namespace ExpeditionAnew.UI
             {
                 float width = PageWidth;
                 if (!track || width <= 1f) return 0f;
-                float signed = -track.anchoredPosition.x / width - CurrentPage;
+                float signed = -track.anchoredPosition.x / width - TransitionAnchor;
                 return Mathf.Clamp01(Mathf.Abs(signed));
             }
         }
+
+        /// <summary>
+        /// 过渡进度与出/入页必须以**起始页**为原点：逻辑页在松手那一刻就提交给
+        /// <see cref="CurrentPage"/>，而轨道还在起始页边界上，用落点页当原点会把 alpha 算反。
+        /// 没有回弹时起始页就是当前页，因此稳态路径完全不变。
+        /// </summary>
+        private int TransitionAnchor =>
+            snapping && snapFromPage >= 0 ? snapFromPage : CurrentPage;
 
         private IUiTween Tween =>
             UiTweenAccess.Resolve(tweenProvider, this, ref tween, ref tweenResolved);
@@ -569,6 +594,10 @@ namespace ExpeditionAnew.UI
                 return;
             }
 
+            // 注入方（测试/外部）接管后，本帧不再读真实设备：设备采样是「没按着」，
+            // 会把刚注入的手势当成抬起收掉，注入的横滑就永远翻不了页。
+            if (externalGestureDrive) return;
+
             PollPointer(Time.unscaledDeltaTime);
             AdvanceGestureGuard(Time.unscaledDeltaTime);
         }
@@ -635,9 +664,15 @@ namespace ExpeditionAnew.UI
         /// <summary>
         /// 测试/外部驱动的入口：注入一次指针采样。这条路径与真实设备采样完全同源，
         /// 因此 EditMode 不必造 Input System 设备也能驱动整台状态机。
+        ///
+        /// 一旦走这条路径，<see cref="Update"/> 就停止轮询设备（见
+        /// <see cref="externalGestureDrive"/>）：否则同一帧的设备采样会把注入的手势收掉。
         /// </summary>
-        public void StepGesture(bool pressed, Vector2 screenPosition, int pointerId = 0) =>
+        public void StepGesture(bool pressed, Vector2 screenPosition, int pointerId = 0)
+        {
+            externalGestureDrive = true;
             StepPointer(new PointerSample(pressed, true, screenPosition, pointerId));
+        }
 
         /// <summary>
         /// 状态机的单一推进点。`sample` 为 null 表示没有可用指针设备（无设备时保持 Idle）。
@@ -719,6 +754,7 @@ namespace ExpeditionAnew.UI
             // 打断回弹：从当前插值位置接着拖，这是「不粘手」的关键。
             snapping = false;
             snapTargetPage = -1;
+            snapFromPage = -1;
 
             phase = GesturePhase.Pending;
             activePointerId = sample.PointerId;
@@ -1206,18 +1242,29 @@ namespace ExpeditionAnew.UI
             if (animate && isActiveAndEnabled)
             {
                 EnsurePagesActiveForTransition(previous, index);
+
+                // 逻辑页在**松手这一刻**就提交：轨道再慢慢滑过去。
+                // 否则 CurrentPage 要等回弹结束才变，调用方（含拖拽提交路径）在松手后读到的
+                // 仍是旧页，表现为「滑了但页码不动」。出页/入页的 alpha 由轨道实时位置推导
+                // （见 ApplyTransitionVisuals），因此提前提交不会跳帧。
+                CurrentPage = index;
                 snapping = true;
+                // 视觉原点：回弹途中再次 GoTo 时不能把原点挪到刚落点的那一页，否则半格的
+                // 轨道会被读成反向过渡。反向重入（目标正是原起点）时把原点换到刚才那一端。
+                if (snapFromPage < 0 || index == snapFromPage) snapFromPage = previous;
                 snapTargetPage = index;
                 snapFromX = track.anchoredPosition.x;
                 snapToX = target;
                 snapElapsed = 0f;
                 snapDuration = Mathf.Max(0.01f, duration);
                 ApplyTransitionVisuals();
+                if (index != previous) PageChanged?.Invoke(index);
                 return;
             }
 
             snapping = false;
             snapTargetPage = -1;
+            snapFromPage = -1;
             track.anchoredPosition = new Vector2(target, baseY);
             CurrentPage = index;
             ApplyTransitionVisuals();
@@ -1254,6 +1301,7 @@ namespace ExpeditionAnew.UI
 
             // 收尾必须精确落在页边界，零残差。
             snapping = false;
+            snapFromPage = -1;
             track.anchoredPosition = new Vector2(snapToX, baseY);
             int target = snapTargetPage;
             snapTargetPage = -1;
@@ -1290,19 +1338,23 @@ namespace ExpeditionAnew.UI
 
             float width = PageWidth;
             float trackX = track ? track.anchoredPosition.x : Boundary(CurrentPage);
-            float signed = width > 1f ? -trackX / width - CurrentPage : 0f;
 
-            int from = CurrentPage;
-            int to = CurrentPage;
+            // 过渡的原点必须是**起始页**而不是 CurrentPage：逻辑页在松手那一刻就提交了，
+            // 轨道却还在起始页边界上（见 TransitionAnchor / snapFromPage）。
+            int anchor = TransitionAnchor;
+            float signed = width > 1f ? -trackX / width - anchor : 0f;
+
+            int from = anchor;
+            int to = anchor;
             float t = 0f;
             if (signed > 0f)
             {
-                to = Mathf.Min(MaxPages - 1, CurrentPage + 1);
+                to = Mathf.Min(MaxPages - 1, anchor + 1);
                 t = Mathf.Clamp01(signed);
             }
             else if (signed < 0f)
             {
-                to = Mathf.Max(0, CurrentPage - 1);
+                to = Mathf.Max(0, anchor - 1);
                 t = Mathf.Clamp01(-signed);
             }
 
@@ -1835,6 +1887,7 @@ namespace ExpeditionAnew.UI
             StopPointerGesture();
             snapping = false;
             snapTargetPage = -1;
+            snapFromPage = -1;
             pointerPressPendingSample = false;
         }
 

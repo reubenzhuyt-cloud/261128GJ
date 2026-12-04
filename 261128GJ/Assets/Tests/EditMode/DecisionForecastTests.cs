@@ -171,28 +171,34 @@ public sealed class DecisionForecastTests
     }
 
     /// <summary>
-    /// 「旧档没写过 <c>potionsAtStart</c>」不得被读成补给耗尽：基准取规则起始补给，至少 1。
-    /// 直接锁公式形状，避免风险评分因为一个未初始化字段而恒定抬高。
+    /// 「旧档没写过 <c>potionsAtStart</c>」不得被读成补给耗尽，也不得被读成「带满」：
+    /// 基准回落规则起始补给（至少 1），因此身上只剩 1 瓶的风险必须高于带满 3 瓶。
+    /// 旧公式在 <c>potionsAtStart == 0</c> 时对任何 &gt;0 的瓶数都给 0 风险，掩盖了补给差异。
     /// </summary>
     [Test]
-    public void UninitialisedPotionsAtStartDoesNotReadAsExhausted()
+    public void UninitialisedPotionsAtStartStillGradesPartialSupply()
     {
         EnterFormalDay();
         var run = game.Profile.run;
         run.health = game.Profile.daily.day.maxHealth;
+        game.Profile.daily.potionsAtStart = 0;
+        Assert.That(game.ChangePreset(1, Morning), Is.True);
+
+        int full = game.Rules.daily.combat.startSupply;
+        Assert.That(full, Is.GreaterThanOrEqualTo(2), "前提：起始补给至少 2 瓶才看得出差异。");
+
         run.bag.Clear();
         run.bagOrder.Clear();
-        game.Profile.daily.potionsAtStart = 0;
-
-        Assert.That(game.ChangePreset(1, Morning), Is.True);
-        var noPotions = game.Evaluate(Morning.AddSeconds(1).DateTime);
-
-        run.bag["potion"] = game.Rules.daily.combat.startSupply;
+        run.bag["potion"] = full;
         run.bagOrder.Add("potion");
-        var fullPotions = game.Evaluate(Morning.AddSeconds(1).DateTime);
+        var stocked = game.Evaluate(Morning.AddSeconds(1).DateTime);
 
-        Assert.That(fullPotions.Risk, Is.LessThan(noPotions.Risk),
-            "身上带着满额补给时风险必须更低，而不是两边都按耗尽处理。");
+        run.bag["potion"] = 1;
+        var nearlyEmpty = game.Evaluate(Morning.AddSeconds(1).DateTime);
+
+        Assert.That(nearlyEmpty.Risk, Is.GreaterThan(stocked.Risk),
+            "只剩 1 瓶的补给风险必须更高，而不是「有瓶就按 0 算」。");
+        Assert.That(nearlyEmpty.ContinueProbability, Is.LessThan(stocked.ContinueProbability));
     }
 
     /// <summary>风险评分随深度单调上升（同血量同背包），因此概率随深度下降而不触底。</summary>
