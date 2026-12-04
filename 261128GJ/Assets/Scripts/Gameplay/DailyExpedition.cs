@@ -165,7 +165,7 @@ namespace ExpeditionAnew.Gameplay
                     if (run.health == 0) RecordRun("defeat", "生命耗尽", eventAt);
                     else if (run.atGate)
                     {
-                        string reason = RetreatReason(run);
+                        string reason = GateDecision(run);
                         if (reason != null) state.decision = reason;
                         if (reason == null)
                         {
@@ -205,12 +205,14 @@ namespace ExpeditionAnew.Gameplay
                 trainingMultiplier = multiplier,
                 critRate = Profile.critPercent,
                 critDamage = Profile.critDamagePercent,
+                // 损失流仍用 Guid：它只影响表现层损失，不参与在线-离线一致性对账。
                 lossRandom = BitConverter.ToUInt32(Guid.NewGuid().ToByteArray(), 0) | 1u,
                 bagCapacity = rules.bagCapacity + rules.bagPerLevel * Math.Min(rules.capacityLevelLimit, Profile.facilities.GetValueOrDefault("bag")),
                 warehouseCapacity = rules.warehouseCapacity + rules.warehousePerLevel * Math.Min(rules.capacityLevelLimit, Profile.facilities.GetValueOrDefault("warehouse")),
                 equipped = new Dictionary<string, string>(Profile.equipped),
                 potionsRemaining = Math.Min(rules.initialSupplyLimit, Profile.inventory.GetValueOrDefault("potion"))
             };
+            SeedDailyStreams(day);
             state.previousDay = state.day;
             state.day = day;
             state.decision = null;
@@ -218,6 +220,21 @@ namespace ExpeditionAnew.Gameplay
             day.potionLoad = PotionsPerRun;
             day.spares = ReserveSpares(SpareGearCount);
             UpdateCombatStats();
+        }
+
+        /// <summary>
+        /// 两条按日期确定性播种的随机流的**唯一**播种口径：日期 / 当日基础攻击 / 当日背包容量。
+        /// <see cref="BeginDay"/> 与旧档惰性回退都走这里，因此「同一天、同 baseAttack、同 bagCapacity」
+        /// 的新档与旧档首趟抽取必然一致（背包设施升级后 <c>Day.bagCapacity</c> 与
+        /// <c>rules.bagCapacity</c> 不同，任一侧各写一份派生就会分叉）。只补零值游标，已播种的不动。
+        /// 两条流用各自的盐区分（<c>DeriveDropSeed</c> / <c>DeriveDecisionSeed</c>），互不干扰。
+        /// </summary>
+        private static void SeedDailyStreams(ExpeditionDay day)
+        {
+            if (day.dropRandom == 0)
+                day.dropRandom = ExpeditionDay.DeriveDropSeed(day.date, day.baseAttack, day.bagCapacity);
+            if (day.decisionRandom == 0)
+                day.decisionRandom = ExpeditionDay.DeriveDecisionSeed(day.date, day.baseAttack, day.bagCapacity);
         }
 
         private Dictionary<string, int> ReserveSpares(int count)
@@ -335,11 +352,45 @@ namespace ExpeditionAnew.Gameplay
 
         private string RetreatReason(RunState run)
         {
-            if (run.health / (double)Day.maxHealth * 100 < RetreatHealth) return $"撤离 · 血量低于 {RetreatHealth}%";
-            if (run.depth >= TargetDepth) return $"撤离 · 已到达第 {TargetDepth} 层";
+            string hard = HardRetreatReason(run);
+            if (hard != null) return hard;
             var score = RiskScore(run, Preset);
             string comparison = $"风险 {score.risk:0.00} / 门槛 {score.threshold:0.00}";
             if (score.risk >= score.threshold) return "撤离 · " + comparison;
+            Profile.daily.decision = "继续深入 · " + comparison;
+            return null;
+        }
+
+        /// <summary>血量线与目标层是硬门槛，概率抽样不得越过它们。</summary>
+        private string HardRetreatReason(RunState run)
+        {
+            if (run.health / (double)Day.maxHealth * 100 < RetreatHealth) return $"撤离 · 血量低于 {RetreatHealth}%";
+            if (run.depth >= TargetDepth) return $"撤离 · 已到达第 {TargetDepth} 层";
+            return null;
+        }
+
+        /// <summary>
+        /// 门后的实际决策：<c>daily.decision.autoAdvance</c> 为 <c>false</c> 时原样走
+        /// <see cref="RetreatReason"/>（风险 >= 门槛即撤离，行为与引入开关前完全一致）；
+        /// 为 <c>true</c> 时按 <see cref="DecisionMath.ContinueProbability"/> 的概率用
+        /// <see cref="ExpeditionDay.decisionRandom"/> 做一次确定性抽样决定继续/撤离。
+        ///
+        /// 硬门槛（血量线、目标层）两条路径都先判定，抽样只替换「风险 vs 门槛」这一档比较。
+        /// 决策文案与 <see cref="RetreatReason"/> 同源，不另造第二套。
+        /// </summary>
+        private string GateDecision(RunState run)
+        {
+            if (!Rules.daily.decision.autoAdvance) return RetreatReason(run);
+            string hard = HardRetreatReason(run);
+            if (hard != null) return hard;
+
+            var score = RiskScore(run, Preset);
+            string comparison = $"风险 {score.risk:0.00} / 门槛 {score.threshold:0.00}";
+            double probability = DecisionMath.ContinueProbability(
+                score.threshold, score.risk, Rules.daily.decision.probabilityGain);
+            SeedDailyStreams(Day);
+            double sample = NextRandom(ref Day.decisionRandom) / ((double)uint.MaxValue + 1);
+            if (!DecisionMath.ShouldContinue(probability, sample)) return "撤离 · " + comparison;
             Profile.daily.decision = "继续深入 · " + comparison;
             return null;
         }
@@ -411,6 +462,29 @@ namespace ExpeditionAnew.Gameplay
             int total = Day.dropRemainder.GetValueOrDefault(id) + hundredths;
             Day.dropRemainder[id] = total % 100;
             return total / 100;
+        }
+
+        /// <summary>
+        /// 掉落门控通过后的取物：优先在 <c>daily.drop.pools</c> 里按当前房间（下标 = <c>run.room</c>）
+        /// 按权重抽一件；池整段缺失、该间池为空、或抽出非法下标时回退房间固定掉落
+        /// <paramref name="fallback"/>，即扩展前的单件行为。
+        ///
+        /// 随机数来自 <see cref="ExpeditionDay.dropRandom"/> 这条**按日期确定性播种**的 xorshift 流：
+        /// 不读 <c>run.random</c>（它由 <c>Guid</c> 播种，跨趟会分叉），也不用
+        /// <c>UnityEngine.Random</c>，因此同一存档的在线推进与离线补算必然同序同结果。
+        /// 只在门控通过后消耗一次，未掉落不推进游标。
+        /// </summary>
+        private string RollDropId(RunState run, string fallback)
+        {
+            var pools = Rules.daily.drop.pools;
+            if (pools == null || run.room < 0 || run.room >= pools.Length) return fallback;
+            var pool = pools[run.room];
+            if (pool == null || pool.Length == 0) return fallback;
+
+            SeedDailyStreams(Day);
+            uint draw = NextRandom(ref Day.dropRandom);
+            int index = DropMath.Pick(DropMath.Weights(pool), draw);
+            return index < 0 || index >= pool.Length ? fallback : pool[index].itemId;
         }
 
         private void ApplySecondaryDrops(RunState run)

@@ -257,9 +257,10 @@ namespace ExpeditionAnew.Gameplay
                 int count = ExpectedDrop(Enemy.drop, Enemy.quantity * chance);
                 if (count > 0)
                 {
-                    Feedback += $"   +{Rules.ItemName(Enemy.drop)} ×{count}";
-                    drops += $" {Enemy.drop}×{count}";
-                    AppendDiscard(Put(run.bag, run.bagOrder, Day.bagCapacity, Enemy.drop, count, Profile.daily.pickupPriority));
+                    string dropped = RollDropId(run, Enemy.drop);
+                    Feedback += $"   +{Rules.ItemName(dropped)} ×{count}";
+                    drops += $" {dropped}×{count}";
+                    AppendDiscard(Put(run.bag, run.bagOrder, Day.bagCapacity, dropped, count, Profile.daily.pickupPriority));
                 }
                 ApplySecondaryDrops(run);
             }

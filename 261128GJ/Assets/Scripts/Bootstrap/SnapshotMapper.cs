@@ -71,6 +71,7 @@ namespace ExpeditionAnew.Bootstrap
             return new P2Snapshot
             {
                 power = game.Power,
+                equipScore = EquipScore(profile, rules),
                 gold = profile.coinBalance,
                 slots = Slots(profile, rules),
                 attributes = Attributes(profile, game, rules),
@@ -158,6 +159,24 @@ namespace ExpeditionAnew.Bootstrap
             }
             entries.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
             return entries;
+        }
+
+        /// <summary>
+        /// 当前穿戴（5 个槽位）的装备评分总和。槽位只认 <c>item.slot == slot</c> 的真实装备，
+        /// 权重来自 <c>daily.equipScore</c>，公式在 <see cref="EquipScoreMath"/>。
+        /// 与 <see cref="ExpeditionGame.Power"/>（value 之和）是两个独立维度，互不覆盖。
+        /// </summary>
+        private static int EquipScore(PlayerProfile profile, ExpeditionRules rules)
+        {
+            var equipped = new List<ExpeditionRules.Item>(EquipDollView.SlotIds.Length);
+            for (int i = 0; i < EquipDollView.SlotIds.Length; i++)
+            {
+                string slot = EquipDollView.SlotIds[i];
+                if (profile.equipped != null && profile.equipped.TryGetValue(slot, out var id) &&
+                    rules.catalog.TryGetValue(id, out var item) && item.slot == slot)
+                    equipped.Add(item);
+            }
+            return EquipScoreMath.Total(equipped, rules.daily.equipScore);
         }
 
         private static Dictionary<string, int> Materials(PlayerProfile profile, ExpeditionRules rules)

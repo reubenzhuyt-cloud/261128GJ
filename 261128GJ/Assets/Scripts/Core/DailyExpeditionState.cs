@@ -11,6 +11,18 @@ namespace ExpeditionAnew.Core
         public int baseHealth, baseAttack, baseDefense;
         public double attackSpeed, baseSpeed, trainingMultiplier;
         public uint lossRandom;
+        /// <summary>
+        /// 加权掉落池的独立随机流游标。0 表示还没播种，首次抽取时按 <see cref="date"/> 确定性派生
+        /// （不能用 <c>Guid</c>/<c>UnityEngine.Random</c>，否则在线与离线补算会分叉）。
+        /// 与 <see cref="lossRandom"/> 一样持久化，跨存档重载保持不变。
+        /// </summary>
+        public uint dropRandom;
+        /// <summary>
+        /// 门后自动决策的独立随机流游标。与 <see cref="dropRandom"/> 一样按日期确定性播种、
+        /// 持久化，但**用不同盐派生**，因此同一步的决策抽样不会改变掉落结果，反之亦然。
+        /// 0 表示还没播种，首次抽样时惰性派生。
+        /// </summary>
+        public uint decisionRandom;
         public bool returned;
         public int discardedItems;
         public Dictionary<string, int> warehouse = new();
@@ -20,6 +32,41 @@ namespace ExpeditionAnew.Core
         public Dictionary<string, int> spares = new();
         public Dictionary<string, int> dropRemainder = new();
         public List<ExpeditionReport> reports = new();
+
+        /// <summary>
+        /// 掉落池的确定性播种：同一日期、同一基础属性的存档必须得到同一串抽取值。
+        /// 与 <c>PlayerProfile.DeriveSeed</c> 同族的手写 FNV-1a（不用 <c>string.GetHashCode()</c>，
+        /// 它每进程随机化，会破坏跨进程复现）。
+        /// </summary>
+        public static uint DeriveDropSeed(int date, int baseAttack, int bagCapacity)
+        {
+            unchecked
+            {
+                uint hash = 2166136261u;
+                hash = (hash ^ (uint)date) * 16777619u;
+                hash = (hash ^ (uint)baseAttack) * 16777619u;
+                hash = (hash ^ (uint)bagCapacity) * 16777619u;
+                return hash | 1u;
+            }
+        }
+
+        /// <summary>
+        /// 门后自动决策随机流的确定性播种：与 <see cref="DeriveDropSeed"/> 同族 FNV-1a，
+        /// 但混入不同盐，保证两条流在同一步各自独立、互不推进对方的游标。
+        /// </summary>
+        public static uint DeriveDecisionSeed(int date, int baseAttack, int bagCapacity)
+        {
+            unchecked
+            {
+                uint hash = 2166136261u;
+                hash = (hash ^ (uint)date) * 16777619u;
+                hash = (hash ^ (uint)baseAttack) * 16777619u;
+                hash = (hash ^ (uint)bagCapacity) * 16777619u;
+                hash = (hash ^ 0x9E3779B9u) * 16777619u;
+                hash = (hash ^ 0x85EBCA6Bu) * 16777619u;
+                return hash | 1u;
+            }
+        }
     }
 
     public sealed class ExpeditionReport

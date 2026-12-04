@@ -17,6 +17,13 @@ namespace ExpeditionAnew.Core
         public string item;
     }
 
+    /// <summary>加权掉落池的一项：稳定物品 id + 正权重。抽取按权重占比，不按顺序。</summary>
+    public sealed class DropPoolEntry
+    {
+        public string itemId;
+        public int weight;
+    }
+
     /// <summary>决策策略输入的合法区间。改动会直接放宽/收紧 ChangePolicy 的校验。</summary>
     public sealed class PolicyLimits
     {
@@ -34,6 +41,12 @@ namespace ExpeditionAnew.Core
     public sealed class DropTuning
     {
         public int baseChancePercent = 55, chancePerDepthPercent = 10, maxChancePercent = 100, bossChancePercent = 100;
+
+        /// <summary>
+        /// 按房间深度（下标 = depth - 1，对应 rooms 的 5 间）分组的候选掉落池。
+        /// 缺段（null）或某一组为空时回退到房间固定掉落 <c>Enemy.drop</c>，行为与扩展前一致。
+        /// </summary>
+        public DropPoolEntry[][] pools;
 
         /// <summary>正式远征每只怪的王国币基数（再加 depth）。</summary>
         public int coinBase = 3;
@@ -59,6 +72,23 @@ namespace ExpeditionAnew.Core
     public sealed class DecisionTuning
     {
         public float probabilityGain = 2f;
+
+        /// <summary>
+        /// 门后自动推进开关。默认 <c>false</c>：门后仍按 <c>RetreatReason</c> 的风险门槛硬判定，
+        /// 行为与引入本开关前完全一致。置 <c>true</c> 时改用 <c>DecisionMath.ShouldContinue</c>
+        /// 按 <c>ContinueProbability</c> 做确定性抽样决定「继续深入 / 撤离」，实现无人操作也能推进。
+        /// </summary>
+        public bool autoAdvance;
+    }
+
+    /// <summary>
+    /// 装备评分权重：装备评分 = 六项属性各自乘以权重后求和。权重只在这里（JSON 覆盖），
+    /// 计算在 <see cref="EquipScoreMath"/>；不要在任何 C# 里硬编码另一份权重。
+    /// 与「战力」（装备 <c>value</c> 之和）是两个独立维度，互不复用。
+    /// </summary>
+    public sealed class EquipScoreTuning
+    {
+        public double value = 1, atk = 10, def = 8, hp = 0.5, speed = 20, healing = 5;
     }
 
     public sealed class DailyExpeditionRules
@@ -82,6 +112,7 @@ namespace ExpeditionAnew.Core
         public RatingTuning rating = new RatingTuning();
         public LootTuning loot = new LootTuning();
         public DecisionTuning decision = new DecisionTuning();
+        public EquipScoreTuning equipScore = new EquipScoreTuning();
 
         /// <summary>JSON 缺段时补上默认实例，避免反序列化把新段留成 null。</summary>
         internal void ApplyDefaults()
@@ -92,6 +123,7 @@ namespace ExpeditionAnew.Core
             rating ??= new RatingTuning();
             loot ??= new LootTuning();
             decision ??= new DecisionTuning();
+            equipScore ??= new EquipScoreTuning();
         }
 
         internal void Validate(int roomCount, System.Collections.Generic.Dictionary<string, ExpeditionRules.Item> catalog)
@@ -110,6 +142,30 @@ namespace ExpeditionAnew.Core
                 presets == null || presets.Length != 3 || presets.Any(Invalid) ||
                 InvalidTuning())
                 throw new InvalidDataException("正式远征规则无效。");
+            ValidateDropPools(roomCount, catalog);
+        }
+
+        /// <summary>
+        /// 加权掉落池校验：键必须恰好覆盖 rooms 的每一间；权重为正；<c>itemId</c> 必须能从 SO 目录解析。
+        /// <c>pools</c> 整段缺失（null）视为关闭掉落池、回退房间固定掉落；某一组为空数组同样回退。
+        /// </summary>
+        private void ValidateDropPools(int roomCount, System.Collections.Generic.Dictionary<string, ExpeditionRules.Item> catalog)
+        {
+            if (drop.pools == null) return;
+            if (drop.pools.Length != roomCount)
+                throw new InvalidDataException($"掉落池分组必须恰好 {roomCount} 组（对应房间 1-{roomCount}）。");
+            for (int i = 0; i < drop.pools.Length; i++)
+            {
+                var pool = drop.pools[i];
+                if (pool == null) throw new InvalidDataException($"第 {i + 1} 间掉落池为空引用。");
+                foreach (var entry in pool)
+                {
+                    if (entry == null || string.IsNullOrWhiteSpace(entry.itemId) || entry.weight <= 0)
+                        throw new InvalidDataException($"第 {i + 1} 间掉落池条目无效：{entry?.itemId}");
+                    if (!catalog.ContainsKey(entry.itemId))
+                        throw new InvalidDataException($"第 {i + 1} 间掉落池引用了未知物品：{entry.itemId}");
+                }
+            }
         }
 
         private bool InvalidTuning() =>
@@ -124,7 +180,12 @@ namespace ExpeditionAnew.Core
             !Positive(rating.floorDivisor) || rating.hpWeight < 0 || rating.ratingWeight < 0 ||
             rating.minFloorDifficulty < 0 ||
             loot.maxMoments < 0 || loot.preferenceMultiplier < 0 ||
-            !(decision.probabilityGain >= 0f) || float.IsInfinity(decision.probabilityGain);
+            !(decision.probabilityGain >= 0f) || float.IsInfinity(decision.probabilityGain) ||
+            !Weight(equipScore.value) || !Weight(equipScore.atk) || !Weight(equipScore.def) ||
+            !Weight(equipScore.hp) || !Weight(equipScore.speed) || !Weight(equipScore.healing);
+
+        /// <summary>评分权重必须是非负有限值；负权重会让高属性装备反而掉分。</summary>
+        private static bool Weight(double weight) => weight >= 0 && !double.IsNaN(weight) && !double.IsInfinity(weight);
 
         private static bool Positive(double number) => number > 0 && !double.IsInfinity(number);
 

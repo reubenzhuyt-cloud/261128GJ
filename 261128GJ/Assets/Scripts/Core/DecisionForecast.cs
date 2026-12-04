@@ -39,5 +39,20 @@ namespace ExpeditionAnew.Core
         /// </summary>
         public static float ContinueProbability(double threshold, double risk, double probabilityGain) =>
             (float)Math.Clamp(NeutralProbability + (threshold - risk) * probabilityGain, 0.0, 1.0);
+
+        /// <summary>
+        /// 门后的确定性抽样：<paramref name="sample"/> 严格小于 <paramref name="continueProbability"/> 才继续。
+        /// 概率与样本都先钳到 [0,1]（越界输入不抛错，保证在线与补算走同一条分支）：
+        /// 概率 &lt;= 0 恒撤离、&gt;= 1 恒继续，样本 &lt; 0 视作 0、&gt; 1 视作 1。
+        /// </summary>
+        public static bool ShouldContinue(double continueProbability, double sample)
+        {
+            if (double.IsNaN(continueProbability)) return false;
+            double probability = Math.Clamp(continueProbability, 0.0, 1.0);
+            if (probability <= 0) return false;
+            if (probability >= 1) return true;
+            if (double.IsNaN(sample)) return false;
+            return Math.Clamp(sample, 0.0, 1.0) < probability;
+        }
     }
 }

@@ -1,6 +1,6 @@
 # Item Catalog
 
-> last-verified: c3cfc57 @ 2026-12-04
+> last-verified: 工作区 @ 2026-12-04
 
 ## 职责范围
 以 ScriptableObject 注册物品/装备定义、维护物品图标索引，并合成 `ExpeditionRules`。不定义数值平衡（数值写在 SO 或 JSON），不写存档。
@@ -33,7 +33,7 @@
 ## 已知约束 / 坑
 - `ExpeditionItemAsset.cs` 与 `ExpeditionItemCatalog.cs` 在 `Assets/Scripts/Data/`，属于 `Expedition.Data`（→ Core）；不得移回 UI 层。
 - `LoadRules` 对空引用、空 ID、重复 ID 一律抛 `InvalidDataException`；`.asset` 丢失 GUID 会导致目录出现空引用。
-- 不得重命名已有物品 id 或 SO 文件名——存档按 id 引用，改名即坏档。
+- 不得重命名已有物品 id 或 SO 文件名——存档按 id 引用，改名即坏档。`daily.drop.pools` 的 `itemId` 也在 `DailyExpeditionRules.ValidateDropPools` (`DailyExpeditionRules.cs:152`) 中对本目录做解析校验，新增池条目必须用既有 SO id；写错在 `Parse` 阶段抛 `InvalidDataException`，不会运行期静默回退。
 - g1–g9 装备 SO 无 `icon`/`iconThumb`（`ExpeditionItemAsset.Icon`/`IconThumb` 为空），`ItemIconIndex.Get` 回 null（`ItemIconIndex.cs:38`）；`DropDownView.ApplyIcon` 走 `ClearIcon()` + `GameLog.Warn` 回落占位图、不崩（见 ui/floating-text.md）。不要为「补图标」重命名 id 或 SO 文件名，存档按 id 引用。
 - `Icon/` 与 `Icon_64/` 必须 1:1 对应且零孤儿；缩略图 importer 必须 `spriteMode=Single`，否则没有 Sprite 子资产、`iconThumb` 落空。
 - `ItemCatalogIntegrityTests` 会断言目录项数、图标绑定与一图一物；新增物品必须同时补 `.asset` + 目录注册 + 图标。

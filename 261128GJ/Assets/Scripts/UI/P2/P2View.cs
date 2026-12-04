@@ -8,6 +8,7 @@ namespace ExpeditionAnew.UI
     public sealed class P2Snapshot
     {
         public int power;
+        public int equipScore;
         public int gold;
         public IReadOnlyList<EquipmentSlotData> slots = Array.Empty<EquipmentSlotData>();
         public IReadOnlyList<UpgradeCardData> attributes = Array.Empty<UpgradeCardData>();
@@ -22,6 +23,7 @@ namespace ExpeditionAnew.UI
         private const string AttributeTitle = "个人属性";
         private const string FacilityTitle = "藏身处建设";
         private const string GearSummary = "远征仓库 · 仅显示装备 · 按战力排序";
+        private const string ScoreLabel = "评分";
 
         [SerializeField] private EquipDollView doll;
         [SerializeField] private EquipSlotView[] slots = Array.Empty<EquipSlotView>();
@@ -80,7 +82,7 @@ namespace ExpeditionAnew.UI
 
         private void ApplyStaticLabels()
         {
-            if (equipSectionTitle) equipSectionTitle.text = EquipTitle;
+            ApplySectionTitle(0);
             if (attributeSectionTitle) attributeSectionTitle.text = AttributeTitle;
             if (facilitySectionTitle) facilitySectionTitle.text = FacilityTitle;
             ApplyTextColors();
@@ -91,6 +93,17 @@ namespace ExpeditionAnew.UI
             }
             if (gearSummaryLabel) gearSummaryLabel.text = GearSummary;
             if (gearCountLabel) gearCountLabel.text = "0 件";
+        }
+
+        /// <summary>
+        /// 装备卡片标题 + 当前穿戴评分。评分是独立维度（<see cref="P2Snapshot.equipScore"/>），
+        /// 与「战力」（<see cref="P2Snapshot.power"/>，装备 value 之和）不同；布局稿 <c>#p2</c> 把评分放在
+        /// 卡片标题行，场景没有独立的评分 Text，因此串接到已有的 <see cref="equipSectionTitle"/>，
+        /// 不新增节点（AGENTS.md §9）。
+        /// </summary>
+        private void ApplySectionTitle(int score)
+        {
+            if (equipSectionTitle) equipSectionTitle.text = EquipTitle + " · " + ScoreLabel + " " + score;
         }
 
         private void ApplyGearCount(int count)
@@ -165,6 +178,7 @@ namespace ExpeditionAnew.UI
             }
 
             if (gearGrid) gearGrid.SetItems(snapshot.gear, StorageGridMode.Ware);
+            ApplySectionTitle(snapshot.equipScore);
             ApplyGearCount(snapshot.gear?.Count ?? 0);
             ApplyTextColors();
 
