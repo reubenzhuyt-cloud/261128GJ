@@ -1,6 +1,6 @@
 # Frame Animation (Sprite3D)
 
-> last-verified: 36ae86e @ 2026-12-04
+> last-verified: c3cfc57 @ 2026-12-04
 
 ## 职责范围
 用纯 C# 轮询把逐帧图集播成世界层精灵动画，不依赖 `Animator`/`AnimationClip`/`.controller`。负责：动画 Library/Clip ScriptableObject 资产、帧矩形 → `_MainTex_ST`、玩家状态机与播放解耦。不负责：世界根激活切换（见 ui/world.md）、材质持久化修改（运行时只走 MPB）、`.aseprite`/PNG 导入设置。几何补偿（`alignGeometry`/`CacheGeometry`/`ApplyGeometry` 与 `SpriteFrameMath.ComputeTrimOffset` 等）已随预导出等宽 PNG 删除。
@@ -22,7 +22,7 @@
 - `SpriteAnimationClip` (`SpriteAnimationClip.cs:15`) — `id`/`frames`/`fps=10`/`loop`/`frameDurations` (`:18`–`:30`)；`FrameCount` (`:33`)、`DurationOf` (`:36`)、`TotalDuration` (`:51`)、`FallbackFrameDuration` (`:67`)、`Validate()` (`:84`) 自愈。
 - `SpriteAnimationLibrary` (`SpriteAnimationLibrary.cs:11`) — `clips`/`defaultClipId` (`:14`/`:17`)、`ClipIds` (`:20`)、`Find(string)` (`:58`)、`RemoveNullEntries()` (`:83`)，`OnValidate` (`:77`) 剔 null。
 - `SpriteFrameAnimator` (`SpriteFrameAnimator.cs:28`) — 序列化字段 `library` (`:39`)/`defaultClipId`；`SetLibrary(SpriteAnimationLibrary)` (`:107`) 只换库并重置播放，不动 transform，不建对象；`Play(string,bool)` (`:144`)、`PlayOnce` (`:156`)、`Tick(float)` (`:202`)、`CurrentClipId` (`:88`)、`Library` (`:97`)、`RepairSettings()` (`:322`)、`OnValidate` (`:320`，先 `RepairSettings()` 再判 `scene.IsValid()`)。同名正在播则幂等。
-- `PlayerAnimationState` — `Idle`/`Walk`/`Attack`/`Hit`/`Drink` (`PlayerAnimationState.cs:15`)；`PlayerAnimationStateMachine` (`PlayerAnimationStateMachine.cs:23`) — `StateBinding{state,clipId,loop,nextWhenFinished}` (`:26`)、`Request` (`:69`)/`Force` (`:82`)、`Current` (`:61`)、`StateChanged` (`:58`)；只调 `animator.Play(clipId)`，不碰材质。HEAD 场景的 Player 状态机尚无 `Drink` binding（工作区改动未提交）。
+- `PlayerAnimationState` — `Idle`/`Walk`/`Attack`/`Hit`/`Drink` (`PlayerAnimationState.cs:15`)；`PlayerAnimationStateMachine` (`PlayerAnimationStateMachine.cs:23`) — `StateBinding{state,clipId,loop,nextWhenFinished}` (`:26`)、`Request` (`:69`)/`Force` (`:82`)、`Current` (`:61`)、`StateChanged` (`:58`)；只调 `animator.Play(clipId)`，不碰材质。场景状态机已含 5 条 binding，`Drink` → `drink` 已接 (`ExpeditionPreview.unity:5565`，已与源码核对)。
 - `MonsterPoolMath.Pick(typeCount, slots, seed)` (`MonsterPoolMath.cs:29`) — 部分 Fisher-Yates + xorshift32，同种子可复现、下标不重复，非法参数返回空；`MonsterAppearanceList.TryGetLibrary` (`:62`)/`IdAt` (`:91`) 按压缩后下标取值，id 与 `ExpeditionRules.json` 的 `enemyPools` 对齐。`BattleStageView.BindMonsterPool` (`BattleStageView.cs:207`) 在 `RunStarted` 抽 3 个外观并记 `GameLog.Combat`；`PlayDrink()` (`BattleStageView.cs:870`) 挂 `PotionUsed`。
 - `ResolveSpriteUV(float2)` (`Sprite3D.shader`) — 唯一 UV 链，四个 pass 共用：`_MainTex_ST` 定位 → 帧内局部 `1-x`/`1-y` → `ApplyAspect`；`_FlipU`/`_FlipV` 是帧内局部翻转，不是整 UV 空间镜像。
 
@@ -32,7 +32,7 @@
 
 ## 数据与配置
 - 动画数据改为 Library/Clip `.asset`（`261128GJ/Assets/Data/Animations/`），不再序列化在 `SpriteFrameAnimator.animations[]`；`SpriteAnimationData.cs` 已删除。
-- 场景 `SpriteFrameAnimator` 需绑定 `library`/`defaultClipId`；`PlayerAnimationStateMachine` 的 binding 在 HEAD 仍为 4 条（idle/walk/attack/hit，`ExpeditionPreview.unity:5565`），`Drink` binding 尚未提交；三个怪物槽位的 `animator` 字段在 HEAD 为 `{fileID: 0}` (`ExpeditionPreview.unity:1943`/`:1955`/`:1967`)，`GameBootstrapper.monsterAppearancePool` 亦为 `{fileID: 0}` (`:17105`)。
+- 场景 `SpriteFrameAnimator` 需绑定 `library`/`defaultClipId`；`PlayerAnimationStateMachine` 的 binding 已为 5 条（idle/walk/attack/hit/`Drink` → `drink`，`ExpeditionPreview.unity:5565`）；三个怪物槽位的 `animator` 字段均非 0 (`ExpeditionPreview.unity:1943`/`:1955`/`:1967`)，`GameBootstrapper.monsterAppearancePool` 指向 `MonsterAppearanceList.asset` (`:17169`，guid `9fe2df12…`)。以上均已与源码核对，`c3cfc57` 已提交。
 - 三个图集在 `261128GJ/Assets/Textures/主角动作/` 下；帧源已换成预导出 256×256 等宽 PNG，几何补偿成为恒等变换故删除。
 
 ## 已知约束 / 坑

@@ -1,6 +1,6 @@
 # Composition Root
 
-> last-verified: 36ae86e @ 2026-12-04
+> last-verified: c3cfc57 @ 2026-12-04
 
 ## 职责范围
 唯一组合根：把规则、存档、三个视图、分页器、世界层、战斗表现、关卡进度块、分类日志与三张弹层接起来，驱动推进与自动存档，接收场景按钮命令。不实现游戏规则（在 Gameplay），不实现视图内部（在 UI），不持有可见对象的运行时构造（见 rules/no-runtime-construction.md）。
@@ -13,7 +13,7 @@
 - `261128GJ/Assets/Scenes/ExpeditionPreview.unity` — `Game UI` Canvas 下的 Bootstrapper 节点（见 bootstrap/scene.md）
 
 ## 核心符号
-- `GameBootstrapper` (`GameBootstrapper.cs`) — 序列化引用：`rulesConfiguration` (`:36`) TextAsset、`catalog` (`:37`)、`logSettings` (`:40` `GameLogSettings`)、`p1`/`p2`/`p3` (`:43`–`:45`)、`pager` (`:46`)、`world` (`:49` `GameManager`)、`battleStage` (`:52` `BattleStageView`)、`floatingText` (`:55`)、`monsterAppearancePool` (`:58` `MonsterAppearanceList`，HEAD 场景为 `{fileID: 0}`，`ExpeditionPreview.unity:17105`)、`worldCamera` (`:61` `Camera`)、`audio` (`:64` `AudioService`)。引用为 null 时 `Warn` 一次并跳过对应子系统，**不 fallback 建对象**。
+- `GameBootstrapper` (`GameBootstrapper.cs`) — 序列化引用：`rulesConfiguration` (`:36`) TextAsset、`catalog` (`:37`)、`logSettings` (`:40` `GameLogSettings`)、`p1`/`p2`/`p3` (`:43`–`:45`)、`pager` (`:46`)、`world` (`:49` `GameManager`)、`battleStage` (`:52` `BattleStageView`)、`floatingText` (`:55`)、`monsterAppearancePool` (`:58` `MonsterAppearanceList`，场景已指向 `MonsterAppearanceList.asset`，`ExpeditionPreview.unity:17169`)、`worldCamera` (`:61` `Camera`)、`audio` (`:64` `AudioService`)。引用为 null 时 `Warn` 一次并跳过对应子系统，**不 fallback 建对象**。
 - 世界层兜底：`EnsureWorldLayer()` (`GameBootstrapper.cs:393`) 在 `world` 为空时相对定位 `/Game`，复用或新建非可见 `WorldLayer` 宿主并 `AddComponent<GameManager>()` (`:417`)，注入 P1/P2/P3 三条 `WorldEntry` 后 `Configure(entries, pager)` (`:420`)；HEAD 场景 `world: {fileID: 0}` (`ExpeditionPreview.unity:17102`)，不序列化 `GameManager`。
 - 生命周期：`Awake()` (`:111`) 调 `GameLog.Apply(logSettings)`；`Start()` (`:143`) 走 `Wire()` (`:184`) 绑定分页/视图/命令，并在其中调 `EnsureWorldLayer()` (`:191`)/`WireBattleStage()` (`:193`)/`WireSceneButtons()` (`:156`)；`Update()` (`:571`) 按 `Time.deltaTime` 调 `ExpeditionGame.Advance`，末段 `ApplyBattleStage(snapshot, force)` (`:703`)。
 - 战斗表现接线：`WireBattleStage()` (`:466`) 只注入场景引用（`BindPlayer`/`BindTween`/`ValidateSlots`/`SetHeroMax`），`battleStage` 为空走 `Warn` 跳过；`ApplyBattleStage(...)` (`:703`) 用 `consumedCombatSequence` + `game.CopyCombatEventsAfter` 按序执行 `battleStage.Consume`，快照 `Apply` 只对齐。旧的 `EnsureBattleStage()`（运行时建可见对象）已删除。怪物外观池通过 `monsterAppearancePool` (`:58`) 在 `WireBattleStage` 注入 (`BattleStageView.cs:928`)。
@@ -34,14 +34,14 @@
 - 视图只读 `SnapshotMapper` 生成的快照，不回写模型；`battleStage`/`world`/进度块均引用场景节点，位置由场景决定。
 
 ## 已知约束 / 坑
-- 每个序列化引用独立告警并停用对应子系统；接线缺失时不要假设功能可用。战斗/进度块缺引用只 LogError 跳过表现，绝不补建（rules/no-runtime-construction.md）。PlayMode 的 `IsKnownWiringGap` 白名单放行这些缺口，场景接好后应删除。
+- 每个序列化引用独立告警并停用对应子系统；接线缺失时不要假设功能可用。战斗/进度块缺引用只 LogError 跳过表现，绝不补建（rules/no-runtime-construction.md）。PlayMode 的 `IsKnownWiringGap` 白名单已删除（7 条引用均已接线，已与源码核对）。
 - Gameplay 不暴露变更事件，靠 `Signature` 逐帧比对；新增影响 UI 的字段必须加进 `Capture()` (`:927`) 的签名（含战斗与远征计数），否则界面不刷新。战斗一次性动画不走签名 diff，而走事件流游标，避免同帧多攻击被压成一次。
 - 场景按钮的 C# 订阅统一由本类 `Cmd*` 持久监听器转发，不要在视图里重新订阅，否则双触发。
 - 本类持有 `File.*` 是合规的（Bootstrap 层允许），UI 层禁止；不要把这些保存逻辑下移到视图脚本。
 - v1→v2 存档升级：旧档 `coin` 条目在 `PlayerProfile.Validate` 中直接清零（不折算余额），用户已确认；`ResourcePill.prefab` 现已补 Button 与 `raycastTarget=1`（见 ui/prefabs.md），不要再按「点击不触发」处理。
-- `GameBootstrapper.audio` (`:64`) 场景已接线 (`ExpeditionPreview.unity:17107`)，`decisionRate`/`strategyPanel` (`:17111`/`:17112`) 与跳字 `dropPrefab`/`dropLayer` (`:16889`/`:16890`) 亦已接线；`IsKnownWiringGap` 中这些白名单项属滞后残留（见 tests/playmode.md）。
+- `GameBootstrapper.audio` (`:64`) 场景已接线 (`ExpeditionPreview.unity:17171`)，`battleStage` (`:17167`)、`decisionRate`/`strategyPanel` (`:17175`/`:17176`) 与跳字 `dropPrefab`/`dropLayer` (`:16953`/`:16954`) 亦已接线；`IsKnownWiringGap` 方法与调用点已从 `ExpeditionPreviewTests.cs` 删除（已与源码核对）。
 - `Bootstrap/AssemblyInfo.cs`（HEAD 已提交，`InternalsVisibleTo("Expedition.Navigation.EditModeTests")`）+ 测试 asmdef 的 `Expedition.Bootstrap` 引用，使 EditMode 可直接断言 `SnapshotMapper`。
-- 怪物帧动画接线在 HEAD 仍缺三只怪的 `SpriteFrameAnimator`、`monsterAppearancePool` 场景引用与 Player 的 `Drink` binding（见 ui/world-frame-animation.md）；相关工作区改动未提交，不能当作 HEAD 事实。
+- 怪物帧动画接线已提交并核对：`battleStage.slots[0..2].animator` 均非 0 (`ExpeditionPreview.unity:1943`/`:1955`/`:1967`)，`monsterAppearancePool` 指向 `MonsterAppearanceList.asset` (`:17169`)，Player 状态机含 `Drink` → `drink` binding (`:5565`)；`c3cfc57` 已落地（见 ui/world-frame-animation.md）。
 
 ## Links
 - Parent: INDEX.md

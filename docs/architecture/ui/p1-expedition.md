@@ -1,6 +1,6 @@
 # P1 Expedition
 
-> last-verified: 36ae86e @ 2026-12-04
+> last-verified: c3cfc57 @ 2026-12-04
 
 ## 职责范围
 负责远征页：顶栏、阶段状态条、关卡进度块、背包/仓库格与撤离入口。只呈现 `P1Snapshot`，不做规则计算、不碰存档文件。战斗画面（怪物槽位/血条/攻击受击动画）由 ui/world.md 的 `BattleStageView` 负责；本模块只持有快照数据流与场景写入器。
@@ -40,15 +40,15 @@
 
 ## 已知约束 / 坑
 - 战斗区旧脚本（`BattleSceneView`/`HeroUnitView`/`MobGroupView`/`MobUnitView`/`PlayerHudView`/`FloatingTextView`/`RoomChipBar`/`RoomChipView`）已删除；不要再引用这些类型或对应预制体。
-- 进度块是**场景子节点**：需在 `StageBar` 内预先建好 `loopLabel`/`symbolLabels[0..4]`/`stageLabels[0..4]`/`dashLabels[0..3]` 并接线；缺引用只 LogError 跳过，不可运行时拼 20+ 节点（rules/no-runtime-construction.md）。PlayMode 的 `IsKnownWiringGap` 白名单放行了这些接线缺口，场景接好后应删除白名单。
+- 进度块是**场景子节点**：需在 `StageBar` 内预先建好 `loopLabel`/`symbolLabels[0..4]`/`stageLabels[0..4]`/`dashLabels[0..3]` 并接线；缺引用只 LogError 跳过，不可运行时拼 20+ 节点（rules/no-runtime-construction.md）。`StageStatusBar.progress` 已接线 (`ExpeditionPreview.unity:2064`，已与源码核对)，PlayMode 的 `IsKnownWiringGap` 白名单已随删除，不要再按「接线缺口」处理。
 - `StageProgressView` 的 `symbolBounceAt`/`labelBounceAt` 用 `Time.unscaledTime`，EditMode 下不推进，动画只能靠 PlayMode 目视验收；脉动/回弹/标签脉冲只用 `RectTransform.localScale`，未直接调 XTween。
 - 页面上的「继续深入」「撤离」按钮由持久监听器的 `CmdNextFloor`/`CmdExtract` 驱动（见 bootstrap/composition-root.md），`P1View`/`StageStatusBar` 不持有点击事件；重新在视图里订阅会造成双触发。
 - 动画只经 `IUiTween`；XTween 只允许在 `Common/UiTween.cs` 直接调用；场景必须保留 `XTween Manager`（见 repo/third-party.md）。
 - `BagItems`/`WarehouseItems` 为 `[NonSerialized]` 运行期 DTO，新增列表字段时仍须按此处理，否则 Unity 序列化报错。
 - `StageProgressLook` 是幂等守卫的**唯一视觉签名**：新增影响关卡块可见/动画的字段必须同步加进去，否则该字段变化会被 no-op 吞掉。过渡只在 `Update` 推进，组件必须 enabled；整层 `SetActive(false)` 由 `SetVisible(false)` 归位 Idle，恢复后第一次 `Apply` 瞬时完成。
 - `overshootSeconds` 必须 ≥ `transitionSeconds`，否则「先回位再继续放大」；代码不保护，调参自行约束。
-- `StageText` 节点已删除，PlayMode 两处断言已移除；HEAD 场景也已清掉 `stageText: {fileID: 0}` 空键（`ExpeditionPreview.unity` 中零命中），不要再按「残留空引用」处理。
-- `DecisionRateView`/`StrategyPanelView`/`DrawerPanelView` 的场景引用在 HEAD 已接线；`IsKnownWiringGap` (`ExpeditionPreviewTests.cs:762`) 现仅放行 `battleStage`/`audio`/`progress`/`slots`/`heroBar`/`dropPrefab`/`dropLayer`，其中后两条也已接线，白名单待清理。
+- `StageText` 节点与序列化键均已移除，场景 YAML 对 `StageText`/`stageText` 零命中（已与源码核对）；PlayMode 两处断言也已移除，不要再按「残留空引用」处理。
+- `DecisionRateView`/`StrategyPanelView`/`DrawerPanelView` 的场景引用已接线；`battleStage`/`audio`/`progress`/`slots`/`heroBar`/`dropPrefab`/`dropLayer` 也全部非 null（见 tests/playmode.md）。`IsKnownWiringGap` 方法与调用点已从 `ExpeditionPreviewTests.cs` 删除（已与源码核对），不要再引用这个白名单。
 - `Progress` 的 `sizeDelta` 为 `(139.58398,34.412)` (`ExpeditionPreview.unity:16758`)，由 113.27×27.93 放大 1.25 倍，子格/文本同步；代码侧 `inactiveScale/activeScale/dashScale` 未随之改变。
 
 ## Links

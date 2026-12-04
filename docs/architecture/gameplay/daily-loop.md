@@ -1,6 +1,6 @@
 # Daily Loop
 
-> last-verified: f85dd6c(工作区) @ 2026-12-04
+> last-verified: c3cfc57 @ 2026-12-04
 
 ## 职责范围
 拥有教程后的正式远征日循环：按本地时间 08:00–18:00 推进、同日离线补算、策略预设与整趟结算。不负责场景展示，不直接读写存档。
@@ -31,6 +31,7 @@
 - 设计口径来自 `docs/Expedition Anew(明日远征)-261128GJ-v2.md` §2.3、§3.1.5、§3.2.4。
 
 ## 已知约束 / 坑
+- `ChangePolicy(int,int,int,int,int,DateTimeOffset)` (`DailyExpedition.cs:72`) 目前**没有 UI 调用者**：P1 策略侧栏只读展示 `Evaluate` 的预测值，5 参数策略仍走存档/预设路径；新增界面按钮时不要假定 `ChangePolicy` 已被接线，改策略前先确认调用链。
 - 在线与补算必须共用同一战斗/结算路径，任何分叉会破坏在线-离线一致性。
 - `AdvanceDaily` 必须与 `ExpeditionGame.Advance` 配合；单独调用不会推进当前趟战斗。
 - delta「正式远征日循环和离线结算」已并入：三容器、有限补给、战报、装备损失、次日整备快照、旧档武器槽迁移、18:00 归途截止。最终实测 EditMode 41/41（含新增 `FormalPolicyAffectsTheCurrentRunAtItsNextDecision`、`CutoffTransfersOnlyStagedRewardsAndCannotCreditTwice`、`CatchUpUsesTheSameResultsAsOnlineTicksAndSkipsPreviousDays`）、PlayMode 8/8。

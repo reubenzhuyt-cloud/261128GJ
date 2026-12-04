@@ -1,6 +1,6 @@
 # Scene
 
-> last-verified: 36ae86e @ 2026-12-04
+> last-verified: c3cfc57 @ 2026-12-04
 
 ## 职责范围
 拥有已编写的场景、构建设置与序列化引用骨架。不实现 UI 细节（由 UI 预制体与视图脚本提供）。
@@ -19,7 +19,7 @@
 - `Portrait Canvas` 已删除；旧 `PageNavigator`/`PageScrollRect` 类型引用为 0。
 - `m_configObjects` (`EditorBuildSettings.asset:14`) — Input System 动作资源 GUID `052faaac586de48259a63d0c4782560b`。
 - 相机：`GameCamera` (`ExpeditionPreview.unity:3843`) tag=`MainCamera` (`:3844`)、`cullingMask`=Everything (`m_Bits: 4294967295`, `:3888`)、`clearFlags=2` SolidColor、背景 `(0,0.1598,1,1)` (`:3859`)；`IconCamera` (`:3301`) `cullingMask` 仅 bit3 `IconInspect` (`m_Bits: 8`, `:3390`)、`targetTexture` 指向 `IconInspect.renderTexture` (`:3392`)。世界精灵不可见的旧根因（相机 tag/cullingMask 错误）已消除。
-- P1 进度块 `Progress` (`ExpeditionPreview.unity:16679`) 的 RectTransform `sizeDelta` 为 `(139.58398,34.412)` (`:16758`)，子格/文本同步放大；`PagerBar` (`:4267`) 为场景预置，策略提示绑定 `presetHintText`/`presetPrevButton`/`presetNextButton` (`:7897`–`:7899`)，`AutoDecisionRatePanel` 初始文本已是 `68%`（如 `:12130`）。
+- P1 进度块 `Progress` (`ExpeditionPreview.unity:16679`) 的 RectTransform `sizeDelta` 为 `(139.58398,34.412)` (`:16758`)，子格/文本同步放大；`PagerBar` (`:4267`) 为场景预置，策略提示绑定 `presetHintText`/`presetPrevButton`/`presetNextButton` (`:7897`–`:7899`)，`AutoDecisionRatePanel` 初始文本已是 `68%`（如 `:12130`）；`RightPanel` 锚定 x=196 (`:7833`) 与 P1 的 `RectMask2D` 均在位（已与源码核对）。
 - 水面：`/Game/P1/WaterLake` (`:341`) layer 4 `Water`，挂 `WaterMirrorSource`（`mirrorCamera` 指向 `GameCamera` 的 Camera `{fileID: 378369661}`，`:375`；详见 rendering/water-reflection.md）；Player 与三只 Enemy 在 layer 6 `WaterReflectable`。
 
 ## 依赖关系
@@ -36,9 +36,9 @@
 - 通过 Unity Editor 编辑场景，不要手改 YAML；手改易造成悬空 `fileID` 或 missing script。
 - 删除或漏放 `XTween Manager` → 所有动画静默退化为瞬间完成，不报错；缺配置文件则 `XTween_Manager.Awake` 抛 NRE。
 - 重置 `GameBootstrapper` 的序列化字段会静默解绑场景，必须在同一次改动里同步场景。
-- PlayMode 按精确路径加载场景；改名或移动会打断测试。当前 8/8 通过。
+- PlayMode 按精确路径加载场景；改名或移动会打断测试。当前 10/10 通过。
 - P2/P3 页根 `Image` 应保持 `enabled=false`（组件保留），否则整页底色会挡住世界精灵。
-- 场景结构由审计核对（四根、无 missing script、节点路径）；端到端行为已由 PlayMode 覆盖（8/8）。
+- 场景结构由审计核对（四根、无 missing script、节点路径）；端到端行为已由 PlayMode 覆盖（10/10）。
 - 三项重大布局缺陷（P2 标题被盖、pager 压住最后一张设施卡、P1 状态文字被按钮裁切）均已修复并经视觉核对，不要再按「未解决」处理；回归时优先复测上述几何数值。
 
 ## Links

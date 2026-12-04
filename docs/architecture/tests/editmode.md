@@ -1,6 +1,6 @@
 # EditMode Tests
 
-> last-verified: 36ae86e @ 2026-12-04
+> last-verified: c3cfc57 @ 2026-12-04
 
 ## 职责范围
 对纯 C# 核心、日循环策略、物品目录完整性、分页手势与检视转台做无场景快速覆盖。不加载场景；模型直接用临时目录构造。
@@ -41,7 +41,7 @@
 ## 已知约束 / 坑
 - 这些测试不碰场景；需要场景的覆盖放 PlayMode。
 - `ExtractionRequiresBossGate` 按房间数参数化；改变房间配置要同步 `ExpeditionRules.Parse` 与测试。
-- 上次已提交版本实测 98/98；工作区镜像工程最新实测 513/513（含音频 51 条，基线经多轮递增），0 compile error。差距来自同期并行改动，以镜像实测为当前口径，Unity 原工程未跑。
+- 当前基线（HEAD `c3cfc57`，2026-12-04）实测 **546/546**、0 compile error / 0 warning；新增 `DropDownViewTests`（池化图标清空）与 `PotionEventTests` 已纳入。旧的「98/98 / 镜像 513/513、原工程未跑」记录已作废。
 - `BgmDirector.cs` 的 `using Random = System.Random;` 是编译修复；删掉会触发 CS0104 阻塞全工程（含本程序集）。
 - 测试 asmdef 名称沿用旧值但引用已更新；不要因为它叫 `Navigation` 就以为仍在测 `PageNavigator`。
 - `Expedition.Editor` 引用（`asmdef:3`）由帧动画 Library/Clip 资产填充工具引入，改动该工具时不要顺手删这条引用。

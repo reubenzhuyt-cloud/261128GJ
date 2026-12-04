@@ -1,6 +1,6 @@
 # Combat Events
 
-> last-verified: 36ae86e @ 2026-12-04
+> last-verified: c3cfc57 @ 2026-12-04
 
 ## 职责范围
 拥有单趟模拟向外发出的战斗事件流：`CombatEvent`/`CombatEventType` 定义、单调递增序号与增量读取。UI 只消费这些事件驱动一次性表现，不再靠快照 diff 猜发生了什么。不负责规则计算本身（见 gameplay/run-simulation.md），不负责表现（见 ui/world.md）。
@@ -27,6 +27,8 @@
 
 ## 已知约束 / 坑
 - **顺序保证**：`HeroAttacked{Killed=true, TargetIndex=死掉的下标}` 在 `DefeatEnemy` 之前发出（`ExpeditionGame.cs:182`–`:184`）；`EnemyKilled` 在 `run.enemyIndex` 推进之前发出（`:275` 早于 `:277`）。因此 `TargetIndex` 恒为死掉那只，`HeroAttacked.TargetIndex` 直接等于槽位号。把发出顺序挪到游标推进之后会让 Hit 打在新目标上——这正是 Bootstrap 旧快照 diff 实现（`GameBootstrapper.cs` 历史版本，曾位于 `:407` 附近）的缺陷。
+- `PotionUsed` **复用 `CombatEvent.Damage` (`CombatEvent.cs:56`) 字段存回血量**，不是伤害；`HeroHp` 是喝药后值（`CombatEvent.cs:39`）。新增消费分支时不要按字段名推断语义，`CombatSfxMap` 给它显式 `(null,null)`。
+- `EnemyAttacked` 的 `AliveCount` 被 UI 当作「从 `TargetIndex` 起连续存活」推断（`BattleStageView.PlayLiveSlotsAttack` `BattleStageView.cs:983`–`:995`，语义见 `:989`）；改成非连续击杀（跳号死亡）必须补 `AliveMask` 或等价字段，否则攻击动画播到错误槽位。
 - 每房最多 3 只怪、槽位 i 对应房间内下标 i，UI 才能 1:1 映射；改房间怪物数上限必须同步 `BattleStageView.MaxSlots`。
 - `EnemyAttacked` 的 `Damage` 是房间内所有存活怪在同一 1s 时钟节拍的**合计**（Sum 模型，见 gameplay/run-simulation.md），`AliveCount` 给出参与结算的存活数；不要把它当成单只伤害。
 - 快照是最终态、不携带因果，只用于首帧/重连对齐；一次性动画只能来自事件流。混用两条通道会重复或漏播表现。

@@ -1,14 +1,14 @@
 # Navigation
 
-> last-verified: f85dd6c(工作区) @ 2026-12-04
+> last-verified: c3cfc57 @ 2026-12-04
 
 ## 职责范围
 负责 P1 远征 / P2 角色 / P3 设置三页的切换、拖拽轴裁决与连续过渡视觉。不负责各页内部控件与数据绑定，也不写页面以外的 `interactable`/`blocksRaycasts`。
 
 ## 关键路径
 - `261128GJ/Assets/Scripts/UI/Navigation/PagePager.cs` — 唯一分页器（轨道位移 + 圆点）
-- `261128GJ/Assets/Scripts/UI/Navigation/PagePagerMath.cs` — 手势归属/让路纯函数（工作区未提交）
-- `261128GJ/Assets/Tests/EditMode/PagePagerMathTests.cs` — 纯函数断言（工作区未提交）
+- `261128GJ/Assets/Scripts/UI/Navigation/PagePagerMath.cs` — 手势归属/让路纯函数
+- `261128GJ/Assets/Tests/EditMode/PagePagerMathTests.cs` — 纯函数断言
 - `261128GJ/Assets/Scenes/ExpeditionPreview.unity` — `Game UI` 下 `Pages/Track/{P1,P2,P3}`、`Pages/Pager`
 
 ## 核心符号
@@ -32,6 +32,7 @@
 - `PageNavigator` / `PageScrollRect` 已连同 `.meta` 删除，UI 层引用为 0；不要再引用这两个类型。
 - `WireDots` 已整体删除；圆点点击由持久监听器 `CmdGoToPage(int)` + 可选 `dotPages[]` 驱动，恢复视图内订阅会双触发。
 - `Expedition.UI.asmdef` 引用 `Unity.InputSystem`（AGENTS.md §1 已允许）；legacy `UnityEngine.Input.*` 禁止使用——handler 内与守卫中一律用 Input System 或 uGUI 事件数据。
+- `PagePager.Tuning` (`PagePager.cs:84`) 是 `private static class`，成员全部是 `const`（如 `MaxEdgeOverpull = 0f` `:129`、`HorizontalDrag = 8f` `:90`），**不是 `[SerializeField]`**；手势调参是已裁定豁免，不属 AGENTS §3 的玩法数值（玩法数值仍在 `ExpeditionRules.json`），不要当缺陷修。
 - 手势阈值（起点 8px、轴比 1.25、24px 单次轴重估、甩动或 0.25 页距离提交）是回归重点，改阈值需同步视觉稿与 EditMode 测试。
 - 场景中残留空键 `verticalScrollers: []` 属旧序列化残留、无对象引用，Unity 下次保存场景会丢弃；不要手工编辑 YAML。
 

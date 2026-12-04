@@ -1,6 +1,6 @@
 # World Layer
 
-> last-verified: 36ae86e @ 2026-12-04
+> last-verified: c3cfc57 @ 2026-12-04
 
 ## 职责范围
 拥有 UI 背后的世界画面：按当前页切换世界根节点（`/Game/P1..P3`）的激活与相机底色，并驱动 P1 战斗表现（3 个怪物槽位、怪物/主角血条、攻击受击动画）。不负责页面内控件，不负责物品图标（见 ui/sheets.md、ui/storage-grid.md）。`GameManager` 只管场景根下的世界层，**不**改写 `Game UI/Pages` 的 CanvasGroup/active（那归 `PagePager`）。战斗表现只写场景里预先摆好的节点，不运行时建对象（见 rules/no-runtime-construction.md）。
@@ -13,7 +13,7 @@
 - `261128GJ/Assets/Scripts/UI/World/HpBarMath.cs` — 血条纯函数（颜色分段、trail、数字）
 - `261128GJ/Assets/Scripts/UI/World/SpriteAspectFitter.cs` — 非方形贴图按源图宽高比缩放几何（HEAD 已有源码；场景未挂该组件）
 - `261128GJ/Assets/Scripts/UI/World/MonsterPoolMath.cs`、`MonsterAppearanceList.cs` — 怪物池抽样与外观库（见 ui/world-frame-animation.md）
-- `261128GJ/Assets/Materials/PlayerOutline.mat`、`Enemy1.mat`/`Enemy2.mat`/`Enemy3.mat` — 均指向 `Expedition/Sprite3DOutline`
+- `261128GJ/Assets/Materials/PlayerOutline.mat`、`Enemy1.mat`/`Enemy2.mat`/`Enemy3.mat` — 均指向 `Expedition/Sprite3DOutline`；`BattlePlaceholder.mat` 已由 `3a96ffe` 删除（零引用资产；其 shader GUID 指向 URP 包内 `Unlit.shader`，属正常包内引用而非悬挂）。
 - `261128GJ/ProjectSettings/TagManager.asset` — layer 4 `Water`、layer 6 `WaterReflectable`（水面以上精灵所在层）
 - `261128GJ/Assets/Scripts/UI/World/SpriteFrameAnimator.cs`、`SpriteFrameMath.cs` — 世界精灵帧动画（详见 ui/world-frame-animation.md）
 - `261128GJ/Assets/Scenes/ExpeditionPreview.unity` — `GameCamera`、`IconCamera`、`/Game` 下世界节点
@@ -42,6 +42,8 @@
 ## 已知约束 / 坑
 - 相机若未设 `tag=MainCamera` / `cullingMask=Everything`，世界精灵不可见；改相机会影响所有页。
 - P2/P3 页根 `Image` 已 `enabled=false`（组件保留），否则不透明整页底色会挡住世界层。
+- 三个槽位与 `heroBar` 已在场景接线（`ExpeditionPreview.unity:1940`–`:1991`，root/body/animator 与 fill/fillRect 均非 0，已与源码核对）；PlayMode 的 `IsKnownWiringGap` 白名单已删除，不要再按「未接线」处理。
+- `BattlePlaceholder.mat` 已删除（`3a96ffe`）：零引用（文本 GUID、`GetDependencies` 反查、资产名三重扫描均为 0 使用者），不要按旧审计结论恢复它；其 shader GUID 是 URP 包内 `Unlit.shader`，不是悬挂引用。
 - **槽位语义是硬约束**：槽位 i 恒为房间内绝对下标 i（每房最多 3 只，与 3 个场景占位 1:1），`HeroAttacked.TargetIndex` 直接就是槽位号；改房间怪物数上限必须同步 `BattleStageView.MaxSlots` 与场景占位。
 - 一次性表现（Attack/Hit/闪白/死亡移除/血条变化）只来自 `Consume(events)`；`Apply(snapshot)` 只做对齐，不可混用为 diff 猜事件（历史缺陷：Hit 打在新目标上）。
 - 引用缺失时 LogError 并跳过，绝不运行时建对象（rules/no-runtime-construction.md）；曾存在的 `EnsureBattleStage()` 已删除。

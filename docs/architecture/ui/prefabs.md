@@ -1,6 +1,6 @@
 # UI Prefabs
 
-> last-verified: 36ae86e @ 2026-12-04
+> last-verified: c3cfc57 @ 2026-12-04
 
 ## 职责范围
 登记 `Assets/Prefabs/UI/` 下的可复用预制体及其根组件，供 P1/P2/P3 引用。只写清单与复用边界，不重复视图脚本职责（见 ui/p1-expedition.md 等）。
@@ -36,11 +36,11 @@
 ## 已知约束 / 坑
 - 本轮按磁盘核对 `261128GJ/Assets/Prefabs/UI/` 为上述 12 个 `.prefab`；`HeroUnit.prefab`、`MobUnit.prefab` 已随战斗区分支删除，不要再登记或引用。`FloatingText.prefab` 现已重挂 `FloatingTextView` 恢复可用。
 - `ResourcePill.prefab` 现已补 `Button` (`ResourcePill.prefab:343`) 并把根 Image 的 `m_RaycastTarget` 置 1 (`:300`)，`ResourcePillView.button` 已绑定 (`:331`)；场景 `GoldPill` 实例常驻 Active，`GameBootstrapper.goldPill` 已绑定 (`ExpeditionPreview.unity:11498`)。不要再按「点击不触发」处理。
-- `DropDown.prefab` 的 `dropPrefab` / `dropLayer` 在 HEAD 场景已绑定 (`ExpeditionPreview.unity:16889`/`:16890`)，世界空间 `DropDownLayer` 节点存在 (`:2367`)；PlayMode 白名单仍保留这两条放行（见 tests/playmode.md）。
+- `DropDown.prefab` 的 `dropPrefab` / `dropLayer` 已在场景绑定 (`ExpeditionPreview.unity:16953`/`:16954`，已与源码核对)，世界空间 `DropDownLayer` 节点存在；PlayMode 的 `IsKnownWiringGap` 白名单已删除（见 tests/playmode.md）。
 - 可复用块不得在代码里拼装；新预制体必须放本目录并挂对应 `*View` 组件。
 - 只有本页登记预制体清单；P1/P2/P3 只描述组合与状态，避免双写。
 - 多数预制体挂 `UiTween` 组件，依赖场景中的 `XTween Manager`；缺失时动画静默完成（见 repo/third-party.md）。
-- PlayMode 8/8 通过，已覆盖仓库格、物品详情表与结算表的端到端行为。
+- PlayMode 10/10 通过，已覆盖仓库格、物品详情表与结算表的端到端行为。
 
 ## Links
 - Parent: INDEX.md
