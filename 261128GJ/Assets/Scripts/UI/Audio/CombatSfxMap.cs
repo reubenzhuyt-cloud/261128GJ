@@ -28,6 +28,8 @@ namespace ExpeditionAnew.UI.Audio
                     return (SfxId.Descend, null);
                 case CombatEventType.Settled:
                     return (ev.HeroHp > 0 ? SfxId.Victory : SfxId.Defeat, null);
+                case CombatEventType.PotionUsed:
+                    return (null, null);
                 default:
                     return (null, null);
             }

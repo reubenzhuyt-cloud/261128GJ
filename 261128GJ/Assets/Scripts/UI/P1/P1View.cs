@@ -61,11 +61,16 @@ namespace ExpeditionAnew.UI
             [NonSerialized] public List<ItemEntry> BagItems;
             [NonSerialized] public List<ItemEntry> WarehouseItems;
 
-            public string Status;
             public string DecisionReason;
             public bool ShowNextFloor;
             public bool ShowExtract;
             public bool Running;
+
+            /// <summary>当前继续深入概率（0..1）；概率变化必须触发刷新，见 Bootstrap 的 Signature。</summary>
+            public float ContinueProbability;
+
+            /// <summary>当前使用的撤离预设下标（0 基）。</summary>
+            public int PresetIndex;
         }
 
         [SerializeField] private TopInfoBar header;
@@ -97,6 +102,9 @@ namespace ExpeditionAnew.UI
 
         /// <summary>场景里的阶段状态条；Bootstrap 用它把两个决策按钮接到命令面。</summary>
         public StageStatusBar StageBar => stageBar;
+
+        /// <summary>顶栏王国币药丸（场景对象）。Bootstrap 用它挂点击 → 物品检视。</summary>
+        public ResourcePillView GoldPill => header ? header.GoldPill : null;
 
         /// <summary>「远征背包」页签按钮（场景对象），由 Bootstrap 接到 <c>CmdSelectBagTab</c>。</summary>
         public Button BagTabButton =>
@@ -187,8 +195,10 @@ namespace ExpeditionAnew.UI
             if (stageBar)
             {
                 stageBar.SetStage(snapshot.Chapter, snapshot.Floor, roomNumber, roomCount);
-                stageBar.SetStatus(snapshot.Status);
-                stageBar.SetDecision(snapshot.DecisionReason, snapshot.ShowNextFloor, snapshot.ShowExtract);
+                // 理由文本节点已从场景移除，这里只驱动决策行与两个按钮的显隐。
+                bool showDecision = !string.IsNullOrWhiteSpace(snapshot.DecisionReason) ||
+                                    snapshot.ShowNextFloor || snapshot.ShowExtract;
+                stageBar.SetDecision(showDecision, snapshot.ShowNextFloor, snapshot.ShowExtract);
                 stageBar.ApplyProgress(snapshot);
             }
 

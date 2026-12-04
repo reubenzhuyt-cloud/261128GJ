@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.UI;
@@ -10,6 +11,24 @@ namespace ExpeditionAnew.UI
         [SerializeField] private Image dot;
         [SerializeField] private Text label;
         [SerializeField] private Text value;
+
+        [Tooltip("药丸自身的点击按钮（预制体上预先挂好，代码不 AddComponent）。为空时药丸不可点击。")]
+        [SerializeField] private Button button;
+
+        /// <summary>药丸被点击。订阅方负责决定打开哪张表；本类不持有点击业务。</summary>
+        public event Action Clicked;
+
+        private void OnEnable()
+        {
+            if (button) button.onClick.AddListener(OnClicked);
+        }
+
+        private void OnDisable()
+        {
+            if (button) button.onClick.RemoveListener(OnClicked);
+        }
+
+        private void OnClicked() => Clicked?.Invoke();
 
         /// <summary>
         /// 绑定一条资源。数字必须始终可见：

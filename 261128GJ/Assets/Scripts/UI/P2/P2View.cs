@@ -41,6 +41,10 @@ namespace ExpeditionAnew.UI
         private IUiTween tween;
         private bool tweenResolved;
 
+        /// <summary>上次绑定时的装备列表指纹；只有它变了才把页面滚回顶部。</summary>
+        private int gearStamp;
+        private bool gearStamped;
+
         public event Action<int> SlotClicked;
         public event Action<ItemEntry> GearClicked;
         public event Action<UpgradeCardData> AttributeClicked;
@@ -170,7 +174,46 @@ namespace ExpeditionAnew.UI
             if (attributeGrid) attributeGrid.RefreshAffordability(snapshot.gold, snapshot.materials);
             if (facilityGrid) facilityGrid.RefreshAffordability(snapshot.gold, snapshot.materials);
 
-            if (scroll) scroll.verticalNormalizedPosition = 1f;
+            ResetScrollToTopOnContentChange(snapshot.gear);
+        }
+
+        /// <summary>
+        /// 装备列表**真的变了**才把整页滚回顶部。
+        ///
+        /// 这是「P2 上下滑动没反应」的根因：`RefreshFromState` 由组合根按签名变化逐帧调用，
+        /// 而原实现在这里**无条件**写 `verticalNormalizedPosition = 1f`。玩家每拖一段，
+        /// 下一帧刷新就把它拉回顶部，表现为页面纹丝不动（ScrollRect 收得到拖拽，位置却被立刻覆写）。
+        /// 这里改成按「装备 id + 数量」的指纹判定：只有内容集合变化（换装、拾取、卖出）才复位，
+        /// 单纯滚动、属性/设施刷新都不再动滚动位置。
+        /// </summary>
+        private void ResetScrollToTopOnContentChange(IReadOnlyList<ItemEntry> gear)
+        {
+            if (!scroll) return;
+
+            int stamp = GearStamp(gear);
+            if (gearStamped && stamp == gearStamp) return;
+
+            gearStamp = stamp;
+            gearStamped = true;
+            scroll.verticalNormalizedPosition = 1f;
+        }
+
+        /// <summary>装备列表的顺序敏感指纹，用于区分「内容变了」与「只是又刷新了一次」。</summary>
+        private static int GearStamp(IReadOnlyList<ItemEntry> gear)
+        {
+            if (gear == null || gear.Count == 0) return 0;
+
+            unchecked
+            {
+                int hash = 17;
+                for (int i = 0; i < gear.Count; i++)
+                {
+                    var entry = gear[i];
+                    hash = hash * 31 + (entry.Id?.GetHashCode() ?? 0);
+                    hash = hash * 31 + entry.Quantity;
+                }
+                return hash == 0 ? 1 : hash;
+            }
         }
     }
 }

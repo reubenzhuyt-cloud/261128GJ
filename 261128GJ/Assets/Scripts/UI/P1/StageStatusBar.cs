@@ -1,4 +1,3 @@
-using System.Globalization;
 using ExpeditionAnew.Data;
 using UnityEngine;
 using UnityEngine.UI;
@@ -6,15 +5,16 @@ using UnityEngine.UI;
 namespace ExpeditionAnew.UI
 {
     /// <summary>
-    /// 远征页顶部的关卡栏：当前关编号、状态词与首领门决策行。
+    /// 远征页顶部的关卡栏：首领门决策行。
     /// 按 v2 没有玩家主动撤离，所以「撤离」按钮只服务教程 / 强制结算态，
     /// 正式自动远征里必须隐藏。
     ///
-    /// 文案规范（避免口语化拼接）：
-    /// <list type="bullet">
-    /// <item><c>StageText</c> 只写 <c>大关-小关</c> 纯编号，例 <c>1-2</c>；不出现「第」「大关」「房间」。</item>
-    /// <item><c>StatusText</c> 只写状态词，例 <c>战斗中</c>；绝不与关号拼在一行。</item>
-    /// </list>
+    /// **关卡编号文本节点（<c>StageText</c>）已按用户要求删除**（「有意，有显示就不要了」），
+    /// 关卡编号由 <see cref="StageProgressView"/> 的 5 个标签呈现，本类不再写任何关卡文字。
+    ///
+    /// **状态词（原 <c>StatusText</c>）与理由行（原 <c>ReasonText</c>）均已下线**：
+    /// 战斗状态与掉落改为跳字表现（见 <see cref="FloatingTextSpawner"/>），
+    /// 本类不再写任何状态/理由文字，只负责决策行的显隐与可交互。
     ///
     /// 「继续深入」与「撤离」由场景 onClick 持久监听器指向
     /// <c>GameBootstrapper.CmdNextFloor</c> / <c>CmdExtract</c>；本类只决定可见性。
@@ -24,9 +24,6 @@ namespace ExpeditionAnew.UI
     /// </summary>
     public sealed class StageStatusBar : MonoBehaviour
     {
-        [SerializeField] private Text stageText;
-        [SerializeField] private Text statusText;
-        [SerializeField] private Text reasonText;
         [SerializeField] private Button nextFloorButton;
         [SerializeField] private Button extractButton;
         [SerializeField] private GameObject decisionRow;
@@ -50,43 +47,27 @@ namespace ExpeditionAnew.UI
         /// <summary>当前关卡总房数。</summary>
         public int RoomCount => rooms;
 
-        /// <summary>StageText 只描述关卡编号，例 <c>1-2</c>。</summary>
-        private const string StageFormat = "{0}-{1}";
-
-        /// <summary>StatusText 只描述状态词。</summary>
-        private const string DefaultStatus = "战斗中";
-
+        /// <summary>
+        /// 只记录房间进度（1 基房号 / 总房数）供只读查询。
+        /// 关卡编号文本节点已删除，这里不再写任何 <see cref="UnityEngine.UI.Text"/>；
+        /// <paramref name="chapter"/>/<paramref name="floor"/> 保留仅为不打断调用方签名。
+        /// </summary>
         public void SetStage(int chapter, int floor, int room, int rooms)
         {
-            int ch = Mathf.Max(1, chapter);
-            int fl = Mathf.Max(1, floor);
             this.room = Mathf.Max(1, room);
             this.rooms = Mathf.Max(1, rooms);
-
-            if (!stageText) return;
-            stageText.enabled = true;
-            // 关号 = 大关-小关，纯编号；chapter 与 floor 同源（都是 depth），取 floor 为准。
-            stageText.text = string.Format(CultureInfo.InvariantCulture, StageFormat, fl, this.room);
         }
 
-        /// <summary>只写状态词，绝不与关号同行。</summary>
-        public void SetStatus(string status)
+        /// <summary>
+        /// 首领门决策行：只决定整行与两个按钮的显隐/可交互。
+        /// **不再写任何理由文字**（<c>ReasonText</c> 节点已从场景移除，写它必抛空引用）。
+        /// </summary>
+        /// <param name="showDecision">是否显示整行（门后 / 有理由时）。</param>
+        /// <param name="showNext">「继续深入」是否可见。</param>
+        /// <param name="showExtract">「撤离」是否可见。</param>
+        public void SetDecision(bool showDecision, bool showNext, bool showExtract)
         {
-            if (!statusText) return;
-            statusText.enabled = true;
-            statusText.text = string.IsNullOrWhiteSpace(status) ? DefaultStatus : status.Trim();
-        }
-
-        public void SetDecision(string reason, bool showNext, bool showExtract)
-        {
-            bool hasReason = !string.IsNullOrWhiteSpace(reason);
-            if (reasonText)
-            {
-                reasonText.text = hasReason ? reason : string.Empty;
-                reasonText.enabled = hasReason;
-                reasonText.gameObject.SetActive(hasReason);
-            }
-            if (decisionRow) decisionRow.SetActive(hasReason || showNext || showExtract);
+            if (decisionRow) decisionRow.SetActive(showDecision || showNext || showExtract);
             if (nextFloorButton) nextFloorButton.gameObject.SetActive(showNext);
             if (extractButton) extractButton.gameObject.SetActive(showExtract);
         }

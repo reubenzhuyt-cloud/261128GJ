@@ -50,17 +50,18 @@ git -c http.proxy=http://127.0.0.1:7897 -c https.proxy=http://127.0.0.1:7897 pus
 
 ### 1. 层依赖硬约束
 
-唯一允许方向：**Core → Data → Gameplay → UI → Bootstrap**。反向引用、跨层跳跃、同层互引一律驳回；测试程序集可引用所有运行时层，但运行时层绝不可引用测试。
+唯一允许方向：**Core → Data → Rendering → Gameplay → UI → Bootstrap**；Rendering 与 Gameplay 同为 Data 之后的下游，二者之间不互引。反向引用、跨层跳跃、同层互引一律驳回；测试程序集可引用所有运行时层，但运行时层绝不可引用测试。
 
 | 层 | 目录 | asmdef | 允许引用 | 禁止 |
 |----|------|--------|----------|------|
 | Core | `261128GJ/Assets/Scripts/Core` | `Expedition.Core` | 仅 BCL + Newtonsoft（仅用于 JSON 序列化特性，禁止 UnityEngine.*） | `UnityEngine.*`、`UnityEditor.*`、任何文件 I/O |
 | Data | `261128GJ/Assets/Scripts/Data`、`261128GJ/Assets/Data` | `Expedition.Data` | Core、Newtonsoft 等外部包 | Gameplay / UI / Bootstrap、`UnityEngine.UI`、TMP |
+| Rendering | `261128GJ/Assets/Scripts/Rendering` | `Expedition.Rendering` | Core、URP Runtime、Core Runtime | Data / Gameplay / UI / Bootstrap、文件 I/O、`GameObject.Find*`、`Resources.Load` |
 | Gameplay | `261128GJ/Assets/Scripts/Gameplay` | `Expedition.Gameplay` | Core、Data、外部包 | UI / Bootstrap、`UnityEngine.UI`、文件 I/O（`ProfileStore` 除外） |
 | UI | `261128GJ/Assets/Scripts/UI`、`261128GJ/Assets/Prefabs/UI`、`261128GJ/Assets/Textures/UI` | `Expedition.UI` | Core、Data、Gameplay、Unity.ugui、XTween.Runtime、Unity.InputSystem | Bootstrap、`File.*`、直接写存档 |
 | Bootstrap | `261128GJ/Assets/Scripts/Bootstrap`、`261128GJ/Assets/Scenes` | `Expedition.Bootstrap` | 以上全部 + Input System + XTween.Runtime | 持有游戏规则；只允许组装与转发 |
 
-**在「禁止」列方向上新增任何引用，review 必须拒绝，不讨论、不例外。** 命名空间保持 `ExpeditionAnew.Core/.Data/.Gameplay/.UI/.Bootstrap`。Core 允许 `Newtonsoft.Json` 的 attribute/`JsonConvert`，因为 DTO 与存档格式定义在 Core；其他外部包仍禁止。
+**在「禁止」列方向上新增任何引用，review 必须拒绝，不讨论、不例外。** 命名空间保持 `ExpeditionAnew.Core/.Data/.Rendering/.Gameplay/.UI/.Bootstrap`。Core 允许 `Newtonsoft.Json` 的 attribute/`JsonConvert`，因为 DTO 与存档格式定义在 Core；其他外部包仍禁止。
 
 ### 2. 新增脚本必须落在 asmdef 目录内
 

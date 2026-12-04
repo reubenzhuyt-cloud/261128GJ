@@ -12,11 +12,15 @@ namespace ExpeditionAnew.UI
     /// 改颜色、改 <c>localScale</c>。缺引用时 <see cref="GameLog.Error"/> 一次并跳过该层表现，
     /// 绝不运行时建节点。
     ///
+    /// **解耦**：本类不轮询 <see cref="Gameplay.ExpeditionGame"/>，只在
+    /// <see cref="Apply(in P1View.P1Snapshot)"/> 被调用时读快照；<c>Update</c> 只跑插值。
+    /// 数据来源是 <c>P1View.RefreshFromState</c>（<c>GameBootstrapper.Refresh</c> 每帧按签名变更推送）。
+    ///
+    /// **状态机**：<see cref="State"/> 只在这个 <c>Apply</c> 里迁移。
+    /// 相邻切关（|Δ|≤1 且同 depth）走过渡；跨格跳变 / 换层 / 首帧 / 重新显示一律瞬时。
+    ///
     /// 文案刻意不含「第」「大关」「房间」等修饰词：关卡就是 <c>大关-小关</c> 的纯编号，
     /// 远征序号就是 <c>远征 #NN</c>。
-    ///
-    /// 动效只用 <see cref="RectTransform.localScale"/> 逐帧插值（脉动 / 回弹 / 标签脉冲），
-    /// 不新建对象、不直接调 XTween。
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class StageProgressView : MonoBehaviour
@@ -59,6 +63,26 @@ namespace ExpeditionAnew.UI
         [Tooltip("分隔短线。")]
         [SerializeField] private string dashSymbol = "-";
 
+        [Header("缩放（当前关卡放大，其余缩小）")]
+        [Tooltip("非当前关卡标签/符号的缩放。")]
+        [SerializeField] private float inactiveScale = StageTransitionMath.DefaultInactiveScale;
+
+        [Tooltip("当前关卡（Active）标签/符号的缩放。场景里第一个格已摆成该值的样张。")]
+        [SerializeField] private float activeScale = StageTransitionMath.DefaultActiveScale;
+
+        [Tooltip("分隔短线（-）的缩放。短横不是关卡，不随 Active 放大，也不参与过渡。")]
+        [SerializeField] private float dashScale = StageTransitionMath.DefaultDashScale;
+
+        [Header("过渡（相邻切关才播）")]
+        [Tooltip("旧格缩小 / 新格放大的时长（秒）。")]
+        [SerializeField] private float transitionSeconds = StageTransitionMath.DefaultTransitionSeconds;
+
+        [Tooltip("新格回弹的过冲倍率（1.09 ≈ 0.75 → 0.82）。1 = 不回弹。")]
+        [SerializeField] private float overshootFactor = StageTransitionMath.DefaultOvershootFactor;
+
+        [Tooltip("新格回弹的总时长（秒），应 >= transitionSeconds。")]
+        [SerializeField] private float overshootSeconds = StageTransitionMath.DefaultOvershootSeconds;
+
         [Header("颜色（默认取自 UiTheme 三态令牌，勿在代码里另起一套）")]
         [SerializeField] private Color pendingColor = UiTheme.StagePending;
         [SerializeField] private Color activeColor = UiTheme.StageActive;
@@ -72,12 +96,38 @@ namespace ExpeditionAnew.UI
         private readonly float[] labelBounceAt = new float[CellCount];
 
         private bool warnedMissingNodes;
-        private bool hasApplied;
         private bool running;
         private int activeIndex = -1;
         private int shownRoom;
         private bool shownAtGate;
         private int shownDepth;
+        private bool hasSnapshot;
+        private StageProgressLook appliedLook;
+        private bool hasAppliedLook;
+
+        // ---- 过渡状态机（只在 Apply 里迁移，Update 只读它做插值）----
+
+        /// <summary>当前可视状态。</summary>
+        public StageProgressVisualState State { get; private set; } = StageProgressVisualState.Idle;
+
+        /// <summary>上一次的当前格（-1 表示还没有）。</summary>
+        public int LastActiveIndex => activeIndex;
+
+        /// <summary>是否有过渡正在播放（<see cref="State"/> == Transitioning）。</summary>
+        public bool IsAnimating => State == StageProgressVisualState.Transitioning;
+
+        /// <summary>最近一次**真正落地**到画面的视觉输入（幂等 no-op 不更新）。</summary>
+        public StageProgressLook AppliedLook => appliedLook;
+
+        /// <summary>
+        /// 视觉刷新次数：只有真正写节点（文案/颜色/缩放/状态迁移）才 +1。
+        /// 幂等 no-op 不增加，供测试与调试证明「无关卡变化时不重放动画」。
+        /// </summary>
+        public int RefreshCount { get; private set; }
+
+        private int transitionFromIndex = -1;
+        private int transitionToIndex = -1;
+        private float transitionStart;
 
         /// <summary>第 <paramref name="index"/> 格的判定状态（供测试/调试读取）。</summary>
         public StageCellState CellState(int index) =>
@@ -110,23 +160,119 @@ namespace ExpeditionAnew.UI
         }
 
         /// <summary>
-        /// 按快照刷新。远征未开始时整块隐藏；换房间 / 换层 / 首领门变化时
-        /// 给对应的新格与标签各播一次回弹。
+        /// 整块显隐的统一入口。**必须同时**管 <c>loopLabel</c> —— 用户把它放在了
+        /// <c>Progress</c> 的**兄弟**节点（`StageBar/LoopLabel` 而非 `StageBar/Progress/LoopLabel`），
+        /// 只关自己会出现「没有进度符号但还挂着远征编号」的错位。
+        ///
+        /// 关闭时**不改缩放**也不清状态；下次 <see cref="Apply"/> 会按当前状态走瞬时（不复用上次过渡）。
+        /// </summary>
+        public void SetVisible(bool on)
+        {
+            SetGroupActive(on);
+            if (on) return;
+
+            // 关掉时打断进行中的过渡，避免重新显示时停在中间帧。
+            // 注意：状态重置必须先于任何提前 return（SetGroupActive 在缺引用时会直接返回）。
+            State = StageProgressVisualState.Idle;
+            transitionFromIndex = -1;
+            transitionToIndex = -1;
+            hasSnapshot = false;
+            hasAppliedLook = false;
+            activeIndex = -1;
+        }
+
+        /// <summary>
+        /// 按快照刷新。这是**唯一**的状态入口（解耦：本类不轮询游戏状态）。
+        ///
+        /// **幂等**：先按 <see cref="StageProgressLook"/> 比对「视觉相关字段」；与上次已应用的
+        /// 完全相同则整段 no-op（不重置状态机、不启 tween、不写 scale）。战斗中血量每帧变化会
+        /// 让组合根每帧重新 <c>Apply</c>，没有这层拦截就会把关卡没变时的回弹/过渡反复重播。
+        ///
+        /// 真正需要刷新时才迁移 <see cref="State"/>：
+        /// <see cref="StageProgressVisualState.Idle"/> → <c>Entering</c>（首帧）；
+        /// 相邻切关 → <c>Transitioning</c>；跨格跳变 / 换层 → 直接 <c>Settled</c>（瞬时）。
         /// </summary>
         public void Apply(in P1View.P1Snapshot snapshot)
         {
-            running = snapshot.Running;
-            if (!running)
+            if (!snapshot.Running)
             {
+                running = false;
                 SetGroupActive(false);
-                hasApplied = false;
+                hasSnapshot = false;
+                hasAppliedLook = false;
                 activeIndex = -1;
+                State = StageProgressVisualState.Idle;
                 return;
             }
 
+            int depth = Mathf.Max(1, snapshot.Floor);
+            int newIndex = snapshot.AtGate || snapshot.Room >= CellCount - 1
+                ? CellCount - 1
+                : Mathf.Max(0, snapshot.Room);
+
+            var look = new StageProgressLook(
+                Mathf.Max(1, snapshot.ExpeditionCount), depth, Mathf.Max(0, snapshot.Room), snapshot.AtGate);
+
+            // 守卫：只由上面这些字段决定画面。相同输入重复 Apply 必须完全 no-op，
+            // 否则战斗中每次掉血都会把「轻回弹」重放一遍（进度块看起来一直在跳舞）。
+            if (hasSnapshot && hasAppliedLook && appliedLook.EquivalentTo(look))
+            {
+                running = true;
+                return;
+            }
+
+            running = true;
             SetGroupActive(true);
 
-            int depth = Mathf.Max(1, snapshot.Floor);
+            bool hasOld = hasSnapshot;
+            int oldIndex = activeIndex;
+            int oldDepth = shownDepth;
+
+            bool transition = StageTransitionMath.ShouldTransition(
+                oldIndex, newIndex, oldDepth, depth, hasOld);
+
+            // 状态落地：文案/颜色/基准缩放都**瞬时**写（颜色不做插值）。
+            WriteCells(snapshot, depth, newIndex);
+
+            if (transition)
+            {
+                // 过渡：只在缩放上做插值，起点是旧布局的基准值。
+                transitionFromIndex = oldIndex;
+                transitionToIndex = newIndex;
+                transitionStart = Time.unscaledTime;
+                State = StageProgressVisualState.Transitioning;
+            }
+            else
+            {
+                // 瞬时：直接落到最终缩放（首帧 / 跨格 / 换层 / 重新显示）。
+                transitionFromIndex = -1;
+                transitionToIndex = -1;
+                ApplyFinalScales();
+
+                State = hasOld
+                    ? StageProgressVisualState.Settled
+                    : StageProgressVisualState.Entering;
+
+                // Entering 只标记「首次落地」，同一次 Apply 内即视为稳定。
+                if (State == StageProgressVisualState.Entering) State = StageProgressVisualState.Settled;
+
+                // 首次 / 瞬时切换也播一次轻回弹，避免显得死板（用户说的「几个小动效」）。
+                if (hasOld) BounceCell(newIndex);
+            }
+
+            activeIndex = newIndex;
+            shownRoom = snapshot.Room;
+            shownAtGate = snapshot.AtGate;
+            shownDepth = depth;
+            hasSnapshot = true;
+            appliedLook = look;
+            hasAppliedLook = true;
+            RefreshCount++;
+        }
+
+        /// <summary>把 5 格的文案 / 颜色 / 基准缩放一次性写入（颜色不做插值）。</summary>
+        private void WriteCells(in P1View.P1Snapshot snapshot, int depth, int newIndex)
+        {
             if (loopLabel)
             {
                 loopLabel.enabled = true;
@@ -155,7 +301,7 @@ namespace ExpeditionAnew.UI
                     label.text = string.Format(CultureInfo.InvariantCulture, LabelFormat, depth, i + 1);
                     label.color = LabelColorFor(i, state);
                     // 只在「当前格」加粗，且不改变字号（字号归场景，代码不覆盖）。
-                    label.fontStyle = i == activeIndex && state == StageCellState.Active
+                    label.fontStyle = i == newIndex && state == StageCellState.Active
                         ? FontStyle.Bold
                         : FontStyle.Normal;
                 }
@@ -166,55 +312,116 @@ namespace ExpeditionAnew.UI
                     dash.enabled = true;
                     dash.text = dashSymbol;
                     dash.color = dashColor;
+                    // 短线不是关卡：永远小，也不参与过渡。
+                    ApplyScale(DashRect(i), dashScale);
                 }
             }
+        }
 
-            activeIndex = snapshot.AtGate || snapshot.Room >= CellCount - 1
-                ? CellCount - 1
-                : Mathf.Max(0, snapshot.Room);
-
-            // 首次 Apply 与「重新开始一趟」只落状态不播动画，避免开局所有格子一起弹。
-            bool geometryChanged = snapshot.Room != shownRoom || snapshot.AtGate != shownAtGate ||
-                                   depth != shownDepth;
-            bool canAnimate = hasApplied && geometryChanged;
-            if (canAnimate)
+        /// <summary>把所有格直接落到最终基准缩放（瞬时路径）。</summary>
+        private void ApplyFinalScales()
+        {
+            for (int i = 0; i < CellCount; i++)
             {
-                float now = Time.unscaledTime;
-                symbolBounceAt[activeIndex] = now;
-                labelBounceAt[activeIndex] = now;
+                float scale = ScaleForState(cells[i], inactiveScale, activeScale);
+                ApplyScale(SymbolRect(i), scale);
+                ApplyScale(LabelRect(i), scale);
             }
+        }
 
-            hasApplied = true;
-            shownRoom = snapshot.Room;
-            shownAtGate = snapshot.AtGate;
-            shownDepth = depth;
+        /// <summary>给某一格播一次轻回弹（乘在基准之上，不覆盖基准）。</summary>
+        private void BounceCell(int index)
+        {
+            if (index < 0 || index >= CellCount) return;
+            float now = Time.unscaledTime;
+            symbolBounceAt[index] = now;
+            labelBounceAt[index] = now;
         }
 
         private void Update()
         {
-            if (!hasApplied || !running) return;
+            if (!running || !hasSnapshot) return;
 
             float now = Time.unscaledTime;
             float pulse = 1f + PulseAmplitude * (.5f + .5f * Mathf.Sin(now * Mathf.PI * 2f / PulsePeriod));
 
+            bool transitioning = State == StageProgressVisualState.Transitioning;
+            float transitionProgress = transitioning
+                ? Mathf.Clamp01((now - transitionStart) / Mathf.Max(0.01f, transitionSeconds))
+                : 1f;
+            float overshootT = transitioning
+                ? Mathf.Clamp01((now - transitionStart) / Mathf.Max(0.01f, overshootSeconds))
+                : 1f;
+
+            if (transitioning && overshootT >= 1f)
+            {
+                // 过渡结束：落回最终基准，回到稳定态。
+                State = StageProgressVisualState.Settled;
+                transitionFromIndex = -1;
+                transitionToIndex = -1;
+                ApplyFinalScales();
+                return;
+            }
+
             for (int i = 0; i < CellCount; i++)
             {
-                float symbolScale = 1f;
-                if (i == activeIndex && cells[i] == StageCellState.Active) symbolScale *= pulse;
+                float symbolBase = ResolveTransitionScale(i, transitionProgress, overshootT, transitioning);
+                float symbolFactor = 1f;
+
+                if (i == activeIndex && cells[i] == StageCellState.Active) symbolFactor *= pulse;
 
                 float symbolProgress = Progress(now, symbolBounceAt[i], SymbolBounceSeconds);
                 if (symbolProgress >= 0f)
-                    symbolScale *= Mathf.Lerp(SymbolBouncePeak, 1f, EaseOutBack(symbolProgress));
+                    symbolFactor *= Mathf.Lerp(SymbolBouncePeak, 1f, EaseOutBack(symbolProgress));
 
-                ApplyScale(SymbolRect(i), symbolScale);
+                ApplyScale(SymbolRect(i), symbolBase * symbolFactor);
 
+                float labelBase = ResolveTransitionScale(i, transitionProgress, overshootT, transitioning);
                 float labelProgress = Progress(now, labelBounceAt[i], LabelPulseSeconds);
-                float labelScale = labelProgress < 0f
+                float labelFactor = labelProgress < 0f
                     ? 1f
                     : Mathf.Lerp(LabelPulsePeak, 1f, Mathf.SmoothStep(0f, 1f, labelProgress));
-                ApplyScale(LabelRect(i), labelScale);
+                ApplyScale(LabelRect(i), labelBase * labelFactor);
+
+                // 短线不参与任何动画，基准恒为 dashScale。
+                ApplyScale(DashRect(i), dashScale);
             }
         }
+
+        /// <summary>
+        /// 某格在过渡中的缩放：旧格 <c>active→inactive</c>、新格 <c>inactive→峰值→active</c>、
+        /// 其余格恒为自身基准。非过渡态直接返回基准。
+        /// </summary>
+        private float ResolveTransitionScale(int index, float shrinkT, float overshootT, bool transitioning)
+        {
+            float baseScale = ScaleForState(cells[index], inactiveScale, activeScale);
+            if (!transitioning) return baseScale;
+
+            if (index == transitionFromIndex)
+                return StageTransitionMath.ShrinkScale(activeScale, inactiveScale, shrinkT);
+
+            if (index == transitionToIndex)
+            {
+                float peak = StageTransitionMath.PeakFor(activeScale, overshootFactor);
+                return StageTransitionMath.OvershootScale(inactiveScale, peak, activeScale, overshootT);
+            }
+
+            return baseScale;
+        }
+
+        /// <summary>
+        /// 某格在其状态下应有的**基准**缩放（回弹/脉动在这个基准之上乘系数，绝不覆盖它）。
+        /// 纯函数，便于 EditMode 断言。
+        /// </summary>
+        public static float ScaleForState(StageCellState state, float inactive, float active) =>
+            state == StageCellState.Active ? active : inactive;
+
+        /// <summary>当前格的基准缩放（供 Update 与测试读取）。</summary>
+        public float BaseScaleFor(int index) =>
+            ScaleForState(CellState(index), inactiveScale, activeScale);
+
+        /// <summary>分隔短线的基准缩放（与关卡状态无关）。</summary>
+        public float DashScale => dashScale;
 
         private Text SymbolAt(int index)
         {
@@ -248,6 +455,12 @@ namespace ExpeditionAnew.UI
         {
             var label = LabelAt(index);
             return label ? (RectTransform)label.transform : null;
+        }
+
+        private RectTransform DashRect(int index)
+        {
+            var dash = DashAt(index);
+            return dash ? (RectTransform)dash.transform : null;
         }
 
         /// <summary>

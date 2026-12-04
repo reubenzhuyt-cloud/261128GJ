@@ -18,7 +18,7 @@
     "training": { "target": "训练场", "material": "crystal", "cost": 2, "amount": 1 }
   },
   "daily": {
-    "bagCapacity": 12, "warehouseCapacity": 20, "bagPerLevel": 2, "warehousePerLevel": 10,
+    "bagCapacity": 50, "warehouseCapacity": 1000, "bagPerLevel": 2, "warehousePerLevel": 10,
     "capacityLevelLimit": 10, "trainingLevelLimit": 20, "initialSupplyLimit": 12,
     "potionsPerRun": 3, "potionPrice": 15,
     "policy": { "maxDepth": 20, "minHealth": 10, "maxHealth": 90, "maxPickupPriority": 4, "maxSpareGear": 5 },
@@ -31,6 +31,7 @@
     "rating": { "potionHpDivisor": 1000, "difficultyDivisor": 2, "hpWeight": 0.6, "ratingWeight": 0.4,
       "floorDivisor": 1000, "minFloorDifficulty": 0.01 },
     "loot": { "maxMoments": 24, "preferenceMultiplier": 2 },
+    "decision": { "probabilityGain": 2.0 },
     "bossName": "棘冠兽",
     "enemyPools": [
       ["雾泥", "哥布林拾荒者", "虫族掘地者"],

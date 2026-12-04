@@ -9,6 +9,9 @@ namespace ExpeditionAnew.UI
         Idle,
         Walk,
         Attack,
-        Hit
+        Hit,
+
+        /// <summary>使用生命泉（喝药）。单次播完回 <see cref="Idle"/>。</summary>
+        Drink
     }
 }

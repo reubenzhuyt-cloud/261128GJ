@@ -19,14 +19,16 @@ namespace ExpeditionAnew.Bootstrap
             var state = profile.daily;
             var day = state?.day;
             var run = profile.run;
-            List<ItemEntry> bag = run == null ? new List<ItemEntry>() : Items(run.bag, game.Rules);
+            var bag = run == null ? new List<ItemEntry>() : Items(run.bag, game.Rules);
             List<ItemEntry> warehouse =
                 Items(day == null ? null : day.returned ? day.received : day.warehouse, game.Rules);
+            // 概率与预设下标同源：都由 Gameplay 的只读预测给出，映射层不重算公式。
+            var forecast = game.Evaluate(now);
 
             return new P1View.P1Snapshot
             {
                 Clock = now,
-                Gold = profile.inventory.GetValueOrDefault(Coin),
+                Gold = profile.coinBalance,
                 Crystal = profile.inventory.GetValueOrDefault(Crystal),
                 Earnings = run == null ? 0 : BagValue(run.bag, game.Rules),
 
@@ -52,11 +54,12 @@ namespace ExpeditionAnew.Bootstrap
                 BagItems = bag,
                 WarehouseItems = warehouse,
 
-                Status = game.Feedback,
                 DecisionReason = state?.decision ?? string.Empty,
                 ShowNextFloor = run?.atGate == true && !game.IsFormal,
                 ShowExtract = run?.atGate == true && !game.IsFormal,
-                Running = run != null
+                Running = run != null,
+                ContinueProbability = forecast.ContinueProbability,
+                PresetIndex = forecast.PresetIndex
             };
         }
 
@@ -68,7 +71,7 @@ namespace ExpeditionAnew.Bootstrap
             return new P2Snapshot
             {
                 power = game.Power,
-                gold = profile.inventory.GetValueOrDefault(Coin),
+                gold = profile.coinBalance,
                 slots = Slots(profile, rules),
                 attributes = Attributes(profile, game, rules),
                 facilities = Facilities(profile, rules),
@@ -83,12 +86,15 @@ namespace ExpeditionAnew.Bootstrap
             if (counts == null || rules?.catalog == null) return entries;
             foreach (var pair in counts)
             {
-                if (pair.Value <= 0) continue;
+                if (pair.Value <= 0 || IsWalletOnly(pair.Key)) continue;
                 var entry = ItemEntry.From(pair.Key, pair.Value, rules);
                 if (entry.IsValid) entries.Add(entry);
             }
             return entries;
         }
+
+        /// <summary>王国币是钱包余额而非物品：即便旧档残留 coin 条目也绝不进背包/仓库列表。</summary>
+        private static bool IsWalletOnly(string id) => string.Equals(id, Coin, StringComparison.Ordinal);
 
         public static SettlementData TutorialSettlement(RunResult result, ExpeditionRules rules)
         {
@@ -159,7 +165,7 @@ namespace ExpeditionAnew.Bootstrap
             var materials = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var pair in profile.inventory)
             {
-                if (pair.Value <= 0 || !rules.catalog.ContainsKey(pair.Key)) continue;
+                if (pair.Value <= 0 || IsWalletOnly(pair.Key) || !rules.catalog.ContainsKey(pair.Key)) continue;
                 materials[rules.ItemName(pair.Key)] = profile.inventory[pair.Key];
             }
             return materials;

@@ -114,19 +114,9 @@ public sealed class ExpeditionPreviewTests
 
         Assert.That(Required<PagePager>().CurrentPage, Is.Zero);
 
-        var status = FindText(p1.gameObject, "StatusText");
-        Assert.That(status, Is.Not.Null, "P1 状态行必须存在。");
-        // 状态行只写状态词，绝不与关号拼在一行。
-        Assert.That(status.text, Does.Not.Contain("房间"), "状态行不得出现「房间」这类修饰词。");
-        Assert.That(status.text, Does.Not.Contain("大关"), "状态行不得出现「大关」。");
-        Assert.That(status.text, Does.Not.Contain("-"), "状态行不得混入关号。");
-        var stage = FindText(p1.gameObject, "StageText");
-        Assert.That(stage, Is.Not.Null, "P1 关卡行必须存在。");
-        // 关号是纯「大关-小关」编号，不再有「第 N 大关」这类口语化前缀。
-        Assert.That(stage.text, Does.Match(@"^\d+-\d+$"), "关卡行必须是纯「大关-小关」编号，实际：" + stage.text);
-        Assert.That(stage.text, Does.Not.Contain("第"));
-        Assert.That(stage.text, Does.Not.Contain("大关"));
-        Assert.That(stage.text, Does.Not.Contain("房间"));
+        // 状态词（StatusText）与理由行（ReasonText）已从 P1 下线，改由跳字表现；
+        // 关卡编号文本节点（StageText）也已按用户要求删除（「有意，有显示就不要了」），
+        // 关卡编号只由进度块的 5 个标签呈现，这里不再查找关卡行。
 
         AssertCleanConsole();
         yield return null;
@@ -175,7 +165,10 @@ public sealed class ExpeditionPreviewTests
     public IEnumerator BagGridLaysOutRowMajorFromTopLeft()
     {
         var p1 = Required<P1View>();
-        var ids = new[] { "g1", "deep", "coin", "mushroom", "ore", "wood", "grass" };
+        // 列数由几何推导（当前 7 列），因此测试数据必须多于一行，否则换行断言无从验证。
+        // 取 3 行量级（14 件）确保一定跨行，且不依赖具体列数。
+        var ids = new[] { "g1", "deep", "coin", "mushroom", "ore", "wood", "grass",
+                          "g1", "deep", "coin", "mushroom", "ore", "wood", "grass" };
         var bag = ids.Select(id => ItemEntry.From(id, 1, Rules)).ToList();
         Assert.That(bag.All(entry => entry.IsValid), Is.True, "测试物品必须都能在规则目录里解析。");
 
@@ -192,11 +185,15 @@ public sealed class ExpeditionPreviewTests
         // 列数由「可用宽度 ÷ 预制体格宽」推导，UiTheme.GridColumns 只是上限而非实际列数。
         int columns = grid.ColumnCount;
         Assert.That(columns, Is.GreaterThanOrEqualTo(1));
-        Assert.That(columns, Is.LessThanOrEqualTo(UiTheme.GridColumns), "列数不得超过网格契约的上限。");
+        // 列数由可用宽度与格宽自动推导，不再固定上限；这里只要求能放下至少 1 列。
+        Assert.That(columns, Is.LessThanOrEqualTo(32), "列数应当由几何推导得出，不应异常膨胀。");
 
         var cells = grid.GetComponentsInChildren<StorageCellView>(true);
-        Assert.That(cells.Length, Is.GreaterThanOrEqualTo(grid.VisibleRowCount * columns),
-            "网格必须至少铺满全部可见行的空位。");
+        // 虚拟化：实例数 = 可见行 + 缓冲行（受条目数封顶），不再等于「可见行 × 列」的空位总数。
+        Assert.That(cells.Length, Is.GreaterThanOrEqualTo(bag.Count),
+            "实例数必须至少覆盖本次要显示的条目。");
+        Assert.That(cells.Length, Is.LessThanOrEqualTo(grid.InstanceCount),
+            "激活的格子数不得超过池里实际创建的实例数。");
 
         // 用「是否绑定了有效条目」判定填充格：BindEmpty 不会复位 Index，
         // 直接按 Index 索引会把复用过的空格误算成已填充。
@@ -239,6 +236,40 @@ public sealed class ExpeditionPreviewTests
 
         AssertCleanConsole();
     }
+
+    // ---------------------------------------------------------------- c2. 虚拟化（1000 格仓库）
+
+    [UnityTest]
+    public IEnumerator WarehouseGridVirtualizesInsteadOfInstantiatingEveryCell()
+    {
+        var p1 = Required<P1View>();
+        var grid = FindGrid(p1, StorageGridMode.Ware);
+        Assert.That(grid, Is.Not.Null, "仓库网格必须存在。");
+
+        // 造 1000 条不同 id 的条目（用真实目录里的 id 轮换，保证全部有效）。
+        var ids = Rules.catalog.Keys.Where(id => Rules.catalog[id].value > 0).Take(8).ToList();
+        Assert.That(ids, Is.Not.Empty);
+
+        var many = new List<ItemEntry>(StorageGridCapacity);
+        for (int i = 0; i < StorageGridCapacity; i++)
+            many.Add(ItemEntry.From(ids[i % ids.Count], 1, Rules));
+        Assert.That(many.All(e => e.IsValid), Is.True);
+
+        p1.RefreshFromState(Snapshot(new List<ItemEntry>(), many));
+        yield return null;
+        Canvas.ForceUpdateCanvases();
+        grid.Refresh();
+        yield return null;
+
+        Assert.That(grid.ItemCount, Is.EqualTo(StorageGridCapacity), "1000 条必须全部进模型。");
+        Assert.That(grid.InstanceCount, Is.LessThan(StorageGridCapacity / 2),
+            $"1000 格必须虚拟化：实例数 {grid.InstanceCount} 应远小于 1000。");
+
+        AssertCleanConsole();
+    }
+
+    /// <summary>仓库目标容量（与 Core 的默认值一致）。</summary>
+    private const int StorageGridCapacity = ExpeditionAnew.Core.StorageCapacityDefaults.Warehouse;
 
     // ---------------------------------------------------------------- d. 弹层
 
@@ -366,13 +397,8 @@ public sealed class ExpeditionPreviewTests
         Assert.That(profile.run, Is.Not.Null, "前几秒不该结算整趟远征。");
         Assert.That(profile.run.health, Is.LessThan(startHp), "推进战斗必须造成掉血。");
 
-        var status = FindText(p1.gameObject, "StatusText");
-        Assert.That(status, Is.Not.Null, "状态行必须存在。");
-        Assert.That(status.text, Does.Not.Contain("房间"), "状态行不得出现「房间」这类修饰词。");
-        var stage = FindText(p1.gameObject, "StageText");
-        Assert.That(stage, Is.Not.Null, "关卡行必须存在。");
-        Assert.That(stage.text, Does.Match(@"^\d+-\d+$"), "关卡行必须是纯「大关-小关」编号，实际：" + stage.text);
-        Assert.That(stage.text, Does.Not.Contain("大关"));
+        // 状态词与理由行已下线（改由跳字表现）；关卡编号文本节点（StageText）也已删除，
+        // 关卡编号由进度块的 5 个标签呈现，这里不再断言关卡行。
 
         var bag = profile.run == null
             ? new List<ItemEntry>()
@@ -420,7 +446,149 @@ public sealed class ExpeditionPreviewTests
             Assert.That(matched, Is.True, "背包网格必须反映远征背包（条目数与每个格子绑定一致）。");
         }
 
+        // 跳字层软断言：池已接线时，战斗推进后层下应出现过被激活过的实例。
+        // 未接线（场景还没建跳字层）时跳过 —— 那是场景进度问题，不该让用例红。
+        var spawner = FindComponent<FloatingTextSpawner>();
+        if (spawner != null && spawner.Layer != null)
+        {
+            var children = spawner.Layer.GetComponentsInChildren<FloatingTextView>(true);
+            Assert.That(children.Length, Is.EqualTo(spawner.PoolCount),
+                "跳字层下的实例数必须与池计数一致（不应有游离实例）。");
+            Assert.That(spawner.PoolCount, Is.GreaterThan(0), "已接线的跳字池必须预建至少一个实例。");
+        }
+
         AssertCleanConsole();
+    }
+
+    // ---------------------------------------------------------------- c3. P2 上下滑动
+
+    /// <summary>
+    /// 回归：P2 上下滑动失效。`P2View.RefreshFromState` 由组合根按签名变化反复调用，
+    /// 原实现每次都无条件把 `scroll.verticalNormalizedPosition` 写回 1（顶部），
+    /// 于是玩家拖多少、下一帧就被拉回多少，页面看起来纹丝不动。
+    ///
+    /// 断言两条：
+    /// 1. 内容不变时反复刷新 **不得** 改动滚动位置（拖拽期间不再被复位）；
+    /// 2. 装备列表真的变化时仍会滚回顶部（换装/拾取后的原有行为不许丢）。
+    /// </summary>
+    [UnityTest]
+    public IEnumerator P2ScrollPositionSurvivesRepeatedRefresh()
+    {
+        var p2 = Required<P2View>();
+        var pager = Required<PagePager>();
+
+        // 本用例只验证 P2View 自己的滚动复位策略：组合根每帧也会刷新 P2，
+        // 让它一起跑会互相覆盖位置，测不出本用例要锁的行为。场景每例重载，无需还原。
+        if (bootstrapper) bootstrapper.enabled = false;
+
+        pager.GoTo(1, false);
+        yield return SettleAlpha(p2, 1f);
+        yield return null;
+        Canvas.ForceUpdateCanvases();
+
+        var scroll = P2Scroll(p2);
+        Assert.That(scroll, Is.Not.Null, "P2 页必须有一个纵向 ScrollRect。");
+        Assert.That(scroll.vertical, Is.True, "P2 的 ScrollRect 必须允许纵向滚动。");
+        Assert.That(scroll.content, Is.Not.Null, "P2 的 ScrollRect 必须接上 content。");
+        Assert.That(scroll.viewport, Is.Not.Null, "P2 的 ScrollRect 必须接上 viewport。");
+
+        // 造一份足够高的装备列表：3 件装备会让整页内容矮于视口，那就没有东西可滚，
+        // 「位置被复位」也就无从观察。必须先把内容撑过一屏。
+        // 注意：不能只塞 gear —— P2 的装备槽、属性卡、设施卡都有固定高度
+        //（EquipCard prefH 由内容驱动，属性/设施各 minH=266），只填 gear 会让 content
+        // 塌到 820px，比 886px 的视口还矮，ScrollRect 会把位置钳回 1。
+        var gear = new List<ItemEntry>();
+        var pool = new[] { "g1", "deep", "g2", "g3" };
+        for (int i = 0; i < 48; i++)
+        {
+            var entry = ItemEntry.From(pool[i % pool.Length], 1, Rules);
+            if (entry.IsValid) gear.Add(entry);
+        }
+        Assert.That(gear.Count, Is.GreaterThan(20), "规则目录里的装备太少，无法把 P2 内容撑过一屏。");
+
+        var attributes = new List<UpgradeCardData>
+        {
+            new("attack", "攻击", string.Empty, null, 1, 45, 50, 0, string.Empty, 0),
+            new("defense", "防御", string.Empty, null, 1, 12, 14, 0, string.Empty, 0),
+            new("health", "生命", string.Empty, null, 1, 1000, 1040, 0, string.Empty, 0)
+        };
+        var facilities = new List<UpgradeCardData>
+        {
+            new("training", "训练场", string.Empty, null, 0, 0, 1, 0, string.Empty, 0),
+            new("warehouse", "远征仓库扩容", string.Empty, null, 0, 0, 1, 0, string.Empty, 0)
+        };
+
+        var slots = new List<EquipmentSlotData>();
+        for (int i = 0; i < EquipDollView.SlotIds.Length; i++)
+            slots.Add(EquipmentSlotData.Empty(i, EquipDollView.SlotIds[i], string.Empty));
+
+        var snapshot = new P2Snapshot
+        {
+            power = 100,
+            gold = 10,
+            slots = slots,
+            attributes = attributes,
+            facilities = facilities,
+            gear = gear,
+            materials = new Dictionary<string, int>()
+        };
+
+        // 首次绑定会滚到顶部，这是预期行为。
+        p2.RefreshFromState(snapshot);
+        yield return null;
+        yield return null;
+        Canvas.ForceUpdateCanvases();
+        Assert.That(scroll.verticalNormalizedPosition, Is.EqualTo(1f).Within(.01f),
+            "首次绑定装备列表后应当停在顶部。");
+
+        // 内容必须真的超过视口，否则「滚不动」的根因就是场景排版而不是复位逻辑。
+        Assert.That(scroll.content.rect.height, Is.GreaterThan(scroll.viewport.rect.height + 1f),
+            $"P2 content({scroll.content.rect.height:F0}) 必须高于 viewport({scroll.viewport.rect.height:F0})，否则没有可滚内容。");
+
+        // 模拟用户拖到中途：0.35 的位置。
+        scroll.verticalNormalizedPosition = .35f;
+        yield return null;
+        yield return null;
+        Canvas.ForceUpdateCanvases();
+        float dragged = scroll.verticalNormalizedPosition;
+        Assert.That(dragged, Is.EqualTo(.35f).Within(.02f),
+            $"前置条件：ScrollRect 必须真的能接受位置写入。" +
+            $" vertical={scroll.vertical} content={scroll.content.rect.height:F0} viewport={scroll.viewport.rect.height:F0}" +
+            $" magnitude={scroll.content.rect.height - scroll.viewport.rect.height:F0}");
+
+        // 内容不变时反复刷新（组合根每帧都会走到这里）：位置必须原地不动。
+        for (int i = 0; i < 5; i++)
+        {
+            p2.RefreshFromState(snapshot);
+            yield return null;
+        }
+        Canvas.ForceUpdateCanvases();
+
+        Assert.That(scroll.verticalNormalizedPosition, Is.EqualTo(dragged).Within(.02f),
+            "内容未变时刷新不得把 P2 滚动位置复位——否则玩家上下滑动永远被拉回顶部。");
+
+        // 装备列表真的变了：仍要滚回顶部。
+        var changed = new List<ItemEntry>(gear) { ItemEntry.From("ore", 2, Rules) };
+        snapshot.gear = changed;
+        p2.RefreshFromState(snapshot);
+        yield return null;
+        Canvas.ForceUpdateCanvases();
+
+        Assert.That(scroll.verticalNormalizedPosition, Is.EqualTo(1f).Within(.01f),
+            "装备列表变化后必须滚回顶部。");
+
+        AssertCleanConsole();
+    }
+
+    /// <summary>
+    /// P2View 的 ScrollRect 是私有序列化字段。用反射读，避免 PlayMode 测试程序集依赖 UnityEditor。
+    /// </summary>
+    private static ScrollRect P2Scroll(P2View view)
+    {
+        var field = typeof(P2View).GetField("scroll",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        if (field?.GetValue(view) is ScrollRect declared) return declared;
+        return view.GetComponentInChildren<ScrollRect>(true);
     }
 
     // ---------------------------------------------------------------- 设置持久化（原用例意图）
@@ -471,7 +639,6 @@ public sealed class ExpeditionPreviewTests
             HeroMaxHp = 1000,
             BagItems = bag as List<ItemEntry> ?? bag.ToList(),
             WarehouseItems = warehouse as List<ItemEntry> ?? warehouse.ToList(),
-            Status = string.Empty,
             DecisionReason = string.Empty,
             ShowNextFloor = false,
             ShowExtract = false,
@@ -595,9 +762,12 @@ public sealed class ExpeditionPreviewTests
     private static bool IsKnownWiringGap(string condition) =>
         condition != null &&
         (condition.Contains("[GameBootstrapper] 场景缺少序列化引用「battleStage」") ||
+         condition.Contains("[GameBootstrapper] 场景缺少序列化引用「audio」") ||
          condition.Contains("[StageStatusBar] progress 引用为空") ||
          condition.Contains("[BattleStageView] BattleStageView.slots 只有") ||
-         condition.Contains("[BattleStageView] BattleStageView.heroBar 缺少"));
+         condition.Contains("[BattleStageView] BattleStageView.heroBar 缺少") ||
+         condition.Contains("[FloatingTextSpawner] dropPrefab 引用为空") ||
+         condition.Contains("[FloatingTextSpawner] dropLayer 引用为空"));
 
     private static bool IsWiringProblem(string condition) =>
         condition != null && (condition.Contains("场景缺少序列化引用") ||

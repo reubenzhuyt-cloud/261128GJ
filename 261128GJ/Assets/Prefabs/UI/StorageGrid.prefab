@@ -179,6 +179,7 @@ GameObject:
   - component: {fileID: 2792627291634520673}
   - component: {fileID: 2068513044473146577}
   - component: {fileID: 2325034321465674966}
+  - component: {fileID: -3570323528941584878}
   m_Layer: 0
   m_Name: StorageGrid
   m_TagString: Untagged
@@ -260,6 +261,17 @@ MonoBehaviour:
   cellPrefab: {fileID: 4752624865204520195, guid: dcc35269589b6b54daf9bc0b1eebf75e, type: 3}
   viewport: {fileID: 598354992094453330}
   emptyTip: {fileID: 5639190662976939832}
+  minCellWidth: 48
+  maxColumns: 8
+  bufferRows: 2
+  maxInstances: 240
+  gap: 3
+  padLeft: 12
+  padRight: 12
+  padTop: 8
+  padBottom: 8
+  scrollRect: {fileID: -3570323528941584878}
+  forceClamped: 1
 --- !u!114 &2325034321465674966
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -272,3 +284,33 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ded521abd6173c7428c4f98303c79b36, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Expedition.UI::ExpeditionAnew.UI.UiTween
+--- !u!114 &-3570323528941584878
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6315343938885728103}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1aa08ab6e0800fa44ae55d278d1423e3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.ScrollRect
+  m_Content: {fileID: 6486585291749434308}
+  m_Horizontal: 0
+  m_Vertical: 1
+  m_MovementType: 0
+  m_Elasticity: 0.1
+  m_Inertia: 1
+  m_DecelerationRate: 0.135
+  m_ScrollSensitivity: 1
+  m_Viewport: {fileID: 598354992094453330}
+  m_HorizontalScrollbar: {fileID: 0}
+  m_VerticalScrollbar: {fileID: 0}
+  m_HorizontalScrollbarVisibility: 0
+  m_VerticalScrollbarVisibility: 0
+  m_HorizontalScrollbarSpacing: 0
+  m_VerticalScrollbarSpacing: 0
+  m_OnValueChanged:
+    m_PersistentCalls:
+      m_Calls: []

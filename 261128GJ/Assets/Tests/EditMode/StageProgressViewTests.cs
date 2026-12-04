@@ -17,6 +17,7 @@ public sealed class StageProgressViewTests
     private Text loopLabel;
     private Text[] symbols;
     private Text[] labels;
+    private Text[] dashes;
 
     [SetUp]
     public void CreateView()
@@ -26,14 +27,16 @@ public sealed class StageProgressViewTests
 
         symbols = new Text[StageProgressView.CellCount];
         labels = new Text[StageProgressView.CellCount];
+        dashes = new Text[StageProgressView.CellCount - 1];
         for (int i = 0; i < StageProgressView.CellCount; i++)
         {
             symbols[i] = NewText(host.transform, "Symbol" + i);
             labels[i] = NewText(host.transform, "Label" + i);
+            if (i < dashes.Length) dashes[i] = NewText(host.transform, "Dash" + i);
         }
 
         view = host.AddComponent<StageProgressView>();
-        Wire(view, loopLabel, symbols, labels);
+        Wire(view, loopLabel, symbols, labels, dashes);
     }
 
     [TearDown]
@@ -45,6 +48,7 @@ public sealed class StageProgressViewTests
         loopLabel = null;
         symbols = null;
         labels = null;
+        dashes = null;
     }
 
     // ------------------------------------------------------------------ 编号
@@ -202,6 +206,36 @@ public sealed class StageProgressViewTests
     }
 
     [Test]
+    public void SetVisibleFalseAlsoHidesLoopLabel()
+    {
+        // LoopLabel 在场景里是 Progress 的**兄弟**节点（StageBar/LoopLabel），
+        // 只关 Progress 会出现「没有符号但还挂着远征编号」的错位。
+        view.Apply(Snapshot(running: true, room: 0, atGate: false, floor: 1, count: 3));
+        Assert.That(loopLabel.gameObject.activeSelf, Is.True, "前置：运行时编号应可见。");
+
+        view.SetVisible(false);
+
+        Assert.That(loopLabel.gameObject.activeSelf, Is.False,
+            "SetVisible(false) 必须同时隐藏兄弟节点 LoopLabel。");
+        for (int i = 0; i < StageProgressView.CellCount; i++)
+        {
+            Assert.That(symbols[i].gameObject.activeSelf, Is.False, $"符号 {i} 必须一并隐藏。");
+            Assert.That(labels[i].gameObject.activeSelf, Is.False, $"标签 {i} 必须一并隐藏。");
+        }
+    }
+
+    [Test]
+    public void SetVisibleTrueShowsLoopLabelAgain()
+    {
+        view.Apply(Snapshot(running: true, room: 0, atGate: false, floor: 1, count: 3));
+        view.SetVisible(false);
+        view.SetVisible(true);
+
+        Assert.That(loopLabel.gameObject.activeSelf, Is.True, "重新显示必须带回编号。");
+        Assert.That(view.IsShown, Is.True);
+    }
+
+    [Test]
     public void RunningShowsGroup()
     {
         view.Apply(Snapshot(running: true, room: 0, atGate: false, floor: 1, count: 1));
@@ -219,6 +253,224 @@ public sealed class StageProgressViewTests
 
         Assert.That(done, Is.Not.EqualTo(pending), "已完成符号必须区别于未挑战。");
         Assert.That(active, Is.Not.EqualTo(pending), "进行中符号必须区别于未挑战。");
+    }
+
+    // ------------------------------------------------------------------ 缩放（当前关卡 1.0、其余 0.5）
+
+    [Test]
+    public void ActiveCellUsesActiveScaleOthersInactive()
+    {
+        view.Apply(Snapshot(running: true, room: 2, atGate: false, floor: 1, count: 1));
+
+        Assert.That(view.CellState(2), Is.EqualTo(StageCellState.Active));
+        Assert.That(labels[2].rectTransform.localScale.x, Is.EqualTo(0.75f).Within(0.001f),
+            "当前关卡的标签必须 0.75 正常显示。");
+        Assert.That(symbols[2].rectTransform.localScale.x, Is.EqualTo(0.75f).Within(0.001f),
+            "当前关卡的符号必须 0.75。");
+
+        for (int i = 0; i < StageProgressView.CellCount; i++)
+        {
+            if (i == 2) continue;
+            Assert.That(labels[i].rectTransform.localScale.x, Is.EqualTo(0.5f).Within(0.001f),
+                $"非当前关卡 {i} 必须保持 0.5。");
+            Assert.That(symbols[i].rectTransform.localScale.x, Is.EqualTo(0.5f).Within(0.001f),
+                $"非当前关卡符号 {i} 必须保持 0.5。");
+        }
+    }
+
+    [Test]
+    public void SwitchingActiveCellRestoresPreviousScale()
+    {
+        view.Apply(Snapshot(running: true, room: 2, atGate: false, floor: 1, count: 1));
+        Assert.That(labels[2].rectTransform.localScale.x, Is.EqualTo(0.75f).Within(0.001f));
+
+        view.Apply(Snapshot(running: true, room: 4, atGate: false, floor: 1, count: 1));
+
+        Assert.That(labels[2].rectTransform.localScale.x, Is.EqualTo(0.5f).Within(0.001f),
+            "切关后旧当前格必须回到 0.5。");
+        Assert.That(labels[4].rectTransform.localScale.x, Is.EqualTo(0.75f).Within(0.001f),
+            "切关后新的当前格必须升到 0.75。");
+    }
+
+    [Test]
+    public void DashLabelsNeverScaleWithActive()
+    {
+        view.Apply(Snapshot(running: true, room: 2, atGate: false, floor: 1, count: 1));
+
+        for (int i = 0; i < dashes.Length; i++)
+            Assert.That(dashes[i].rectTransform.localScale.x, Is.EqualTo(0.5f).Within(0.001f),
+                $"短线 {i} 不是关卡，永远 0.5，不能随 Active 放大。");
+    }
+
+    [Test]
+    public void DepthChangeRescalesAllLabels()
+    {
+        view.Apply(Snapshot(running: true, room: 4, atGate: false, floor: 1, count: 1));
+        view.Apply(Snapshot(running: true, room: 4, atGate: false, floor: 2, count: 1));
+
+        Assert.That(view.LabelText(0), Is.EqualTo("2-1"), "depth 变化后标签前缀必须跟着换。");
+        Assert.That(labels[4].rectTransform.localScale.x, Is.EqualTo(0.75f).Within(0.001f),
+            "换层后当前格仍是 0.75。");
+        Assert.That(labels[0].rectTransform.localScale.x, Is.EqualTo(0.5f).Within(0.001f));
+    }
+
+    [Test]
+    public void ScaleForStateIsPureAndMatchesFields()
+    {
+        Assert.That(StageProgressView.ScaleForState(StageCellState.Active, 0.5f, 0.75f), Is.EqualTo(0.75f));
+        Assert.That(StageProgressView.ScaleForState(StageCellState.Pending, 0.5f, 0.75f), Is.EqualTo(0.5f));
+        Assert.That(StageProgressView.ScaleForState(StageCellState.Done, 0.5f, 0.75f), Is.EqualTo(0.5f),
+            "已完成格也不是当前关卡，用 0.5。");
+    }
+
+    [Test]
+    public void BounceScalesAroundBaseNotOverwritingIt()
+    {
+        // 回弹系数必须乘在基准之上：当前格 0.75 弹回后必须回到 0.75，
+        // 绝不能落到 0.5（那是「以 Vector3.one 为起点」的老 bug）。
+        view.Apply(Snapshot(running: true, room: 2, atGate: false, floor: 1, count: 1));
+
+        float baseScale = labels[2].rectTransform.localScale.x;
+        Assert.That(baseScale, Is.EqualTo(0.75f).Within(0.001f));
+
+        // EditMode 下 Update 不跑，基准值就是稳定值；这条锁的是「基准本身没被动画覆盖」。
+        Assert.That(view.BaseScaleFor(2), Is.EqualTo(0.75f).Within(0.001f), "当前格基准必须是 0.75。");
+        Assert.That(view.BaseScaleFor(0), Is.EqualTo(0.5f).Within(0.001f), "非当前格基准必须是 0.5。");
+    }
+
+    // ------------------------------------------------------------------ 状态机
+
+    [Test]
+    public void FirstApplySettlesInstantly()
+    {
+        view.Apply(Snapshot(running: true, room: 0, atGate: false, floor: 1, count: 1));
+
+        Assert.That(view.State, Is.EqualTo(StageProgressVisualState.Settled), "首帧不播过渡，直接稳定。");
+        Assert.That(view.IsAnimating, Is.False, "首帧不得留下进行中的插值。");
+    }
+
+    [Test]
+    public void AdjacentMoveEntersTransitioning()
+    {
+        view.Apply(Snapshot(running: true, room: 1, atGate: false, floor: 1, count: 1));
+        view.Apply(Snapshot(running: true, room: 2, atGate: false, floor: 1, count: 1));
+
+        Assert.That(view.State, Is.EqualTo(StageProgressVisualState.Transitioning), "相邻切关必须走过渡。");
+        Assert.That(view.IsAnimating, Is.True);
+    }
+
+    [Test]
+    public void JumpingCellsSnapsWithoutAnimation()
+    {
+        view.Apply(Snapshot(running: true, room: 0, atGate: false, floor: 1, count: 1));
+        view.Apply(Snapshot(running: true, room: 3, atGate: false, floor: 1, count: 1));
+
+        Assert.That(view.State, Is.EqualTo(StageProgressVisualState.Settled), "跨格跳变必须瞬时。");
+        Assert.That(view.IsAnimating, Is.False, "瞬时切换后不得留进行中的插值。");
+        Assert.That(labels[3].rectTransform.localScale.x, Is.EqualTo(0.75f).Within(0.001f),
+            "瞬时切换必须直接落到最终缩放。");
+        Assert.That(labels[0].rectTransform.localScale.x, Is.EqualTo(0.5f).Within(0.001f));
+    }
+
+    [Test]
+    public void DepthChangeSnapsWithoutAnimation()
+    {
+        view.Apply(Snapshot(running: true, room: 4, atGate: false, floor: 1, count: 1));
+        view.Apply(Snapshot(running: true, room: 4, atGate: false, floor: 2, count: 1));
+
+        Assert.That(view.State, Is.EqualTo(StageProgressVisualState.Settled), "换层必须瞬时。");
+        Assert.That(view.IsAnimating, Is.False);
+    }
+
+    [Test]
+    public void HidingResetsToIdleAndRevealSnaps()
+    {
+        view.Apply(Snapshot(running: true, room: 1, atGate: false, floor: 1, count: 1));
+        view.SetVisible(false);
+
+        Assert.That(view.State, Is.EqualTo(StageProgressVisualState.Idle), "隐藏后回到 Idle。");
+        Assert.That(view.IsAnimating, Is.False);
+
+        view.SetVisible(true);
+        view.Apply(Snapshot(running: true, room: 2, atGate: false, floor: 1, count: 1));
+
+        Assert.That(view.State, Is.EqualTo(StageProgressVisualState.Settled),
+            "重新显示后的第一次 Apply 必须瞬时（不复用上次的过渡状态）。");
+        Assert.That(view.IsAnimating, Is.False);
+    }
+
+    [Test]
+    public void DashScaleStaysFlatAcrossTransition()
+    {
+        view.Apply(Snapshot(running: true, room: 1, atGate: false, floor: 1, count: 1));
+        view.Apply(Snapshot(running: true, room: 2, atGate: false, floor: 1, count: 1));
+
+        for (int i = 0; i < dashes.Length; i++)
+            Assert.That(dashes[i].rectTransform.localScale.x, Is.EqualTo(view.DashScale).Within(0.001f),
+                $"过渡中短线 {i} 必须保持 {view.DashScale}，不能跟着放大。");
+    }
+
+    // ------------------------------------------------------------------ 幂等（战斗中掉血不得重放动画）
+
+    [Test]
+    public void RepeatedApplyWithSameLookIsNoOp()
+    {
+        // 回归：战斗中 run.health / enemyHealth 几乎每帧变化 → 组合根每帧 Apply。
+        // 视觉输入没变时必须完全 no-op，否则轻回弹会一直重播。
+        view.Apply(Snapshot(running: true, room: 2, atGate: false, floor: 1, count: 1, heroHp: 1000));
+        int refreshes = view.RefreshCount;
+        var state = view.State;
+        float scale = labels[2].rectTransform.localScale.x;
+
+        for (int hp = 999; hp > 900; hp--)
+        {
+            view.Apply(Snapshot(running: true, room: 2, atGate: false, floor: 1, count: 1, heroHp: hp,
+                enemyHp: hp * 3));
+        }
+
+        Assert.That(view.RefreshCount, Is.EqualTo(refreshes),
+            "视觉相关字段没变时，重复 Apply 必须不改动画面（不掉血就重放动画）。");
+        Assert.That(view.State, Is.EqualTo(state), "重复 Apply 不得迁移状态机。");
+        Assert.That(view.IsAnimating, Is.False, "重复 Apply 不得启动过渡。");
+        Assert.That(labels[2].rectTransform.localScale.x, Is.EqualTo(scale).Within(0.001f),
+            "重复 Apply 不得改 scale。");
+    }
+
+    [Test]
+    public void RepeatedApplyDuringTransitionDoesNotRestartIt()
+    {
+        view.Apply(Snapshot(running: true, room: 1, atGate: false, floor: 1, count: 1));
+        view.Apply(Snapshot(running: true, room: 2, atGate: false, floor: 1, count: 1));
+        Assert.That(view.State, Is.EqualTo(StageProgressVisualState.Transitioning), "前置：相邻切关进入过渡。");
+
+        // 过渡中掉血：不能把 Transitioning 打断成重新开播 / 或落回 Settled。
+        view.Apply(Snapshot(running: true, room: 2, atGate: false, floor: 1, count: 1, heroHp: 500));
+        Assert.That(view.State, Is.EqualTo(StageProgressVisualState.Transitioning),
+            "过渡中相同视觉输入不得重启或中断过渡。");
+    }
+
+    [Test]
+    public void VisualFieldChangeStillRefreshes()
+    {
+        // 反证：真的改关卡（room 变化）必须照常刷新一次。
+        view.Apply(Snapshot(running: true, room: 1, atGate: false, floor: 1, count: 1));
+        int before = view.RefreshCount;
+        view.Apply(Snapshot(running: true, room: 2, atGate: false, floor: 1, count: 1));
+        Assert.That(view.RefreshCount, Is.EqualTo(before + 1), "room 变化必须真的刷新。");
+    }
+
+    [Test]
+    public void StageProgressLookEquivalentIgnoresNothingVisual()
+    {
+        var a = new StageProgressLook(3, 2, 4, false);
+        var same = new StageProgressLook(3, 2, 4, false);
+        Assert.That(a.EquivalentTo(same), Is.True);
+        Assert.That(a.Equals(same), Is.True);
+
+        Assert.That(a.EquivalentTo(new StageProgressLook(4, 2, 4, false)), Is.False, "远征编号变化必须不等价。");
+        Assert.That(a.EquivalentTo(new StageProgressLook(3, 3, 4, false)), Is.False, "depth 变化必须不等价。");
+        Assert.That(a.EquivalentTo(new StageProgressLook(3, 2, 3, false)), Is.False, "room 变化必须不等价。");
+        Assert.That(a.EquivalentTo(new StageProgressLook(3, 2, 4, true)), Is.False, "atGate 变化必须不等价。");
     }
 
     // ------------------------------------------------------------------ 缺引用
@@ -251,7 +503,8 @@ public sealed class StageProgressViewTests
         return go.GetComponent<Text>();
     }
 
-    private static void Wire(StageProgressView target, Text loop, Text[] symbolRow, Text[] labelRow)
+    private static void Wire(StageProgressView target, Text loop, Text[] symbolRow, Text[] labelRow,
+        Text[] dashRow = null)
     {
         var serialized = new SerializedObject(target);
 
@@ -267,10 +520,19 @@ public sealed class StageProgressViewTests
         for (int i = 0; i < labelRow.Length; i++)
             labelProp.GetArrayElementAtIndex(i).objectReferenceValue = labelRow[i];
 
+        if (dashRow != null)
+        {
+            var dashProp = serialized.FindProperty("dashLabels");
+            dashProp.arraySize = dashRow.Length;
+            for (int i = 0; i < dashRow.Length; i++)
+                dashProp.GetArrayElementAtIndex(i).objectReferenceValue = dashRow[i];
+        }
+
         serialized.ApplyModifiedPropertiesWithoutUndo();
     }
 
-    private static P1View.P1Snapshot Snapshot(bool running, int room, bool atGate, int floor, int count) =>
+    private static P1View.P1Snapshot Snapshot(bool running, int room, bool atGate, int floor, int count,
+        int heroHp = 1000, int enemyHp = 1000) =>
         new()
         {
             Running = running,
@@ -280,7 +542,9 @@ public sealed class StageProgressViewTests
             Chapter = floor,
             Rooms = StageProgressView.CellCount,
             ExpeditionCount = count,
-            HeroHp = 1000,
-            HeroMaxHp = 1000
+            HeroHp = heroHp,
+            HeroMaxHp = 1000,
+            EnemyHp = enemyHp,
+            EnemyMaxHp = 1000
         };
 }

@@ -55,9 +55,18 @@ namespace ExpeditionAnew.Core
         public int maxMoments = 24, preferenceMultiplier = 2;
     }
 
+    /// <summary>自动决策展示常量：风险与门槛之差换算成继续概率时的增益。</summary>
+    public sealed class DecisionTuning
+    {
+        public float probabilityGain = 2f;
+    }
+
     public sealed class DailyExpeditionRules
     {
-        public int bagCapacity, warehouseCapacity, bagPerLevel, warehousePerLevel, capacityLevelLimit;
+        // 容量默认值：JSON 缺省时用这里的值，与 UI 网格的兜底容量一致（背包 50 / 仓库 1000）。
+        public int bagCapacity = StorageCapacityDefaults.Bag;
+        public int warehouseCapacity = StorageCapacityDefaults.Warehouse;
+        public int bagPerLevel, warehousePerLevel, capacityLevelLimit;
         public int trainingLevelLimit, initialSupplyLimit, potionsPerRun, potionPrice;
         public double trainingBonus, defenseConstant, floorGrowth, bossWeight, averageItemValue;
         public double[] roomScale;
@@ -72,6 +81,7 @@ namespace ExpeditionAnew.Core
         public DropTuning drop = new DropTuning();
         public RatingTuning rating = new RatingTuning();
         public LootTuning loot = new LootTuning();
+        public DecisionTuning decision = new DecisionTuning();
 
         /// <summary>JSON 缺段时补上默认实例，避免反序列化把新段留成 null。</summary>
         internal void ApplyDefaults()
@@ -81,6 +91,7 @@ namespace ExpeditionAnew.Core
             drop ??= new DropTuning();
             rating ??= new RatingTuning();
             loot ??= new LootTuning();
+            decision ??= new DecisionTuning();
         }
 
         internal void Validate(int roomCount, System.Collections.Generic.Dictionary<string, ExpeditionRules.Item> catalog)
@@ -112,7 +123,8 @@ namespace ExpeditionAnew.Core
             !Positive(rating.potionHpDivisor) || !Positive(rating.difficultyDivisor) ||
             !Positive(rating.floorDivisor) || rating.hpWeight < 0 || rating.ratingWeight < 0 ||
             rating.minFloorDifficulty < 0 ||
-            loot.maxMoments < 0 || loot.preferenceMultiplier < 0;
+            loot.maxMoments < 0 || loot.preferenceMultiplier < 0 ||
+            !(decision.probabilityGain >= 0f) || float.IsInfinity(decision.probabilityGain);
 
         private static bool Positive(double number) => number > 0 && !double.IsInfinity(number);
 

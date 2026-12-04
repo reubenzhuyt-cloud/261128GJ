@@ -1,5 +1,50 @@
 namespace ExpeditionAnew.UI
 {
+    /// <summary>
+    /// 进度块的**视觉相关输入**签名：只有这几个字段会改变画面。
+    ///
+    /// 血量 / 护甲 / 敌人血量 / 金币等每帧都会变的字段刻意不在其中 ——
+    /// 战斗里 <c>GameBootstrapper.Refresh</c> 几乎每帧都会重新 <c>Apply</c>，
+    /// 用本签名挡住「关卡没变」的重复刷新，才不会把轻回弹重复播放。
+    /// </summary>
+    public readonly struct StageProgressLook
+    {
+        /// <summary>「远征 #NN」编号（已钳到 1 基）。</summary>
+        public readonly int expeditionCount;
+
+        /// <summary>大关号，决定 5 个标签的前缀。</summary>
+        public readonly int depth;
+
+        /// <summary>0 基房号，决定 5 格的三态。</summary>
+        public readonly int room;
+
+        /// <summary>是否站在首领门后（首领格转 Done）。</summary>
+        public readonly bool atGate;
+
+        public StageProgressLook(int expeditionCount, int depth, int room, bool atGate)
+        {
+            this.expeditionCount = expeditionCount;
+            this.depth = depth;
+            this.room = room;
+            this.atGate = atGate;
+        }
+
+        /// <summary>视觉上完全等价（不比较与渲染无关的字段，本结构里也没有这类字段）。</summary>
+        public bool EquivalentTo(in StageProgressLook other) =>
+            expeditionCount == other.expeditionCount &&
+            depth == other.depth &&
+            room == other.room &&
+            atGate == other.atGate;
+
+        /// <summary>值相等语义：与 <see cref="EquivalentTo"/> 同义。</summary>
+        public bool Equals(StageProgressLook other) => EquivalentTo(other);
+
+        public override bool Equals(object obj) => obj is StageProgressLook other && EquivalentTo(other);
+
+        public override int GetHashCode() =>
+            expeditionCount ^ (depth << 3) ^ (room << 7) ^ (atGate ? 1 << 11 : 0);
+    }
+
     /// <summary>关卡进度格的状态。只由 <see cref="StageProgressState.Resolve"/> 计算，视图不自己发明状态。</summary>
     public enum StageCellState
     {

@@ -79,14 +79,12 @@ namespace ExpeditionAnew.UI
             [Tooltip("怪物本体渲染器。代码**不会**改它的颜色，只做显示/隐藏。")]
             public Renderer body;
 
-            [Tooltip("可选：本体上的帧动画机。本类目前不驱动它（受击动画已移除）。")]
+            [Tooltip("可选：本体上的帧动画机。本类只换库 + 播 idle/attack/hit，不建对象。")]
             public SpriteFrameAnimator animator;
 
             [Tooltip("可选：该槽位脚下血条（Background + Fill + Trail）。")]
             public BarView bar;
-        }
-
-        [Header("场景槽位（禁止运行时创建）")]
+        }        [Header("场景槽位（禁止运行时创建）")]
         [Tooltip("下标即房间内怪物下标。必须按顺序引用 /Game/P1/Enemy1、Enemy1 (1)、Enemy1 (2)。")]
         [SerializeField] private MonsterSlot[] slots = Array.Empty<MonsterSlot>();
 
@@ -128,9 +126,29 @@ namespace ExpeditionAnew.UI
         [Tooltip("死亡后延迟隐藏槽位的秒数（先让残影停一下，再 SetActive(false)）。")]
         [SerializeField] private float deathHoldSeconds = 0.5f;
 
-        [Header("玩家动画")]
+        [Header("怪物外观池")]
+        [Tooltip("怪物外观池（5 种怪物各一套 clip）。为空时槽位不播帧动画，只做显隐与血条。")]
+        [SerializeField] private MonsterAppearanceList monsterAppearances;
+
+        [Tooltip("怪物外观抽签种子。0 表示按本局远征 id 派生；测试可注入固定值以复现。")]
+        [SerializeField] private int monsterSeed;
+
+        [Tooltip("怪物动画 clip id：站立（循环）。")]
+        [SerializeField] private string monsterIdleClip = "idle";
+
+        [Tooltip("怪物动画 clip id：攻击（单次，播完回站立）。")]
+        [SerializeField] private string monsterAttackClip = "attack";
+
+        [Tooltip("怪物动画 clip id：受击（单次，播完回站立）。")]
+        [SerializeField] private string monsterHitClip = "hit";
+
+        [Header("主角动画")]
         [Tooltip("玩家根节点上的状态机（Bootstrap 注入或场景引用）。只驱动 Attack。")]
         [SerializeField] private PlayerAnimationStateMachine playerMachine;
+
+        [Header("跳字（伤害/掉落）")]
+        [Tooltip("跳字池。为空时跳过所有跳字表现（只打一条告警），战斗逻辑不受影响。")]
+        [SerializeField] private FloatingTextSpawner floatingText;
 
         private readonly float[] slotHideAt = new float[MaxSlots];
         private readonly bool[] slotVisible = new bool[MaxSlots];
@@ -144,6 +162,15 @@ namespace ExpeditionAnew.UI
 
         private int targetIndex;
         private int aliveCount;
+
+        /// <summary>本局 3 个槽位各自的外观下标（由 <see cref="MonsterPoolMath"/> 抽取）。</summary>
+        private int[] slotAppearance = Array.Empty<int>();
+
+        /// <summary>已经在槽位上生效的外观下标；-1 表示还没绑过。</summary>
+        private int[] slotBoundAppearance = Array.Empty<int>();
+
+        /// <summary>本局第几趟（RunStarted 计一次），参与抽签种子，避免每趟都是同一组怪。</summary>
+        private int runSerial;
 
         private bool warnedMissingSlots;
         private bool warnedMissingHeroBar;
@@ -173,12 +200,50 @@ namespace ExpeditionAnew.UI
             if (!playerMachine) WarnMissingMachine();
         }
 
+        /// <summary>
+        /// 注入怪物外观池与抽签种子。种子固定时同一局抽到的三种怪可复现；
+        /// 传 0 表示由 <see cref="BattleStageView"/> 按趟次派生（每趟不同、单局内稳定）。
+        /// </summary>
+        public void BindMonsterPool(MonsterAppearanceList pool, int seed = 0)
+        {
+            monsterAppearances = pool;
+            monsterSeed = seed;
+            slotBoundAppearance = Array.Empty<int>();
+
+            if (pool == null)
+                GameLog.WarnAlways(LogCategory.Animation,
+                    "[BattleStageView] 没有 MonsterAppearanceList，怪物帧动画已跳过（只保留显隐与血条）。");
+        }
+
+        /// <summary>本局抽签结果（下标数组，长度 = 可见槽位数）。未开局时为空。</summary>
+        public int[] SlotAppearances => slotAppearance ?? Array.Empty<int>();
+
         /// <summary>注入 tween 门面（Bootstrap 从 P1 页的 <c>IUiTween</c> 提供者传入）。</summary>
         public void BindTween(IUiTween provider)
         {
             tween = provider;
             tweenResolved = true;
         }
+
+        /// <summary>
+        /// 注入跳字池与掉落 id→名字解析器。Bootstrap 在装配时调用，
+        /// 让 UI 层不必持有规则目录（层级约束：UI 可引用 Data，但不该自己构造规则）。
+        /// </summary>
+        public void BindFloatingText(FloatingTextSpawner spawner,
+            System.Func<string, string> resolveName = null,
+            System.Func<string, int> resolveRarity = null)
+        {
+            floatingText = spawner;
+            dropNameResolver = resolveName;
+            dropRarityResolver = resolveRarity;
+
+            if (!floatingText)
+                GameLog.WarnAlways(LogCategory.Combat,
+                    "[BattleStageView] 没有 FloatingTextSpawner，伤害/掉落跳字已跳过。");
+        }
+
+        private System.Func<string, string> dropNameResolver;
+        private System.Func<string, int> dropRarityResolver;
 
         /// <summary>
         /// 消费一段战斗事件。按发生顺序逐条处理。
@@ -202,23 +267,37 @@ namespace ExpeditionAnew.UI
                     targetIndex = 0;
                     aliveCount = evt.EnemyCount;
                     Array.Clear(slotHideAt, 0, slotHideAt.Length);
+                    if (evt.Type == CombatEventType.RunStarted)
+                    {
+                        runSerial++;
+                        RollAppearances(log: true);
+                    }
                     break;
 
                 case CombatEventType.HeroAttacked:
                     PlayAttack();
                     targetIndex = evt.TargetIndex;
                     ApplyEnemyHp(evt.TargetIndex, evt.EnemyHp, evt.EnemyMaxHp);
+                    PlaySlotAnimation(evt.TargetIndex, monsterHitClip);
+                    ShowDamageFloat(evt);
                     break;
 
                 case CombatEventType.EnemyKilled:
                     targetIndex = evt.EnemyIndex;
                     aliveCount = evt.AliveCount;
+                    ShowDropFloat(evt);
                     KillSlot(evt.TargetIndex);
                     break;
 
                 case CombatEventType.EnemyAttacked:
                     // 受击反馈只靠血条；不播主角受击动画。
+                    PlayLiveSlotsAttack(evt.AliveCount);
                     ApplyHeroHp(evt.HeroHp, evt.HeroMaxHp, evt.Damage);
+                    break;
+
+                case CombatEventType.PotionUsed:
+                    PlayDrink();
+                    ApplyHeroHp(evt.HeroHp, evt.HeroMaxHp, 0);
                     break;
 
                 case CombatEventType.AtGate:
@@ -346,6 +425,8 @@ namespace ExpeditionAnew.UI
             slotVisible[index] = show;
             if (!show) return;
 
+            BindSlotAppearance(index);
+
             // 默认不写任何 Transform（场景摆放优先），也不改写颜色/旋转/缩放。
             // 仅当显式打开 autoLayout 时才按数值排布槽位与脚下血条。
             if (autoLayout) LayoutSlot(index, slot);
@@ -411,6 +492,52 @@ namespace ExpeditionAnew.UI
             ApplySlotBar(index, slot, ratio, index == targetIndex);
         }
 
+        // ------------------------------------------------------------------ 跳字（伤害 / 掉落）
+
+        /// <summary>
+        /// 伤害跳字：位置取被击那只怪的世界坐标 + 头顶偏移。
+        /// 没有跳字池时静默跳过（装配期已有一条告警），不阻断战斗。
+        /// </summary>
+        private void ShowDamageFloat(in CombatEvent evt)
+        {
+            if (!floatingText) return;
+            if (evt.Damage <= 0) return;
+
+            Vector3 world = SlotWorldPosition(evt.TargetIndex);
+            GameLog.Combat(evt.Sequence,
+                $"FloatDamage slot={evt.TargetIndex} world=({world.x:0.00},{world.y:0.00},{world.z:0.00}) " +
+                $"dmg={evt.Damage} crit={evt.Crit}");
+            floatingText.ShowDamage(world, evt.Damage, evt.Crit);
+        }
+
+        /// <summary>
+        /// 掉落跳字：`EnemyKilled.Detail` 里是 `id×N` 形态的串，交给 spawner 逐条错开播放，
+        /// id→名字与稀有度由 Bootstrap 注入的解析器提供。
+        /// </summary>
+        private void ShowDropFloat(in CombatEvent evt)
+        {
+            if (!floatingText) return;
+            if (string.IsNullOrWhiteSpace(evt.Detail)) return;
+
+            Vector3 world = SlotWorldPosition(evt.TargetIndex);
+            GameLog.Combat(evt.Sequence,
+                $"FloatDrop  slot={evt.TargetIndex} world=({world.x:0.00},{world.y:0.00},{world.z:0.00}) " +
+                $"detail=\"{evt.Detail}\"");
+            floatingText.ShowDrop(world, evt.Detail, dropNameResolver, dropRarityResolver);
+        }
+
+        /// <summary>取槽位根的世界坐标；拿不到时退回本组件位置（至少不会飞到原点）。</summary>
+        private Vector3 SlotWorldPosition(int index)
+        {
+            if (index >= 0 && index < SlotCount && index < MaxSlots)
+            {
+                var slot = slots[index];
+                if (slot != null && slot.root) return slot.root.transform.position;
+            }
+
+            return transform.position;
+        }
+
         /// <summary>死亡：血条先归零并留 trail 残影，<see cref="deathHoldSeconds"/> 后才隐藏槽位。</summary>
         private void KillSlot(int index)
         {
@@ -420,7 +547,6 @@ namespace ExpeditionAnew.UI
 
             ApplySlotBar(index, slot, 0f, false);
             slotHideAt[index] = Time.unscaledTime + Mathf.Max(0f, deathHoldSeconds);
-            aliveCount = Mathf.Max(0, aliveCount - 0);
             GameLog.Combat($"[Combat] kill slot={index} hideAt={slotHideAt[index]:0.00}");
         }
 
@@ -737,6 +863,16 @@ namespace ExpeditionAnew.UI
             playerMachine.Force(PlayerAnimationState.Attack);
         }
 
+        /// <summary>
+        /// 主角喝药：由 <see cref="CombatEventType.PotionUsed"/> 驱动，播完由状态机的
+        /// <c>nextWhenFinished</c> 回到站立。
+        /// </summary>
+        public void PlayDrink()
+        {
+            if (!ResolvePlayerMachine()) return;
+            playerMachine.Force(PlayerAnimationState.Drink);
+        }
+
         private bool ResolvePlayerMachine()
         {
             if (playerMachine) return true;
@@ -750,6 +886,120 @@ namespace ExpeditionAnew.UI
             warnedMissingMachine = true;
             GameLog.WarnAlways(LogCategory.Animation,
                 "[BattleStageView] 没有 PlayerAnimationStateMachine，攻击动画已跳过。");
+        }
+
+        // ------------------------------------------------------------------ 怪物帧动画（只换库 + 播 clip）
+
+        /// <summary>
+        /// 开新一趟：按 <see cref="MonsterPoolMath"/> 从外观池里不重复地抽 <see cref="MaxSlots"/> 个外观，
+        /// 并写一条 <see cref="LogCategory.Combat"/> 记录选了哪几种怪。
+        ///
+        /// 只在 <see cref="CombatEventType.RunStarted"/> 时重抽，因此一局内三位槽位的外观稳定，
+        /// 怪被逐个击杀也不会换脸。
+        /// </summary>
+        private void RollAppearances(bool log)
+        {
+            int typeCount = monsterAppearances != null ? monsterAppearances.Count : 0;
+            if (typeCount == 0)
+            {
+                slotAppearance = Array.Empty<int>();
+                slotBoundAppearance = Array.Empty<int>();
+                return;
+            }
+
+            int baseSeed = monsterSeed != 0 ? unchecked(monsterSeed + runSerial - 1) : unchecked(runSerial * 7919 + 13);
+            slotAppearance = MonsterPoolMath.Pick(typeCount, MaxSlots, baseSeed);
+            slotBoundAppearance = new int[MaxSlots];
+            for (int i = 0; i < slotBoundAppearance.Length; i++) slotBoundAppearance[i] = -1;
+
+            if (!log) return;
+
+            var names = new string[slotAppearance.Length];
+            for (int i = 0; i < slotAppearance.Length; i++) names[i] = monsterAppearances.IdAt(slotAppearance[i]);
+
+            GameLog.Combat(
+                $"怪物外观池 seed={baseSeed} typeCount={typeCount} slots=[{string.Join(",", names)}]");
+        }
+
+        /// <summary>
+        /// 让槽位 <paramref name="index"/> 显示它抽到的外观：只调 <see cref="SpriteFrameAnimator.SetLibrary"/>
+        /// 换库并播站立。同一外观已绑过则直接复用（SetLibrary 幂等），故快照/事件重复调用不会闪帧。
+        /// </summary>
+        private void BindSlotAppearance(int index)
+        {
+            if (index < 0 || index >= SlotCount || index >= MaxSlots) return;
+            if (monsterAppearances == null || index >= slotAppearance.Length) return;
+
+            var slot = slots[index];
+            if (slot == null || !slot.animator) return;
+
+            int appearance = slotAppearance[index];
+            if (index < slotBoundAppearance.Length && slotBoundAppearance[index] == appearance) return;
+
+            if (!monsterAppearances.TryGetLibrary(appearance, out SpriteAnimationLibrary library))
+            {
+                WarnSlotAnimatorOnce(index, "外观池里没有可用的动画库。");
+                return;
+            }
+
+            slot.animator.SetLibrary(library);
+            if (index < slotBoundAppearance.Length) slotBoundAppearance[index] = appearance;
+
+            if (!string.IsNullOrEmpty(monsterIdleClip))
+                slot.animator.Play(monsterIdleClip, restart: true);
+        }
+
+        /// <summary>给某个槽位播一次性 clip，播完自动回到站立（由 clip 的完成事件驱动）。</summary>
+        private void PlaySlotAnimation(int index, string clipId, bool restart = true)
+        {
+            if (index < 0 || index >= SlotCount || index >= MaxSlots) return;
+            if (string.IsNullOrEmpty(clipId)) return;
+
+            var slot = slots[index];
+            if (slot == null || !slot.animator) return;
+            if (slot.root && !slot.root.activeSelf) return;
+
+            BindSlotAppearance(index);
+            slot.animator.PlayOnce(clipId, restart, () => ReturnSlotToIdle(index));
+        }
+
+        /// <summary>一次性动画播完：回到站立。槽位已隐藏时不再启动循环，避免看不见的画布还在跑。</summary>
+        private void ReturnSlotToIdle(int index)
+        {
+            if (index < 0 || index >= SlotCount || index >= MaxSlots) return;
+
+            var slot = slots[index];
+            if (slot == null || !slot.animator) return;
+            if (slot.root && !slot.root.activeSelf) return;
+
+            if (!string.IsNullOrEmpty(monsterIdleClip))
+                slot.animator.Play(monsterIdleClip);
+        }
+
+        /// <summary>
+        /// 怪物出手：存活的那几只各播一次攻击。存活数量从 <c>EnemyAttacked.AliveCount</c> 来，
+        /// 因为事件本身只带「当前目标」下标。
+        /// </summary>
+        private void PlayLiveSlotsAttack(int aliveCountFromEvent)
+        {
+            int alive = Mathf.Clamp(aliveCountFromEvent, 0, MaxSlots);
+            int first = Mathf.Clamp(targetIndex, 0, MaxSlots);
+            int last = Mathf.Min(SlotCount, MaxSlots);
+
+            // 存活怪 = 从当前目标游标开始的后 alive 只（与远征的「前 N 只已被击杀」语义一致）。
+            for (int offset = 0; offset < alive; offset++)
+            {
+                int index = first + offset;
+                if (index >= last) break;
+                PlaySlotAnimation(index, monsterAttackClip);
+            }
+        }
+
+        private void WarnSlotAnimatorOnce(int index, string reason)
+        {
+            if (!warnedSlotAnimators.Add(index)) return;
+            GameLog.Error(LogCategory.Animation,
+                $"BattleStageView.slots[{index}] 的怪物动画已跳过：{reason}");
         }
     }
 }

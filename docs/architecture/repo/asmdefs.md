@@ -1,6 +1,6 @@
 # Assembly Definitions
 
-> last-verified: abaced3 @ 2026-12-04
+> last-verified: 工作区(未提交) @ 2026-12-04
 
 ## 职责范围
 记录运行时、编辑器与测试程序集的名称、引用边与平台限制，用于校验单向依赖。不负责目录路径语义（见 repo/layout.md），不负责第三方程序集（见 repo/third-party.md）。
@@ -8,6 +8,7 @@
 ## 关键路径
 - `261128GJ/Assets/Scripts/Core/Expedition.Core.asmdef`
 - `261128GJ/Assets/Scripts/Data/Expedition.Data.asmdef`
+- `261128GJ/Assets/Scripts/Rendering/Expedition.Rendering.asmdef`
 - `261128GJ/Assets/Scripts/Gameplay/Expedition.Gameplay.asmdef`
 - `261128GJ/Assets/Scripts/UI/Expedition.UI.asmdef`
 - `261128GJ/Assets/Scripts/Bootstrap/Expedition.Bootstrap.asmdef`
@@ -20,6 +21,7 @@
 ## 核心符号
 - `Expedition.Core` (`Expedition.Core.asmdef`) — `rootNamespace: ExpeditionAnew.Core`，`references: []`；允许 BCL + Newtonsoft（仅序列化）。
 - `Expedition.Data` (`Expedition.Data.asmdef`) — → `Expedition.Core`；SO 物品定义与目录在此。
+- `Expedition.Rendering` (`Expedition.Rendering.asmdef:2`) — `rootNamespace: ExpeditionAnew.Rendering`，`references: [Unity.RenderPipelines.Universal.Runtime, Unity.RenderPipelines.Core.Runtime]`，`autoReferenced: false`；水倒影管线，见 `rendering/water-reflection.md`。不引用 Core/Data/Gameplay/UI/Bootstrap。
 - `Expedition.Gameplay` (`Expedition.Gameplay.asmdef`) — → Core、Data；`ProfileStore` 是唯一文件 I/O。
 - `Expedition.UI` (`Expedition.UI.asmdef`) — → Core、Data、Gameplay、Unity.ugui、XTween.Runtime、**Unity.InputSystem**（`.meta` GUID `06d838522c3c72d46a2ce5a308b943c8` 由旧 `Expedition.Navigation` 沿用）；`Scripts/UI/Audio/*.cs` 在此程序集内，使用 `UnityEngine.Audio` 不需要新增引用边。
 - `Expedition.Bootstrap` (`Expedition.Bootstrap.asmdef`) — → Core、Data、Gameplay、UI、Unity.ugui；含 `GameBootstrapper.cs`、`SnapshotMapper.cs`。
@@ -29,10 +31,10 @@
 
 ## 依赖关系
 - 上游: repo/layout.md（决定目录与层边界）。
-- 下游: core/*、data/*、gameplay/*、ui/*、bootstrap/*、tests/* 的引用合法性。
+- 下游: core/*、data/*、rendering/*、gameplay/*、ui/*、bootstrap/*、tests/* 的引用合法性。
 
 ## 数据与配置
-- 五个运行时程序集按 Core → Data → Gameplay → UI → Bootstrap 单向排列；不存在反向边或同层互引。
+- 六个运行时程序集按 Core → Data → Rendering → Gameplay → UI → Bootstrap 排列；Rendering 与 Gameplay 同为 Data 下游、彼此不互引；不存在反向边或同层互引。
 - 测试程序集可引用所有运行时层，运行时层不得引用测试；`Expedition.Editor` 为 Editor-only 工具程序集，不进入 Player。
 
 ## 已知约束 / 坑

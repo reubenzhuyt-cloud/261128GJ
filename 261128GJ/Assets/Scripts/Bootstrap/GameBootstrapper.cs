@@ -5,6 +5,7 @@ using ExpeditionAnew.Core;
 using ExpeditionAnew.Data;
 using ExpeditionAnew.Gameplay;
 using ExpeditionAnew.UI;
+using ExpeditionAnew.UI.Audio;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -50,13 +51,29 @@ namespace ExpeditionAnew.Bootstrap
         [Tooltip("P1 世界层的战斗表现（场景里的 Enemy1..3 + 血条）。必须由场景引用注入，缺失时报错并跳过。")]
         [SerializeField] private BattleStageView battleStage;
 
+        [Tooltip("跳字池（伤害/掉落）。为空的场景引用时只告警并跳过跳字，战斗逻辑照常。")]
+        [SerializeField] private FloatingTextSpawner floatingText;
+
+        [Tooltip("怪物外观池（5 种怪物各一套 idle/attack/hit）。为空时怪物不播帧动画，只保留显隐与血条。")]
+        [SerializeField] private MonsterAppearanceList monsterAppearancePool;
+
         [Tooltip("兜底世界层用：世界根（Game/P1..P3）所在层级里的相机。为空时从 Bootstrapper 根节点找 Game。")]
         [SerializeField] private Camera worldCamera;
+
+        [Tooltip("音频服务（BGM + 音效）。为空时只告警一次并跳过全部音频。")]
+        [SerializeField] private AudioService audio;
 
         [Header("弹层")]
         [SerializeField] private ItemDetailSheet itemSheet;
         [SerializeField] private CompareSheet compareSheet;
         [SerializeField] private SettlementSheet settlementSheet;
+
+        [Header("自动决策")]
+        [Tooltip("「自动决策模型撤离概率」读数（StageBar 内）。为空时只跳过这一行。")]
+        [SerializeField] private DecisionRateView decisionRate;
+
+        [Tooltip("右侧策略侧拉栏（RightPanel）。为空时侧拉栏功能整体停用。")]
+        [SerializeField] private StrategyPanelView strategyPanel;
 
         [Header("根节点")]
         [SerializeField] private CanvasGroup rootGroup;
@@ -79,6 +96,9 @@ namespace ExpeditionAnew.Bootstrap
         private bool shownRunning;
         private bool clearSaveArmed;
         private string saveStatus = "已载入";
+
+        /// <summary>下一次 <see cref="OnPageChanged"/> 不播 UiPage：圆点跳转已经在 <see cref="CmdGoToPage"/> 播过 UiClick。</summary>
+        private bool suppressNextPageSfx;
 
         /// <summary>已消费到的战斗事件序号。UI 只按序消费增量，不再靠快照 diff 猜事件。</summary>
         private long consumedCombatSequence;
@@ -128,6 +148,8 @@ namespace ExpeditionAnew.Bootstrap
             Save();
             initialized = true;
             Refresh(true);
+            ApplyAudioProfile();
+            if (audio) audio.RequestBgm(BgmState.Explore);
         }
         private void OnDestroy()
         {
@@ -153,6 +175,10 @@ namespace ExpeditionAnew.Bootstrap
                 settlementSheet.HomeClicked -= OnSettlementHome;
                 settlementSheet.RestartClicked -= OnSettlementRestart;
             }
+            if (p1 && p1.GoldPill) p1.GoldPill.Clicked -= OnGoldPillClicked;
+            if (strategyPanel) strategyPanel.PresetSelected -= OnPresetSelected;
+            var openButton = decisionRate ? decisionRate.OpenButton : null;
+            if (openButton) openButton.onClick.RemoveListener(CmdOpenStrategyPanel);
         }
 
         private void Wire()
@@ -201,7 +227,80 @@ namespace ExpeditionAnew.Bootstrap
             }
             else Warn(nameof(settlementSheet));
 
+            if (p1 && p1.GoldPill) p1.GoldPill.Clicked += OnGoldPillClicked;
+            else Warn("p1.goldPill");
+
+            WireStrategyPanel();
+
+            if (!audio) Warn(nameof(audio));
+
             WireSceneButtons();
+        }
+
+        /// <summary>
+        /// 自动决策侧拉栏接线：事件只转发到 Gameplay 的既有命令面
+        /// （<see cref="ExpeditionGame.ChangePreset"/>），不在这里复制策略规则。
+        /// </summary>
+        private void WireStrategyPanel()
+        {
+            if (strategyPanel)
+            {
+                strategyPanel.PresetSelected -= OnPresetSelected;
+                strategyPanel.PresetSelected += OnPresetSelected;
+
+                var open = decisionRate ? decisionRate.OpenButton : null;
+                if (open)
+                {
+                    open.onClick.RemoveListener(CmdOpenStrategyPanel);
+                    open.onClick.AddListener(CmdOpenStrategyPanel);
+                }
+            }
+            else
+            {
+                Warn(nameof(strategyPanel));
+            }
+
+            if (!decisionRate) Warn(nameof(decisionRate));
+        }
+
+        /// <summary>点「自动决策撤离概率」展开右侧策略侧拉栏。</summary>
+        public void CmdOpenStrategyPanel()
+        {
+            if (audio) audio.Play(SfxId.UiClick);
+            if (!strategyPanel)
+            {
+                Warn(nameof(strategyPanel));
+                return;
+            }
+
+            strategyPanel.Show();
+            BindStrategyPanel();
+        }
+
+        /// <summary>收起右侧策略侧拉栏。</summary>
+        public void CmdCloseStrategyPanel()
+        {
+            if (audio) audio.Play(SfxId.UiBack);
+            if (!strategyPanel) return;
+            strategyPanel.Hide();
+        }
+
+        /// <summary>用户点了某张预设卡片：走 Gameplay 的 <see cref="ExpeditionGame.ChangePreset"/>。</summary>
+        private void OnPresetSelected(int index)
+        {
+            if (!EnsureGame(nameof(OnPresetSelected))) return;
+            var now = LocalClock();
+            Change(() => game.ChangePreset(index, now));
+        }
+
+        /// <summary>把当前策略写进侧拉栏（概率与预设用户名都来自只读预测）。</summary>
+        private void BindStrategyPanel()
+        {
+            if (!strategyPanel || game == null) return;
+            var forecast = game.Evaluate(LocalClock().LocalDateTime);
+            var daily = game.Profile.daily;
+            strategyPanel.Bind(game.Rules.daily.presets, game.Rules.daily.policy, forecast.PresetIndex,
+                forecast.Reason, forecast.ContinueProbability, daily?.pickupPriority ?? 0);
         }
 
         /// <summary>
@@ -382,10 +481,33 @@ namespace ExpeditionAnew.Bootstrap
                 GameLog.WarnAlways(LogCategory.Animation,
                     "[GameBootstrapper] 找不到 /Game/P1/Player，攻击/受击动画已跳过。");
 
+            // 怪物外观池：只注入资产引用，抽签与换库都在 BattleStageView 里，Bootstrap 不复制规则。
+            battleStage.BindMonsterPool(monsterAppearancePool);
+
             // tween 门面从 P1 页拿：血条回弹走 IUiTween，UI 层不直接碰 XTween。
             if (p1 && p1.TryGetComponent(out IUiTween provider)) battleStage.BindTween(provider);
 
+            // 跳字：伤害/掉落的世界坐标 → UI 坐标。名字与稀有度解析器由本层注入，
+            // 让 UI 层不必持有规则目录（规则是 Data/Gameplay 的职责）。
+            battleStage.BindFloatingText(floatingText, ResolveItemName, ResolveItemRarity);
+
             battleStage.ValidateSlots();
+        }
+
+        /// <summary>掉落 id → 显示名。规则缺失时退回 id 本身（不抛异常）。</summary>
+        private string ResolveItemName(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return string.Empty;
+            if (rules != null && rules.catalog != null && rules.catalog.ContainsKey(id)) return rules.ItemName(id);
+            return id;
+        }
+
+        /// <summary>掉落 id → 1..5 稀有度（用于品阶色）。查不到按 1（普通）。</summary>
+        private int ResolveItemRarity(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return 1;
+            if (rules == null || rules.catalog == null || !rules.catalog.TryGetValue(id, out var item)) return 1;
+            return UiTheme.RarityOf(item.rarity);
         }
 
         /// <summary>
@@ -402,8 +524,48 @@ namespace ExpeditionAnew.Bootstrap
             if (pendingCombatEvents.Count > 0)
             {
                 battleStage.Consume(pendingCombatEvents);
+                PlayCombatAudio(pendingCombatEvents);
                 consumedCombatSequence = pendingCombatEvents[pendingCombatEvents.Count - 1].Sequence;
             }
+        }
+
+        /// <summary>
+        /// 战斗事件 → 音效与 BGM 状态。一次性音效只来自事件流（快照不带因果），
+        /// 每类事件最多两个音效（映射见 <see cref="CombatSfxMap"/>）。
+        /// </summary>
+        private void PlayCombatAudio(List<CombatEvent> events)
+        {
+            if (!audio) return;
+
+            for (int i = 0; i < events.Count; i++)
+            {
+                var ev = events[i];
+                var (primary, secondary) = CombatSfxMap.For(ev);
+                if (primary.HasValue) audio.Play(primary.Value);
+                if (secondary.HasValue) audio.Play(secondary.Value);
+
+                switch (ev.Type)
+                {
+                    case CombatEventType.EncounterStarted:
+                    case CombatEventType.Descended:
+                        audio.RequestBgm(BgmState.Combat);
+                        break;
+                    case CombatEventType.Settled:
+                        audio.RequestBgm(BgmState.Result);
+                        break;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 「自动决策模型撤离概率」读数：概率与预设都来自同一次只读预测，
+        /// 非正式局（教程）没有日循环时按 0 展示并保持隐藏由场景决定。
+        /// </summary>
+        private void ApplyDecisionRate(in P1View.P1Snapshot snapshot)
+        {
+            if (!decisionRate) return;
+            decisionRate.Apply(null, snapshot.ContinueProbability);
+            BindStrategyPanel();
         }
 
         private void Update()
@@ -539,6 +701,7 @@ namespace ExpeditionAnew.Bootstrap
                     p1.SetRunning(snapshot.Running);
                 }
                 ApplyBattleStage(snapshot, force);
+                ApplyDecisionRate(snapshot);
             }
 
             if (p2) p2.RefreshFromState(SnapshotMapper.BuildP2(game));
@@ -570,11 +733,34 @@ namespace ExpeditionAnew.Bootstrap
         private void OnPageChanged(int index)
         {
             if (world) world.ApplyPage(index);
+            if (!audio) return;
+
+            // 圆点跳转已在 CmdGoToPage 里播过 UiClick：这里吞掉紧接着的一次 UiPage，
+            // 拖拽翻页不受影响（它不是经 CmdGoToPage 触发的，标志不会被置位）。
+            if (suppressNextPageSfx)
+            {
+                suppressNextPageSfx = false;
+                return;
+            }
+
+            audio.Play(SfxId.UiPage);
         }
 
         private void OnItemSelected(ItemEntry entry)
         {
             if (itemSheet == null || !entry.IsValid) return;
+            itemSheet.Open(entry);
+        }
+
+        /// <summary>
+        /// 顶栏王国币药丸：复用物品检视表展示 coin 的定义，数量取钱包余额（不来自背包）。
+        /// 余额为 0 时不弹表（coin 已属性钱包，没有数量就不会有堆叠行）。
+        /// </summary>
+        private void OnGoldPillClicked()
+        {
+            if (itemSheet == null || game == null || game.Profile.coinBalance <= 0) return;
+            var entry = ItemEntry.From("coin", game.Profile.coinBalance, game.Rules);
+            if (!entry.IsValid) return;
             itemSheet.Open(entry);
         }
 
@@ -638,12 +824,15 @@ namespace ExpeditionAnew.Bootstrap
                 return;
             }
 
+            if (audio) audio.Play(SfxId.UiClick);
+            suppressNextPageSfx = true;
             pager.JumpTo(pageIndex);
         }
 
         /// <summary>P1 页签：显示远征背包。</summary>
         public void CmdSelectBagTab()
         {
+            if (audio) audio.Play(SfxId.UiClick);
             if (!p1)
             {
                 Warn(nameof(p1));
@@ -656,6 +845,7 @@ namespace ExpeditionAnew.Bootstrap
         /// <summary>P1 页签：显示远征仓库。</summary>
         public void CmdSelectWarehouseTab()
         {
+            if (audio) audio.Play(SfxId.UiClick);
             if (!p1)
             {
                 Warn(nameof(p1));
@@ -672,6 +862,8 @@ namespace ExpeditionAnew.Bootstrap
         public void CmdNextFloor()
         {
             if (!EnsureGame(nameof(CmdNextFloor))) return;
+            if (!CanDescend) return;
+            if (audio) audio.Play(SfxId.UiClick);
             Change(game.Descend);
         }
 
@@ -690,6 +882,8 @@ namespace ExpeditionAnew.Bootstrap
                 return;
             }
 
+            if (!game.AtGate) return;
+            if (audio) audio.Play(SfxId.UiConfirm);
             Change(game.Extract);
         }
 
@@ -700,6 +894,7 @@ namespace ExpeditionAnew.Bootstrap
         /// </summary>
         public void CmdClearSave()
         {
+            if (audio) audio.Play(SfxId.UiClick);
             if (!clearSaveArmed) clearSaveArmed = true;
             saveStatus = ClearSavePrompt;
             if (p3) p3.SetSaveStatus(saveStatus);
@@ -715,6 +910,7 @@ namespace ExpeditionAnew.Bootstrap
         {
             if (!clearSaveArmed) return;
             clearSaveArmed = false;
+            if (audio) audio.Play(SfxId.UiConfirm);
 
             if (store == null || rules == null)
             {
@@ -782,6 +978,7 @@ namespace ExpeditionAnew.Bootstrap
         public void CmdSettlementHome()
         {
             if (!EnsureGame(nameof(CmdSettlementHome))) return;
+            if (audio) audio.Play(SfxId.UiClick);
             OnSettlementHome();
         }
 
@@ -789,6 +986,7 @@ namespace ExpeditionAnew.Bootstrap
         public void CmdSettlementRestart()
         {
             if (!EnsureGame(nameof(CmdSettlementRestart))) return;
+            if (audio) audio.Play(SfxId.UiClick);
             OnSettlementRestart();
         }
 
@@ -800,22 +998,46 @@ namespace ExpeditionAnew.Bootstrap
             return false;
         }
 
+        /// <summary>
+        /// 「继续深入」的按钮可见条件：站在首领门后。只读状态查询，
+        /// 用于**先判合法性再发声**，规则判定仍由 Gameplay 的 <c>Descend</c> 负责。
+        /// </summary>
+        private bool CanDescend => game != null && game.AtGate;
+
         private void OnMusicChanged(float value)
         {
             game.Profile.musicVolume = Mathf.Clamp01(value);
             Save();
+            ApplyAudioProfile();
         }
 
         private void OnSoundEffectsChanged(bool value)
         {
+            bool wasEnabled = game.Profile.soundEffects;
             game.Profile.soundEffects = value;
             Save();
+            if (!audio) return;
+
+            // 关音效：先播确认音再落新音量，否则「关掉」本身无声。
+            // 开音效：先落新音量再播，否则仍处于关闭态、发不出声。
+            if (wasEnabled && !value) audio.Play(SfxId.UiToggle);
+            audio.ApplyProfile(game.Profile.musicVolume, game.Profile.soundEffects);
+            if (!wasEnabled && value) audio.Play(SfxId.UiToggle);
+        }
+
+        /// <summary>把当前档里的音乐音量与音效开关推给 <see cref="AudioService"/>；缺引用时静默跳过。</summary>
+        private void ApplyAudioProfile()
+        {
+            if (!audio || game == null) return;
+            var profile = game.Profile;
+            audio.ApplyProfile(profile.musicVolume, profile.soundEffects);
         }
 
         private void OnVibrationChanged(bool value)
         {
             game.Profile.vibration = value;
             Save();
+            if (audio) audio.Play(SfxId.UiToggle);
         }
 
         private void OnSettlementHome()
@@ -942,6 +1164,7 @@ namespace ExpeditionAnew.Bootstrap
                 run?.bag.Count ?? 0,
                 profile.result?.id,
                 profile.inventory.Count,
+                profile.coinBalance,
                 profile.equipped.Count,
                 day?.date ?? 0,
                 day?.reports.Count ?? 0,
@@ -949,7 +1172,8 @@ namespace ExpeditionAnew.Bootstrap
                 day?.warehouse.Count ?? 0,
                 profile.daily?.decision,
                 game.Feedback,
-                game.ExpeditionCount);
+                game.ExpeditionCount,
+                game.Evaluate(LocalClock().LocalDateTime).ContinueProbability);
         }
 
         private readonly struct Signature : IEquatable<Signature>
@@ -957,14 +1181,15 @@ namespace ExpeditionAnew.Bootstrap
             private readonly string runId, resultId, decision, feedback, roomName;
             private readonly int health, enemyHealth, enemyIndex, enemyMaxHealth, enemyCount, room, depth, bagCount;
             private readonly int inventoryCount, equippedCount, date, reportCount, warehouseCount;
-            private readonly int expeditionCount;
+            private readonly int expeditionCount, coinBalance;
             private readonly bool atGate, returned;
+            private readonly float continueProbability;
 
             public Signature(string runId, int health, int enemyHealth, int enemyIndex, int enemyMaxHealth,
                 int enemyCount, string roomName, int room, int depth,
-                bool atGate, int bagCount, string resultId, int inventoryCount, int equippedCount, int date,
+                bool atGate, int bagCount, string resultId, int inventoryCount, int coinBalance, int equippedCount, int date,
                 int reportCount, bool returned, int warehouseCount, string decision, string feedback,
-                int expeditionCount)
+                int expeditionCount, float continueProbability)
             {
                 this.runId = runId;
                 this.health = health;
@@ -979,6 +1204,7 @@ namespace ExpeditionAnew.Bootstrap
                 this.bagCount = bagCount;
                 this.resultId = resultId;
                 this.inventoryCount = inventoryCount;
+                this.coinBalance = coinBalance;
                 this.equippedCount = equippedCount;
                 this.date = date;
                 this.reportCount = reportCount;
@@ -987,6 +1213,7 @@ namespace ExpeditionAnew.Bootstrap
                 this.decision = decision;
                 this.feedback = feedback;
                 this.expeditionCount = expeditionCount;
+                this.continueProbability = continueProbability;
             }
 
             public bool Equals(Signature other) =>
@@ -996,16 +1223,19 @@ namespace ExpeditionAnew.Bootstrap
                 depth == other.depth && atGate == other.atGate &&
                 expeditionCount == other.expeditionCount && bagCount == other.bagCount &&
                 resultId == other.resultId && inventoryCount == other.inventoryCount &&
+                coinBalance == other.coinBalance &&
                 equippedCount == other.equippedCount && date == other.date &&
                 reportCount == other.reportCount && returned == other.returned &&
-                warehouseCount == other.warehouseCount && decision == other.decision && feedback == other.feedback;
+                warehouseCount == other.warehouseCount && decision == other.decision && feedback == other.feedback &&
+                continueProbability.Equals(other.continueProbability);
 
             public override bool Equals(object obj) => obj is Signature other && Equals(other);
 
             public override int GetHashCode() =>
                 (runId?.GetHashCode() ?? 0) ^ (resultId?.GetHashCode() ?? 0) ^
                 (feedback?.GetHashCode() ?? 0) ^ (roomName?.GetHashCode() ?? 0) ^
-                health ^ (enemyHealth << 3) ^ (room << 7) ^ (date << 11) ^ (expeditionCount << 17);
+                health ^ (enemyHealth << 3) ^ (room << 7) ^ (date << 11) ^ (expeditionCount << 17) ^ (coinBalance << 19) ^
+                continueProbability.GetHashCode();
         }
     }
 }

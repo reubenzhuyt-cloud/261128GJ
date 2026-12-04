@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7ae7807b552a5046bf9470dd50ff1f7, type: 3}
+  m_Name: gebulingushou_attack
+  m_EditorClassIdentifier: Expedition.UI::ExpeditionAnew.UI.SpriteAnimationClip
+  id: attack
+  frames:
+  - {fileID: -8262781876811602708, guid: 51981dbbb9b26d944bf77d60460d5aec, type: 3}
+  - {fileID: -6785352014416102759, guid: 51981dbbb9b26d944bf77d60460d5aec, type: 3}
+  - {fileID: -9136947267826787581, guid: 51981dbbb9b26d944bf77d60460d5aec, type: 3}
+  - {fileID: -5437173146245767845, guid: 51981dbbb9b26d944bf77d60460d5aec, type: 3}
+  - {fileID: 4338001127908568849, guid: 51981dbbb9b26d944bf77d60460d5aec, type: 3}
+  - {fileID: -393193796055058374, guid: 51981dbbb9b26d944bf77d60460d5aec, type: 3}
+  - {fileID: 5005964986117983408, guid: 51981dbbb9b26d944bf77d60460d5aec, type: 3}
+  fps: 10
+  loop: 0
+  frameDurations: []

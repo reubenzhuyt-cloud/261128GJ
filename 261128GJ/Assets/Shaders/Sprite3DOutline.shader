@@ -116,6 +116,10 @@ Shader "Expedition/Sprite3DOutline"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        // 光照库里才有 UniversalFragmentPBR / InputData / SurfaceData。
+        // 刻意放在 HLSLINCLUDE 而不是主 pass 内部：主 pass 与 WaterMirror pass 共用
+        // 同一个片元主体 FragCore，而这个主体必须能在这里看到光照函数。
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
         // Rect / Area Light（URP 17 的 LightType.Rectangle）没有独立采样函数：
         // CPU 侧把它作为 punctual light 塞进 _AdditionalLights* 数组，
@@ -132,6 +136,13 @@ Shader "Expedition/Sprite3DOutline"
         // （与内置 Sprite shader 一致）：它是全局 uniform，不属于材质布局。
         // zw = (width, height)，比例校正要用。
         float4 _MainTex_TexelSize;
+
+        // 水面高度，由场景里 WaterMirrorSource 用 Shader.SetGlobalFloat 每帧写入。
+        // **刻意放在 CBUFFER 之外、且不进 Properties**：
+        //   - 进 UnityPerMaterial 会被 SRP Batcher 按材质常量覆盖，SetGlobalFloat 不生效；
+        //   - 进 Properties 会变成材质属性，同样拿不到全局值。
+        // 代码里不写任何数值兜底：水面高度只来自场景摆放。
+        float _WaterPlaneY;
 
         // SRP Batcher 要求 UnityPerMaterial 的布局与 Properties 一一对应；
         // 贴图槽位本身不进来，只放 _ST。
@@ -332,6 +343,231 @@ Shader "Expedition/Sprite3DOutline"
             return _AspectMode > 0.5 && _AspectMode < 1.5 &&
                    (any(uv < 0.0) || any(uv > 1.0));
         }
+
+        // ===================== 顶点 / 片元（主 pass 与水面镜像 pass 共用）=====================
+        // 放在 HLSLINCLUDE 里的唯一原因：WaterMirror pass 必须与主 pass 用**同一份**
+        // 顶点/片元代码，否则镜像体的光照、阴影、描边、图集帧都会和原帧对不上。
+        // 各 pass 只在 HLSLPROGRAM 里各写自己的 #pragma（关键字集合必须一致）。
+
+        struct Attributes
+        {
+            float4 positionOS : POSITION;
+            float3 normalOS   : NORMAL;
+            float4 tangentOS  : TANGENT;
+            float2 uv         : TEXCOORD0;
+            UNITY_VERTEX_INPUT_INSTANCE_ID
+        };
+
+        struct Varyings
+        {
+            float4 positionCS  : SV_POSITION;
+            float2 uv          : TEXCOORD0;
+            float3 positionWS  : TEXCOORD1;
+            float3 normalWS    : TEXCOORD2;
+            half4  tangentWS   : TEXCOORD3;
+            float4 shadowCoord : TEXCOORD4;
+            half   fogFactor   : TEXCOORD5;
+            // 水面裁剪距离：主视图写 1e4（恒正，clip 不掉任何像素），
+            // 镜像视图写 (positionWS.y - _WaterPlaneY)，于是水面以下被裁掉，
+            // 只有「水面及以上物体」的倒影进入反射贴图。
+            float  clipAbove   : TEXCOORD7;
+            UNITY_VERTEX_INPUT_INSTANCE_ID
+        };
+
+        // 主 pass 与镜像 pass 共用的顶点主体：除裁剪空间位置外的所有输出都在这里算，
+        // 且全部用**原始**世界坐标（normalWS / shadowCoord 不随镜像翻转）。
+        void BuildVaryings(Attributes input, out Varyings o, out VertexPositionInputs pos)
+        {
+            o = (Varyings)0;
+            UNITY_SETUP_INSTANCE_ID(input);
+            UNITY_TRANSFER_INSTANCE_ID(input, o);
+
+            pos = GetVertexPositionInputs(input.positionOS.xyz);
+            VertexNormalInputs nrm = GetVertexNormalInputs(input.normalOS, input.tangentOS);
+
+            o.positionCS  = pos.positionCS;
+            o.positionWS  = pos.positionWS;
+            // 唯一法线来源：mesh 几何法线。
+            o.normalWS    = nrm.normalWS;
+            o.tangentWS   = half4(nrm.tangentWS.xyz, input.tangentOS.w * GetOddNegativeScale());
+            // UV 保持原始 [0,1]，_ST / 比例校正在 frag 里按固定顺序做。
+            o.uv          = input.uv;
+            o.shadowCoord = GetShadowCoord(pos);
+            o.fogFactor   = ComputeFogFactor(pos.positionCS.z);
+        }
+
+        Varyings Vert(Attributes input)
+        {
+            Varyings o;
+            VertexPositionInputs pos;
+            BuildVaryings(input, o, pos);
+            // 主视图永不裁剪水面线以下的像素。
+            o.clipAbove = 1e4;
+            return o;
+        }
+
+        Varyings VertMirror(Attributes input)
+        {
+            Varyings o;
+            VertexPositionInputs pos;
+            BuildVaryings(input, o, pos);
+
+            // 只在最后覆盖裁剪空间位置：把世界坐标按水面 y 镜像，再投影。
+            // 位置镜像（而不是镜像相机）不会改变绕序以外的东西，法线/阴影/UV 全复用原值，
+            // 因此倒影与本体逐像素一致；绕序反转由 pass 里硬编码的 Cull Off 抵消。
+            float3 mirrored = pos.positionWS;
+            mirrored.y = 2.0 * _WaterPlaneY - mirrored.y;
+            o.positionCS  = TransformWorldToHClip(mirrored);
+            o.clipAbove   = pos.positionWS.y - _WaterPlaneY;
+            return o;
+        }
+
+        // 主 pass 与镜像 pass 共用的片元主体（光照 + alpha clip + 描边）。
+        // 描边逻辑随主体一起复用：镜像体也必须带内描边，否则倒影轮廓和本体对不上。
+        half4 FragCore(Varyings input)
+        {
+            // 两个片元入口都先过这一刀：主视图恒过（1e4），镜像视图裁掉水面以下部分。
+            clip(input.clipAbove);
+
+            UNITY_SETUP_INSTANCE_ID(input);
+
+            // UV 链统一由 ResolveSpriteUV 提供（tiling/offset → 翻 V → 比例校正），
+            // 所有采样 _MainTex 的 pass 共用同一条链，保证轮廓一致。
+            float2 uv = ResolveSpriteUV(input.uv);
+
+            // Fit 模式会刻意让 UV 越界到 [0,1] 之外；这段区间就是「留边」，
+            // 直接丢弃，绝不依赖贴图的 wrapMode（Clamp 会把边缘像素无限拉长）。
+            if (IsFitPadding(uv)) discard;
+
+            half4 tex  = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv);
+            half  mask = SampleMask(uv * _MaskTex_ST.xy + _MaskTex_ST.zw);
+            const half coverage = tex.a * _BaseColor.a * mask;
+            half drawAlpha = coverage;
+
+            // ---- 向内描边（只在 ForwardLit 生效）----
+            // 中心实心、4 邻域任一空心 → 判为描边像素。
+            // 这里只把 drawAlpha 抬到 1（必须在下面的 clip 之前，否则描边会被 _Cutoff 剪掉），
+            // 颜色在光照之后整体覆盖成 _OutlineColor，保证描边是纯色、不被光照/增益染色。
+            bool outlined = false;
+            half outlineW = (half)_OutlineWidth;
+            // tiling 退化（材质未初始化）时帧矩形无定义，直接跳过描边，
+            // 与 ResolveSpriteUV 的退化分支保持一致。
+            UNITY_BRANCH
+            if (_OutlineEnabled > 0.5 && outlineW > 0.0 &&
+                abs(_MainTex_ST.x) > 1e-6 && abs(_MainTex_ST.y) > 1e-6)
+            {
+                outlined = IsOutlinePixel(ResolveSpriteFrameLocal(input.uv), coverage);
+                if (outlined) drawAlpha = 1.0;
+            }
+
+            #ifdef _ALPHATEST_ON
+            clip(drawAlpha - _Cutoff);
+            #endif
+            clip(mask - _MaskCutoff);
+
+            // ---- 法线：几何法线；可选法线贴图（无切线时用固定正交基）----
+            half3 normalWS = NormalizeNormalPerPixel(input.normalWS);
+
+            #ifdef _NORMALMAP
+            half4 nSample = SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, uv);
+            half3 normalTS = UnpackNormalScale(nSample, _BumpScale);
+
+            // IconQuad / 内置 Plane 没有 TANGENT 通道（tangentOS 为 0），
+            // 此时退化为固定正交基 —— quad 是平的，这套基是精确的，不需要导数重建。
+            float3 tangentWS = input.tangentWS.xyz;
+            if (dot(tangentWS, tangentWS) < 1e-6)
+            {
+                float3 up = abs(normalWS.y) > 0.999 ? float3(0, 0, 1) : float3(0, 1, 0);
+                tangentWS = normalize(cross(up, normalWS));
+            }
+            float3 bitangentWS = cross(normalWS, tangentWS);
+            half3x3 tangentToWorld = half3x3(tangentWS, bitangentWS, normalWS);
+            normalWS = NormalizeNormalPerPixel(TransformTangentToWorld(normalTS, tangentToWorld));
+            #endif
+
+            // ---- 金属度 / 光滑度 ----
+            half metallic   = _Metallic;
+            half smoothness = _Smoothness;
+            UNITY_BRANCH
+            if (_UseMetallicMap > 0.5)
+            {
+                half4 metallicMap = SAMPLE_TEXTURE2D(_MetallicGlossMap, sampler_MetallicGlossMap, uv);
+                metallic   = metallicMap.r * _Metallic;    // R = Metallic
+                smoothness = metallicMap.a * _Smoothness;  // A = Smoothness
+            }
+            smoothness = max(smoothness, 1e-3);
+
+            // ---- 环境光遮蔽 ----
+            half occlusion = SAMPLE_TEXTURE2D(_OcclusionMap, sampler_OcclusionMap, uv).g;
+            occlusion = lerp(half(1.0), occlusion, _OcclusionStrength);
+
+            SurfaceData surfaceData = (SurfaceData)0;
+            surfaceData.albedo     = tex.rgb * _BaseColor.rgb;
+            surfaceData.alpha      = drawAlpha;
+            surfaceData.metallic   = saturate(metallic);
+            surfaceData.smoothness = saturate(smoothness);
+            surfaceData.occlusion  = occlusion;
+            surfaceData.normalTS   = half3(0, 0, 1);
+            surfaceData.emission   = half3(0, 0, 0);
+            surfaceData.specular   = half3(0, 0, 0);
+            surfaceData.clearCoatMask       = half(0.0);
+            surfaceData.clearCoatSmoothness = half(0.0);
+
+            InputData inputData = (InputData)0;
+            inputData.positionWS              = input.positionWS;
+            inputData.positionCS              = input.positionCS;
+            inputData.normalWS                = normalWS;
+            inputData.viewDirectionWS         = GetWorldSpaceNormalizeViewDir(input.positionWS);
+            inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
+            inputData.shadowMask              = half4(1, 1, 1, 1);
+            inputData.bakedGI                 = SampleSH(normalWS);
+            #if defined(MAIN_LIGHT_CALCULATE_SHADOWS)
+            inputData.shadowCoord = TransformWorldToShadowCoord(input.positionWS);
+            #else
+            inputData.shadowCoord = float4(0, 0, 0, 0);
+            #endif
+            #if defined(_ADDITIONAL_LIGHTS_VERTEX)
+            inputData.vertexLighting = VertexLighting(input.positionWS, normalWS);
+            #endif
+            inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0), input.fogFactor);
+
+            // ---- 标准 URP PBR ----
+            // 内部已完成：主光 + 附加光（LIGHT_LOOP/cluster）+ 附加光阴影 + cookies
+            //              + GGX（由 metallic/smoothness 驱动）+ SH 间接光。
+            half4 color = UniversalFragmentPBR(inputData, surfaceData);
+
+            // ---- 风格化后处理（近似，刻意保持简单）----
+            // UniversalFragmentPBR 把直接光与间接光合流后返回，无法干净拆分，因此：
+            //   _LightBoost   整体乘（主要作用于受光面，视觉上等价于直接光增益）；
+            //   _AmbientBoost 只对背光面加权（1-ndl 越大越生效），用来提亮环境。
+            //   默认 1.0 = 完全不改变结果。
+            half ndl = saturate(dot(normalWS, GetMainLight().direction));
+            color.rgb *= _LightBoost;
+            color.rgb *= lerp(_AmbientBoost, 1.0, ndl);
+
+            // 边缘压暗：UV 到中心的归一化半径，纯风格化项，默认 0 = 关闭。
+            float2 c = uv * 2.0 - 1.0;
+            color.rgb *= lerp(1.0h, 1.0h - _EdgeDarken, saturate(dot(c, c)));
+
+            // 描边是纯色覆盖：放在光照与风格化之后，避免被 _LightBoost / 雾染成别的颜色。
+            UNITY_BRANCH
+            if (outlined) color.rgb = _OutlineColor.rgb;
+
+            color.rgb = MixFog(color.rgb, inputData.fogCoord);
+            return color;
+        }
+
+        half4 Frag(Varyings input) : SV_Target
+        {
+            return FragCore(input);
+        }
+
+        // 镜像 pass 的片元入口：与主 pass 完全同一份主体，唯一的差别是 clipAbove
+        // 已在 vertMirror 里写成「到水面的高度」，水面以下被 clip 掉。
+        half4 FragMirror(Varyings input) : SV_Target
+        {
+            return FragCore(input);
+        }
         ENDHLSL
 
         Pass
@@ -364,179 +600,48 @@ Shader "Expedition/Sprite3DOutline"
             #pragma multi_compile_instancing
             #pragma multi_compile_fog
 
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            // 顶点 / 片元主体全部在 HLSLINCLUDE 里（BuildVaryings / Vert / FragCore / Frag），
+            // 本 pass 只提供关键字集合。WaterMirror pass 用同一组关键字，
+            // 保证 MPB 的 _MainTex / _MainTex_ST / _FlipU / _FlipV 走同一条变体。
+            ENDHLSL
+        }
 
-            struct Attributes
-            {
-                float4 positionOS : POSITION;
-                float3 normalOS   : NORMAL;
-                float4 tangentOS  : TANGENT;
-                float2 uv         : TEXCOORD0;
-                UNITY_VERTEX_INPUT_INSTANCE_ID
-            };
+        // 水面倒影专用 pass：世界坐标按 _WaterPlaneY 镜像后画进预建的反射 RT。
+        // 只由 WaterReflectionFeature 用 ShaderTagId("ExpeditionMirror") 收集，
+        // 主相机 / 阴影 / 深度 pass 都不会走这里（它们各自按 LightMode 取别的 pass）。
+        Pass
+        {
+            Name "WaterMirror"
+            Tags { "LightMode" = "ExpeditionMirror" }
 
-            struct Varyings
-            {
-                float4 positionCS  : SV_POSITION;
-                float2 uv          : TEXCOORD0;
-                float3 positionWS  : TEXCOORD1;
-                float3 normalWS    : TEXCOORD2;
-                half4  tangentWS   : TEXCOORD3;
-                float4 shadowCoord : TEXCOORD4;
-                half   fogFactor   : TEXCOORD5;
-                UNITY_VERTEX_INPUT_INSTANCE_ID
-            };
+            // 必须硬编码 Cull Off：镜像把 y 取反，绕序整体反转，
+            // 读 _Cull（材质里是 2 = Back）会让单面 quad 被整片剔除，倒影全空。
+            Cull Off
+            ZWrite On
+            ZTest LEqual
+            // 与主 pass 一致的混合状态：本 pass 只负责把镜像体型进 RT，
+            // 变暗/水色叠加交给水面材质（Water2D.shader）。
+            Blend One Zero
 
-            Varyings Vert(Attributes input)
-            {
-                Varyings o = (Varyings)0;
-                UNITY_SETUP_INSTANCE_ID(input);
-                UNITY_TRANSFER_INSTANCE_ID(input, o);
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex VertMirror
+            #pragma fragment FragMirror
 
-                VertexPositionInputs pos = GetVertexPositionInputs(input.positionOS.xyz);
-                VertexNormalInputs nrm = GetVertexNormalInputs(input.normalOS, input.tangentOS);
+            // 关键字必须与 ForwardLit 完全一致：MPB 写的 _MainTex / _MainTex_ST /
+            // _FlipU / _FlipV 是材质/shader 变体级别的常量，走错变体会取到首帧或静态图。
+            #pragma shader_feature_local_fragment _ALPHATEST_ON
+            #pragma shader_feature_local _NORMALMAP
 
-                o.positionCS  = pos.positionCS;
-                o.positionWS  = pos.positionWS;
-                // 唯一法线来源：mesh 几何法线。
-                o.normalWS    = nrm.normalWS;
-                o.tangentWS   = half4(nrm.tangentWS.xyz, input.tangentOS.w * GetOddNegativeScale());
-                // UV 保持原始 [0,1]，_ST / 比例校正在 frag 里按固定顺序做。
-                o.uv          = input.uv;
-                o.shadowCoord = GetShadowCoord(pos);
-                o.fogFactor   = ComputeFogFactor(pos.positionCS.z);
-                return o;
-            }
-
-            half4 Frag(Varyings input) : SV_Target
-            {
-                UNITY_SETUP_INSTANCE_ID(input);
-
-                // UV 链统一由 ResolveSpriteUV 提供（tiling/offset → 翻 V → 比例校正），
-                // 所有采样 _MainTex 的 pass 共用同一条链，保证轮廓一致。
-                float2 uv = ResolveSpriteUV(input.uv);
-
-                // Fit 模式会刻意让 UV 越界到 [0,1] 之外；这段区间就是「留边」，
-                // 直接丢弃，绝不依赖贴图的 wrapMode（Clamp 会把边缘像素无限拉长）。
-                if (IsFitPadding(uv)) discard;
-
-                half4 tex  = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv);
-                half  mask = SampleMask(uv * _MaskTex_ST.xy + _MaskTex_ST.zw);
-                const half coverage = tex.a * _BaseColor.a * mask;
-                half drawAlpha = coverage;
-
-                // ---- 向内描边（只在 ForwardLit 生效）----
-                // 中心实心、4 邻域任一空心 → 判为描边像素。
-                // 这里只把 drawAlpha 抬到 1（必须在下面的 clip 之前，否则描边会被 _Cutoff 剪掉），
-                // 颜色在光照之后整体覆盖成 _OutlineColor，保证描边是纯色、不被光照/增益染色。
-                bool outlined = false;
-                half outlineW = (half)_OutlineWidth;
-                // tiling 退化（材质未初始化）时帧矩形无定义，直接跳过描边，
-                // 与 ResolveSpriteUV 的退化分支保持一致。
-                UNITY_BRANCH
-                if (_OutlineEnabled > 0.5 && outlineW > 0.0 &&
-                    abs(_MainTex_ST.x) > 1e-6 && abs(_MainTex_ST.y) > 1e-6)
-                {
-                    outlined = IsOutlinePixel(ResolveSpriteFrameLocal(input.uv), coverage);
-                    if (outlined) drawAlpha = 1.0;
-                }
-
-                #ifdef _ALPHATEST_ON
-                clip(drawAlpha - _Cutoff);
-                #endif
-                clip(mask - _MaskCutoff);
-
-                // ---- 法线：几何法线；可选法线贴图（无切线时用固定正交基）----
-                half3 normalWS = NormalizeNormalPerPixel(input.normalWS);
-
-                #ifdef _NORMALMAP
-                half4 nSample = SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, uv);
-                half3 normalTS = UnpackNormalScale(nSample, _BumpScale);
-
-                // IconQuad / 内置 Plane 没有 TANGENT 通道（tangentOS 为 0），
-                // 此时退化为固定正交基 —— quad 是平的，这套基是精确的，不需要导数重建。
-                float3 tangentWS = input.tangentWS.xyz;
-                if (dot(tangentWS, tangentWS) < 1e-6)
-                {
-                    float3 up = abs(normalWS.y) > 0.999 ? float3(0, 0, 1) : float3(0, 1, 0);
-                    tangentWS = normalize(cross(up, normalWS));
-                }
-                float3 bitangentWS = cross(normalWS, tangentWS);
-                half3x3 tangentToWorld = half3x3(tangentWS, bitangentWS, normalWS);
-                normalWS = NormalizeNormalPerPixel(TransformTangentToWorld(normalTS, tangentToWorld));
-                #endif
-
-                // ---- 金属度 / 光滑度 ----
-                half metallic   = _Metallic;
-                half smoothness = _Smoothness;
-                UNITY_BRANCH
-                if (_UseMetallicMap > 0.5)
-                {
-                    half4 metallicMap = SAMPLE_TEXTURE2D(_MetallicGlossMap, sampler_MetallicGlossMap, uv);
-                    metallic   = metallicMap.r * _Metallic;    // R = Metallic
-                    smoothness = metallicMap.a * _Smoothness;  // A = Smoothness
-                }
-                smoothness = max(smoothness, 1e-3);
-
-                // ---- 环境光遮蔽 ----
-                half occlusion = SAMPLE_TEXTURE2D(_OcclusionMap, sampler_OcclusionMap, uv).g;
-                occlusion = lerp(half(1.0), occlusion, _OcclusionStrength);
-
-                SurfaceData surfaceData = (SurfaceData)0;
-                surfaceData.albedo     = tex.rgb * _BaseColor.rgb;
-                surfaceData.alpha      = drawAlpha;
-                surfaceData.metallic   = saturate(metallic);
-                surfaceData.smoothness = saturate(smoothness);
-                surfaceData.occlusion  = occlusion;
-                surfaceData.normalTS   = half3(0, 0, 1);
-                surfaceData.emission   = half3(0, 0, 0);
-                surfaceData.specular   = half3(0, 0, 0);
-                surfaceData.clearCoatMask       = half(0.0);
-                surfaceData.clearCoatSmoothness = half(0.0);
-
-                InputData inputData = (InputData)0;
-                inputData.positionWS              = input.positionWS;
-                inputData.positionCS              = input.positionCS;
-                inputData.normalWS                = normalWS;
-                inputData.viewDirectionWS         = GetWorldSpaceNormalizeViewDir(input.positionWS);
-                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
-                inputData.shadowMask              = half4(1, 1, 1, 1);
-                inputData.bakedGI                 = SampleSH(normalWS);
-                #if defined(MAIN_LIGHT_CALCULATE_SHADOWS)
-                inputData.shadowCoord = TransformWorldToShadowCoord(input.positionWS);
-                #else
-                inputData.shadowCoord = float4(0, 0, 0, 0);
-                #endif
-                #if defined(_ADDITIONAL_LIGHTS_VERTEX)
-                inputData.vertexLighting = VertexLighting(input.positionWS, normalWS);
-                #endif
-                inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0), input.fogFactor);
-
-                // ---- 标准 URP PBR ----
-                // 内部已完成：主光 + 附加光（LIGHT_LOOP/cluster）+ 附加光阴影 + cookies
-                //              + GGX（由 metallic/smoothness 驱动）+ SH 间接光。
-                half4 color = UniversalFragmentPBR(inputData, surfaceData);
-
-                // ---- 风格化后处理（近似，刻意保持简单）----
-                // UniversalFragmentPBR 把直接光与间接光合流后返回，无法干净拆分，因此：
-                //   _LightBoost   整体乘（主要作用于受光面，视觉上等价于直接光增益）；
-                //   _AmbientBoost 只对背光面加权（1-ndl 越大越生效），用来提亮环境。
-                //   默认 1.0 = 完全不改变结果。
-                half ndl = saturate(dot(normalWS, GetMainLight().direction));
-                color.rgb *= _LightBoost;
-                color.rgb *= lerp(_AmbientBoost, 1.0, ndl);
-
-                // 边缘压暗：UV 到中心的归一化半径，纯风格化项，默认 0 = 关闭。
-                float2 c = uv * 2.0 - 1.0;
-                color.rgb *= lerp(1.0h, 1.0h - _EdgeDarken, saturate(dot(c, c)));
-
-                // 描边是纯色覆盖：放在光照与风格化之后，避免被 _LightBoost / 雾染成别的颜色。
-                UNITY_BRANCH
-                if (outlined) color.rgb = _OutlineColor.rgb;
-
-                color.rgb = MixFog(color.rgb, inputData.fogCoord);
-                return color;
-            }
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile_fragment _ _LIGHT_COOKIES
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_instancing
+            #pragma multi_compile_fog
             ENDHLSL
         }
 

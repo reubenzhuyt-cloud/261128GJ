@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -198,7 +199,8 @@ public sealed class CombatSfxMapTests
     [Test]
     public void EveryEventTypeHasAnExplicitMapping()
     {
-        // 九类事件必须全部有明确结论（发声或显式 null），不靠 default 兜底吞掉新类型。
+        // 每类事件必须全部有明确结论（发声或显式 null），不靠 default 兜底吞掉新类型。
+        // 注意这里按枚举全量遍历，新增类型忘了补预期就会直接失败。
         var expected = new Dictionary<CombatEventType, bool>
         {
             { CombatEventType.RunStarted, false },
@@ -209,8 +211,12 @@ public sealed class CombatSfxMapTests
             { CombatEventType.RoomCleared, false },
             { CombatEventType.Descended, true },
             { CombatEventType.AtGate, false },
-            { CombatEventType.Settled, true }
+            { CombatEventType.Settled, true },
+            { CombatEventType.PotionUsed, false }
         };
+
+        Assert.That(Enum.GetValues(typeof(CombatEventType)).Length, Is.EqualTo(expected.Count),
+            "新增事件类型必须同时补一条发声预期，否则 default 会静默吞掉它。");
 
         game.Enter();
         long cursor = 0;

@@ -81,6 +81,8 @@ namespace ExpeditionAnew.Gameplay
                     return $"到达首领门 depth={evt.Depth} heroHp={evt.HeroHp}/{evt.HeroMaxHp}";
                 case CombatEventType.Settled:
                     return $"结算 {evt.Detail} depth={evt.Depth} room={evt.Room + 1}";
+                case CombatEventType.PotionUsed:
+                    return $"使用生命泉 healed={evt.Damage} heroHp={evt.HeroHp}/{evt.HeroMaxHp}";
                 default:
                     return evt.Type.ToString();
             }
@@ -248,9 +250,10 @@ namespace ExpeditionAnew.Gameplay
                     Rules.daily.drop.baseChancePercent + run.depth * Rules.daily.drop.chancePerDepthPercent);
             Feedback = $"+王国币 ×{coins}";
             string drops = $"coin×{coins}";
+            // 王国币直接进钱包，不占背包格、不参与丢弃/搬运；掉落串仍保留 coin×N 供跳字使用。
+            Profile.AddCoins(coins);
             if (IsFormal)
             {
-                AppendDiscard(Put(run.bag, run.bagOrder, Day.bagCapacity, "coin", coins, Profile.daily.pickupPriority));
                 int count = ExpectedDrop(Enemy.drop, Enemy.quantity * chance);
                 if (count > 0)
                 {
@@ -262,7 +265,6 @@ namespace ExpeditionAnew.Gameplay
             }
             else
             {
-                Add(run.bag, "coin", coins);
                 if (run.room == Rules.rooms.Length - 1 || Roll(run) < chance)
                 {
                     Add(run.bag, Enemy.drop, Enemy.quantity);
@@ -302,9 +304,13 @@ namespace ExpeditionAnew.Gameplay
             {
                 Take(run.bag, "potion", 1);
                 if (IsFormal && !run.bag.ContainsKey("potion")) run.bagOrder.Remove("potion");
-                run.health += Math.Min(CombatHealth - run.health, Rules.catalog["potion"].healing);
+                int healed = Math.Min(CombatHealth - run.health, Rules.catalog["potion"].healing);
+                run.health += healed;
                 Feedback += $"   ·   自动使用{Rules.ItemName("potion")}";
                 if (IsFormal) RememberMoment($"使用生命泉 · 生命恢复至 {run.health}");
+                // 每喝一瓶一个节拍：UI 播一次喝药动画。顺序必须在血量变化之后，
+                // 这样事件里的 HeroHp 已经是喝药后的值。
+                Emit(CombatEventType.PotionUsed, -1, healed, detail: $"healed={healed}");
             }
         }
         public bool Descend() => !IsFormal && DescendAtGate();
@@ -316,8 +322,9 @@ namespace ExpeditionAnew.Gameplay
             run.depth++;
             run.room = run.enemyIndex = 0;
             run.atGate = false;
-            HealBeforeRoom();
+            // 先落 Descended 再喝药：事件顺序是 UI 的状态机依据，下层节拍必须先到。
             Emit(CombatEventType.Descended, -1);
+            HealBeforeRoom();
             Spawn();
             return true;
         }

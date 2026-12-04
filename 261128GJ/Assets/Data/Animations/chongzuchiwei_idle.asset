@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7ae7807b552a5046bf9470dd50ff1f7, type: 3}
+  m_Name: chongzuchiwei_idle
+  m_EditorClassIdentifier: Expedition.UI::ExpeditionAnew.UI.SpriteAnimationClip
+  id: idle
+  frames:
+  - {fileID: -6460224375952008834, guid: 4494d6c7df6381f478a411a01cb1c20b, type: 3}
+  - {fileID: 4444768997982411984, guid: 4494d6c7df6381f478a411a01cb1c20b, type: 3}
+  - {fileID: 574357836199561470, guid: 4494d6c7df6381f478a411a01cb1c20b, type: 3}
+  - {fileID: 6683350509242148533, guid: 4494d6c7df6381f478a411a01cb1c20b, type: 3}
+  - {fileID: -1215254370739028436, guid: 4494d6c7df6381f478a411a01cb1c20b, type: 3}
+  fps: 10
+  loop: 1
+  frameDurations: []

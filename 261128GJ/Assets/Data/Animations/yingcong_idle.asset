@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7ae7807b552a5046bf9470dd50ff1f7, type: 3}
+  m_Name: yingcong_idle
+  m_EditorClassIdentifier: Expedition.UI::ExpeditionAnew.UI.SpriteAnimationClip
+  id: idle
+  frames:
+  - {fileID: -4850968768085800308, guid: b843a218075f6484d830495decb82ccc, type: 3}
+  - {fileID: -1343209362360384794, guid: b843a218075f6484d830495decb82ccc, type: 3}
+  - {fileID: 2273031755688599450, guid: b843a218075f6484d830495decb82ccc, type: 3}
+  - {fileID: 2439266804677534570, guid: b843a218075f6484d830495decb82ccc, type: 3}
+  - {fileID: 7075615532310616630, guid: b843a218075f6484d830495decb82ccc, type: 3}
+  - {fileID: -4072734225463836934, guid: b843a218075f6484d830495decb82ccc, type: 3}
+  - {fileID: 1241784196323506938, guid: b843a218075f6484d830495decb82ccc, type: 3}
+  - {fileID: -2445318536148593000, guid: b843a218075f6484d830495decb82ccc, type: 3}
+  - {fileID: 1381307715111461426, guid: b843a218075f6484d830495decb82ccc, type: 3}
+  - {fileID: 7010916669318223404, guid: b843a218075f6484d830495decb82ccc, type: 3}
+  fps: 10
+  loop: 1
+  frameDurations: []

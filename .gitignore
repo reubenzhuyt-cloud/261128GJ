@@ -134,3 +134,6 @@ AgentScripts/
 Logs/
 
 
+
+# Unity crash recovery scenes
+261128GJ/Assets/_Recovery*

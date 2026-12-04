@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7ae7807b552a5046bf9470dd50ff1f7, type: 3}
+  m_Name: chongzujuedizhe_attack
+  m_EditorClassIdentifier: Expedition.UI::ExpeditionAnew.UI.SpriteAnimationClip
+  id: attack
+  frames:
+  - {fileID: 2380390964152142571, guid: ce64d9375c715184faa6c9b8af6bbf8f, type: 3}
+  - {fileID: 7427778517174822594, guid: ce64d9375c715184faa6c9b8af6bbf8f, type: 3}
+  - {fileID: 646174014129835860, guid: ce64d9375c715184faa6c9b8af6bbf8f, type: 3}
+  - {fileID: -6302695247452939176, guid: ce64d9375c715184faa6c9b8af6bbf8f, type: 3}
+  - {fileID: -8899753310011991019, guid: ce64d9375c715184faa6c9b8af6bbf8f, type: 3}
+  fps: 10
+  loop: 0
+  frameDurations: []

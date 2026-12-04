@@ -97,6 +97,40 @@ namespace ExpeditionAnew.UI
         public SpriteAnimationLibrary Library => library;
 
         /// <summary>
+        /// 换一套动画库（例如同一槽位换成另一种怪物的外观）。
+        ///
+        /// 只改 <see cref="library"/> 并重置播放状态，**不碰 transform、不建对象**：
+        /// 下一帧 <see cref="Play"/> 会把新库里的帧写进同一个渲染器的 MPB。
+        /// 旧 clip 的引用必须一起丢掉，否则 <see cref="Tick"/> 会拿旧库的帧继续播。
+        /// </summary>
+        /// <returns>库真的变了才返回 true；同一声明返回 false（幂等，不打断正在播的动画）。</returns>
+        public bool SetLibrary(SpriteAnimationLibrary next)
+        {
+            if (ReferenceEquals(library, next))
+            {
+                return false;
+            }
+
+            library = next;
+            currentClip = null;
+            currentClipId = string.Empty;
+            currentFrame = 0;
+            frameTimer = 0f;
+            playing = false;
+            paused = false;
+            hasLoopOverride = false;
+            loopOverride = false;
+            oneShotCallback = null;
+            completedFired = false;
+            appliedValid = false;
+            appliedFrame = -1;
+
+            ValidateLibrary();
+            return true;
+        }
+
+
+        /// <summary>
         /// 播放指定 clip。
         ///
         /// <paramref name="restart"/> 为 false（默认）时的规则：

@@ -45,7 +45,8 @@ namespace ExpeditionAnew.UI
         // ---- 仓库格 ----
         public const float GridGap = 3f;
         public const float CellSquare = 1f;
-        public const int GridColumns = 6;
+        /// <summary>列数上限（不是实际列数）：实际列数由可用宽度 ÷ 最小格宽推导，见 StorageGridMath。</summary>
+        public const int GridColumns = 8;
 
         // ---- 关卡三态（符号 / 标签共用，勿在视图里硬编码） ----
         /// <summary>进行中：绿 #3fd05a。</summary>

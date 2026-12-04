@@ -278,14 +278,16 @@ public class ExpeditionFlowTests
         run.room = 4;
         run.atGate = true;
         run.enemyHealth = 0;
-        run.bag["coin"] = 4;
-        run.bagOrder.Add("coin");
+        // 王国币已不进背包，这里用实物物品表达「本趟战利品随撤离进仓」。
+        run.bag["mushroom"] = 4;
+        run.bagOrder.Add("mushroom");
 
         Assert.That(game.ChangePolicy(2, 10, 50, 0, 0, now), Is.True);
         Assert.That(game.Profile.run, Is.SameAs(run));
         game.AdvanceDaily(now.AddSeconds(1));
         Assert.That(game.Profile.daily.day.reports[0].reason, Does.Contain("第 2 层"));
-        Assert.That(game.Profile.daily.day.warehouse["coin"], Is.EqualTo(4));
+        Assert.That(game.Profile.daily.day.warehouse["mushroom"], Is.EqualTo(4));
+        Assert.That(game.Profile.daily.day.warehouse.ContainsKey("coin"), Is.False);
         Assert.That(game.Profile.run, Is.Not.SameAs(run));
     }
 
@@ -294,22 +296,27 @@ public class ExpeditionFlowTests
         var end = new DateTimeOffset(2026, 12, 1, 18, 0, 0, TimeSpan.FromHours(8));
         Assert.That(game.FinishTutorial(end.AddMilliseconds(-10)), Is.True);
         var day = game.Profile.daily.day;
-        day.warehouse["coin"] = 12;
-        day.warehouseOrder.Add("coin");
+        day.warehouse["mushroom"] = 12;
+        day.warehouseOrder.Add("mushroom");
         game.Profile.run.room = 4;
-        game.Profile.run.bag["coin"] = 99;
+        // 18:00 前未撤离的那趟战利品（含残留 coin）都不该被搬运。
+        game.Profile.run.bag["mushroom"] = 99;
+        game.Profile.run.bag["coin"] = 7;
 
         Assert.That(game.AdvanceDaily(end), Is.True);
         Assert.That(day.reports.Single().kind, Is.EqualTo("cutoff"));
-        Assert.That(game.Profile.inventory["coin"], Is.EqualTo(12));
+        Assert.That(game.Profile.inventory["mushroom"], Is.EqualTo(12));
+        Assert.That(game.Profile.inventory.ContainsKey("coin"), Is.False);
         Assert.That(game.Profile.run, Is.Null);
         store.Save(game.Profile);
 
         var resumed = new ExpeditionGame(store.Load(), rules);
         Assert.That(resumed.AdvanceDaily(end.AddHours(1)), Is.False);
         Assert.That(resumed.AdvanceDaily(end.AddMinutes(-1)), Is.False);
-        Assert.That(resumed.Profile.inventory["coin"], Is.EqualTo(12));
-        Assert.That(resumed.Profile.daily.day.received["coin"], Is.EqualTo(12));
+        Assert.That(resumed.Profile.inventory["mushroom"], Is.EqualTo(12));
+        Assert.That(resumed.Profile.daily.day.received["mushroom"], Is.EqualTo(12));
+        Assert.That(resumed.Profile.inventory.ContainsKey("coin"), Is.False);
+        Assert.That(resumed.Profile.daily.day.received.ContainsKey("coin"), Is.False);
     }
 
     [Test] public void CatchUpUsesTheSameResultsAsOnlineTicksAndSkipsPreviousDays()

@@ -97,8 +97,8 @@ namespace ExpeditionAnew.Gameplay
 
         public bool BuyPotion()
         {
-            if (!IsFormal || Profile.inventory.GetValueOrDefault("coin") < Rules.daily.potionPrice) return false;
-            Take(Profile.inventory, "coin", Rules.daily.potionPrice);
+            if (!IsFormal || Profile.coinBalance < Rules.daily.potionPrice) return false;
+            if (!Profile.TrySpendCoins(Rules.daily.potionPrice)) return false;
             Add(Profile.inventory, "potion", 1);
             return true;
         }
@@ -106,9 +106,9 @@ namespace ExpeditionAnew.Gameplay
         public bool Sell(string id)
         {
             if (!IsFormal || id == "coin" || !Rules.catalog.TryGetValue(id, out var item) || item.value <= 0 ||
-                AvailableInventory(id) <= 0 || Profile.inventory.GetValueOrDefault("coin") > int.MaxValue - item.value)
+                AvailableInventory(id) <= 0 || Profile.coinBalance > int.MaxValue - item.value)
                 return false;
-            Add(Profile.inventory, "coin", item.value);
+            Profile.AddCoins(item.value);
             Take(Profile.inventory, id, 1);
             return true;
         }
@@ -257,6 +257,7 @@ namespace ExpeditionAnew.Gameplay
         private void ReturnHome(long at)
         {
             if (Profile.run != null) RecordRun("cutoff", "18:00 归途结算 · 本趟未撤离", at);
+            // 王国币已在击杀时进钱包，从不进 bag/warehouse，因此这里的搬运循环天然只含实物物品。
             foreach (var pair in Day.warehouse) Add(Profile.inventory, pair.Key, pair.Value);
             foreach (var pair in Day.spares) Add(Profile.inventory, pair.Key, pair.Value);
             if (Day.potionsRemaining > 0) Add(Profile.inventory, "potion", Day.potionsRemaining);
@@ -273,6 +274,7 @@ namespace ExpeditionAnew.Gameplay
             var run = Profile.run;
             string lostGear = kind == "defeat" ? LoseGear() : null;
             if (kind == "extracted")
+                // bag 里的实物逐件搬进仓库；王国币已进钱包（ExpeditionGame.DefeatEnemy），不会出现在这里。
                 foreach (string id in run.bagOrder)
                     Day.discardedItems += Put(Day.warehouse, Day.warehouseOrder, Day.warehouseCapacity, id, run.bag[id], 0).count;
 
@@ -333,9 +335,48 @@ namespace ExpeditionAnew.Gameplay
 
         private string RetreatReason(RunState run)
         {
-            double hp = run.health / (double)Day.maxHealth;
-            if (hp * 100 < RetreatHealth) return $"撤离 · 血量低于 {RetreatHealth}%";
+            if (run.health / (double)Day.maxHealth * 100 < RetreatHealth) return $"撤离 · 血量低于 {RetreatHealth}%";
             if (run.depth >= TargetDepth) return $"撤离 · 已到达第 {TargetDepth} 层";
+            var score = RiskScore(run, Preset);
+            string comparison = $"风险 {score.risk:0.00} / 门槛 {score.threshold:0.00}";
+            if (score.risk >= score.threshold) return "撤离 · " + comparison;
+            Profile.daily.decision = "继续深入 · " + comparison;
+            return null;
+        }
+
+        /// <summary>
+        /// 只读决策预测：与 <see cref="RetreatReason"/> 共用同一份风险评分，但**不推进时间、不写存档、
+        /// 不修改 decision**，供 UI 展示「当前继续概率」。无进行中的远征时概率为 0（面板此时本就不显示）。
+        /// </summary>
+        public DecisionForecast Evaluate(DateTime now)
+        {
+            if (!IsFormal) return default;
+            var state = Profile.daily;
+            int index = Math.Clamp(state.preset, 0, Rules.daily.presets.Length - 1);
+            var preset = Rules.daily.presets[index];
+            var forecast = new DecisionForecast
+            {
+                PresetIndex = index,
+                Threshold = (float)preset.threshold,
+                Reason = state.decision ?? string.Empty
+            };
+
+            var run = Profile.run;
+            if (run == null || Day == null) return forecast;
+
+            forecast.Risk = (float)RiskScore(run, preset).risk;
+            forecast.ContinueProbability = DecisionMath.ContinueProbability(
+                preset.threshold, forecast.Risk, Rules.daily.decision.probabilityGain);
+            return forecast;
+        }
+
+        /// <summary>
+        /// 风险评分（撤离/继续的唯一口径）。<see cref="RetreatReason"/> 与 <see cref="Evaluate"/> 都只走这里，
+        /// 任何一侧都不允许复制公式。
+        /// </summary>
+        private (double risk, double threshold) RiskScore(RunState run, RetreatPreset preset)
+        {
+            double hp = run.health / (double)Day.maxHealth;
             int potions = run.bag.GetValueOrDefault("potion");
             var ratingTuning = Rules.daily.rating;
             double rating = Day.attack * Day.attackSpeed * ExpeditionMath.CritMultiplier(Day, Rules.daily.combat.percentScale) *
@@ -347,12 +388,9 @@ namespace ExpeditionAnew.Gameplay
             double condition = 1 - (ratingTuning.hpWeight * hp + ratingTuning.ratingWeight * Math.Min(1, rating / demand));
             double supplies = Profile.daily.potionsAtStart == 0 ? (potions > 0 ? 0 : 1) :
                 1 - Math.Min(1, potions / (double)Profile.daily.potionsAtStart);
-            double risk = Preset.difficulty * difficulty + Preset.value * value +
-                Preset.condition * condition + Preset.supplies * supplies;
-            string comparison = $"风险 {risk:0.00} / 门槛 {Preset.threshold:0.00}";
-            if (risk >= Preset.threshold) return "撤离 · " + comparison;
-            Profile.daily.decision = "继续深入 · " + comparison;
-            return null;
+            double risk = preset.difficulty * difficulty + preset.value * value +
+                preset.condition * condition + preset.supplies * supplies;
+            return (risk, preset.threshold);
         }
 
         private double FloorDifficulty(int depth)

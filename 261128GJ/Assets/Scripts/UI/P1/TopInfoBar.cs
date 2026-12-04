@@ -31,6 +31,9 @@ namespace ExpeditionAnew.UI
         /// <summary>本次收益的前缀，与视觉稿 `本次收益 +N` 一致。</summary>
         private const string EarningsPrefix = "本次收益 ";
 
+        /// <summary>王国币药丸（场景对象）。Bootstrap 用它挂点击回调，打开物品检视。</summary>
+        public ResourcePillView GoldPill => goldPill;
+
         public void SetClock(DateTime now)
         {
             if (!clockTime) return;
@@ -62,12 +65,11 @@ namespace ExpeditionAnew.UI
             ApplyEarnings();
         }
 
-        // While a run is live the resource pills give way to the earnings capsule (HTML startRun).
+        // While a run is live the resource pills stay visible: the wallet balance keeps ticking up
+        // as enemies die, so hiding it (HTML startRun) no longer applies to gold.
         public void SetRunMode(bool running)
         {
             runMode = running;
-            // 药丸是「隐藏」而不是「变暗」：直接关掉节点，避免残留空心胶囊。
-            if (goldPill) goldPill.gameObject.SetActive(!running);
             if (crystalPill) crystalPill.gameObject.SetActive(!running);
             // 即使调用方在 SetRunMode 之前没写 SetEarnings，也要落到「本次收益 +0」而不是空白。
             WriteEarnings();

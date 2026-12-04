@@ -31,16 +31,26 @@ namespace ExpeditionAnew.Core
     [JsonObject(ItemRequired = Required.Always)]
     public sealed class PlayerProfile
     {
+        /// <summary>存档版本：2 起王国币改为独立钱包字段，背包/仓库不再持有 coin。</summary>
+        public const int CurrentVersion = 2;
+
+        private const string CoinId = "coin";
+
         [JsonProperty(Required = Required.Default)] public Dictionary<string,string> equipped = new();
         [JsonProperty(Required = Required.Default)] public bool outfitted;
         [JsonProperty(Required = Required.Default)] public DailyExpeditionState daily;
         [JsonProperty(Required = Required.Default)] public bool starterSwordIssued;
-        public int version = 1;
+        /// <summary>王国币余额。独立于 <see cref="inventory"/>，不占背包格、不进仓库。</summary>
+        [JsonProperty(Required = Required.Default)] public int coinBalance;
+        public int version = CurrentVersion;
         public int maxHealth = 1000, attack = 10, defense = 10;
         public int critPercent = 5, critDamagePercent = 120;
         public double attackSpeed = 1;
         public bool muted;
-        [JsonProperty(Required = Required.Default)] public float musicVolume = 1;
+        /// <summary>新档默认音乐音量 0.8；旧档显式写过 0 的继续保留 0。</summary>
+        [JsonProperty(Required = Required.Default)] public float musicVolume = 0.8f;
+
+        /// <summary>新档默认开音效；旧档显式写过 false 的继续保留 false。</summary>
         [JsonProperty(Required = Required.Default)] public bool soundEffects = true;
         [JsonProperty(Required = Required.Default)] public bool vibration = true;
         /// <summary>累计发起的远征次数，用于 UI 显示 "远征编号: loop N"。0 表示还没开始过。</summary>
@@ -52,6 +62,14 @@ namespace ExpeditionAnew.Core
 
         public void Validate(ExpeditionRules rules)
         {
+            // 存档 v2 起王国币改为独立钱包（coinBalance）：v1 档里的 coin 条目直接丢弃，
+            // 不折算成余额（余额从 0 开始），避免「背包币」与「钱包余额」两套账并存。
+            if (version == 1) version = CurrentVersion;
+            StripCoin(inventory, null);
+            StripCoin(run?.bag, run?.bagOrder);
+            StripCoin(result?.items, null);
+            StripCoinFromDay(daily?.day);
+            StripCoinFromDay(daily?.previousDay);
             if (equipped != null && inventory != null && rules.catalog.TryGetValue("g8", out var legacy) &&
                 legacy.slot == "weapon" && equipped.TryGetValue("off", out var itemId) && itemId == "g8")
             {
@@ -59,7 +77,7 @@ namespace ExpeditionAnew.Core
                     inventory[itemId] = checked(inventory.GetValueOrDefault(itemId) + 1);
                 equipped.Remove("off");
             }
-            if (version != 1 || maxHealth <= 0 || attack <= 0 || defense < 0 || critPercent < 0 || critPercent > 100 ||
+            if (version != CurrentVersion || coinBalance < 0 || maxHealth <= 0 || attack <= 0 || defense < 0 || critPercent < 0 || critPercent > 100 ||
                 critDamagePercent < 100 || !(attackSpeed > 0 && attackSpeed <= 100) || (run != null && result != null))
                 throw new InvalidDataException("角色属性、版本或远征状态无效");
             if (equipped == null || equipped.Any(p => !rules.catalog.TryGetValue(p.Value, out var item) || item.slot != p.Key))
@@ -98,6 +116,21 @@ namespace ExpeditionAnew.Core
                 throw new InvalidDataException("正式远征背包无效。");
         }
 
+        /// <summary>王国币唯一入账入口：钳到 int 上限，负值忽略。</summary>
+        public void AddCoins(int amount)
+        {
+            if (amount <= 0) return;
+            coinBalance = (int)Math.Min(int.MaxValue, (long)coinBalance + amount);
+        }
+
+        /// <summary>王国币唯一出账入口；余额不足时原样返回 false，不出现负余额。</summary>
+        public bool TrySpendCoins(int amount)
+        {
+            if (amount < 0 || coinBalance < amount) return false;
+            coinBalance -= amount;
+            return true;
+        }
+
         // 重播种必须确定性：同一份存档重复加载要得到同一串战斗随机数。
         // string.GetHashCode() 每进程随机化，跨进程不稳定，因此手写 FNV-1a。
         private static uint DeriveSeed(RunState run)
@@ -119,6 +152,21 @@ namespace ExpeditionAnew.Core
         {
             if (entries == null || entries.Any(pair => string.IsNullOrWhiteSpace(pair.Key) || pair.Value < 0))
                 throw new InvalidDataException("库存或设施记录无效");
+        }
+
+        /// <summary>移除 coin 条目（不给余额加钱）。<paramref name="order"/> 非空时同步剔除顺序表。</summary>
+        private static void StripCoin(Dictionary<string, int> entries, List<string> order)
+        {
+            if (entries == null) return;
+            entries.Remove(CoinId);
+            order?.Remove(CoinId);
+        }
+
+        private static void StripCoinFromDay(ExpeditionDay day)
+        {
+            if (day == null) return;
+            StripCoin(day.warehouse, day.warehouseOrder);
+            StripCoin(day.received, null);
         }
     }
 }

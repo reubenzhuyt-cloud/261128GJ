@@ -121,6 +121,13 @@ namespace ExpeditionAnew.UI
             /// <summary>越界越远阻力越大：额外按 0.5 比例削弱。0 表示硬墙。</summary>
             public const float EdgeSoftening = 0.5f;
 
+            /// <summary>
+            /// 首/末页允许的最大越界位移，以「页宽的比例」表示。
+            /// 0 = 完全不允许越界（首尾页拖不动，绝不露出页外背景）；默认 0。
+            /// 若想要一点手感，可设 0.05 这类小值，但请勿再回到 0.3。
+            /// </summary>
+            public const float MaxEdgeOverpull = 0f;
+
             /// <summary>回弹动画时长（秒）。要求精确落在页边界，因此用缓出三次曲线。</summary>
             public const float SnapDuration = 0.2f;
 
@@ -172,7 +179,13 @@ namespace ExpeditionAnew.UI
             Scroll = 1,
 
             /// <summary>起手压在 Selectable（Button / Slider / Toggle ...）上。</summary>
-            Control = 2
+            Control = 2,
+
+            /// <summary>
+            /// 起手压在一个**还能横向滚**的 ScrollRect（或其子级）上：嵌套的横向 pager / 卡片条，
+            /// 横向手势必须先交给它，外层 <see cref="PagePager"/> 让路。
+            /// </summary>
+            HorizontalScroll = 3
         }
 
         /// <summary>锁定后的轴向。None 表示还没越过轴比门槛，仍应留在 Pending。</summary>
@@ -256,6 +269,7 @@ namespace ExpeditionAnew.UI
         private int dotPageShown = -1;
         private readonly HashSet<int> warnedPages = new();
         private readonly HashSet<int> warnedAlphaPages = new();
+        private readonly HashSet<int> warnedScrolls = new();
         private bool[] pageEnabled = Array.Empty<bool>();
         private IUiTween tween;
         private bool tweenResolved;
@@ -1400,18 +1414,91 @@ namespace ExpeditionAnew.UI
         /// <summary>
         /// 起手点归属：从 <paramref name="hit"/> 沿父链往上，第一个「有主张」的控件说了算。
         /// 只回答「这里有什么」，**不决定**这次手势归谁；归属见 <see cref="DecideGesture"/>。
-        /// 顺序即优先级：ScrollRect（滚动）→ Selectable（Button/Slider/Toggle）→ 裸 Graphic（背景）。
+        /// 顺序即优先级：可滚的 ScrollRect（滚动）→ Selectable（Button/Slider/Toggle）→ 都不主张。
+        ///
+        /// **裸 Graphic 不终止上溯**：P2 的页根就是纵向 ScrollRect，页内卡片却各自带 Image。
+        /// 旧实现遇到任意 Graphic 就 `return None`，于是卡片上的纵向拖拽既没交给 ScrollRect、
+        /// pager 也不消费，用户看到的就是「P2 上下滑动没反应」。现在 Graphic 直接跳过，
+        /// 继续往父链找真正能滚的 ScrollRect。
+        ///
+        /// 滚不动的 ScrollRect（内容矮于视口 / 非纵向）同样跳过，避免它独占一次没有意义的纵向手势。
         /// </summary>
-        public static GestureOwner ResolveOwner(GameObject hit)
+        public static GestureOwner ResolveOwner(GameObject hit) => ResolveOwner(hit, out _);
+
+        /// <summary>
+        /// 同 <see cref="ResolveOwner(GameObject)"/>，额外交出真正接下纵向手势的那个 ScrollRect
+        /// （横向接管时用它停惯性）。没有可滚的 ScrollRect 时 <paramref name="scroll"/> 为 null。
+        /// </summary>
+        public static GestureOwner ResolveOwner(GameObject hit, out ScrollRect scroll)
         {
+            scroll = null;
             if (!hit) return GestureOwner.None;
             for (var t = hit.transform; t; t = t.parent)
             {
-                if (t.TryGetComponent<ScrollRect>(out _)) return GestureOwner.Scroll;
+                if (t.TryGetComponent<ScrollRect>(out var found))
+                {
+                    // 纵向优先，保持既有行为不变：页根的两轴 ScrollRect 仍然由纵向分支接管。
+                    if (ScrollTakesVertical(found))
+                    {
+                        scroll = found;
+                        return GestureOwner.Scroll;
+                    }
+
+                    // 横向只在「纵向不主张」时兜底：BtmPanel 的预设卡片条是 horizontal-only，
+                    // 不先让给它，外层 pager 会把「切预设」判成「翻页」。
+                    if (ScrollTakesHorizontal(found))
+                    {
+                        scroll = found;
+                        return GestureOwner.HorizontalScroll;
+                    }
+
+                    continue;
+                }
+
                 if (t.TryGetComponent<Selectable>(out _)) return GestureOwner.Control;
-                if (t.TryGetComponent<Graphic>(out _)) return GestureOwner.None;
             }
+
             return GestureOwner.None;
+        }
+
+        /// <summary>
+        /// 这个 ScrollRect 值不值得收下横向手势。判定纯函数化在
+        /// <see cref="PagePagerMath.ShouldScrollTakeHorizontal"/>，这里只负责取尺寸。
+        /// </summary>
+        private static bool ScrollTakesHorizontal(ScrollRect scroll)
+        {
+            if (!scroll || !scroll.horizontal) return false;
+
+            var content = scroll.content;
+            var viewport = scroll.viewport ? scroll.viewport : scroll.transform as RectTransform;
+            float contentWidth = content ? content.rect.width : 0f;
+            float viewportWidth = viewport ? viewport.rect.width : 0f;
+
+            return PagePagerMath.ShouldScrollTakeHorizontal(true, contentWidth, viewportWidth);
+        }
+
+        /// <summary>
+        /// 这个 ScrollRect 值不值得收下纵向手势。判定本身纯函数化在
+        /// <see cref="PagePagerMath.ShouldScrollTakeVertical"/>，这里只负责取尺寸。
+        /// 起手时方向未知，故按 0 位移问一次：弹性模式一律收下，钳制模式贴边时也收下。
+        /// </summary>
+        private static bool ScrollTakesVertical(ScrollRect scroll)
+        {
+            if (!scroll || !scroll.vertical) return false;
+
+            var content = scroll.content;
+            var viewport = scroll.viewport ? scroll.viewport : scroll.transform as RectTransform;
+            float contentHeight = content ? content.rect.height : 0f;
+            float viewportHeight = viewport ? viewport.rect.height : 0f;
+
+            // 弹性模式不需要读归一化位置（贴边越界回弹也要它来表现），顺带避开
+            // content 为空时 uGUI 的归一化 getter 触发的 UpdateBounds 告警。
+            bool elastic = scroll.movementType == ScrollRect.MovementType.Elastic;
+            float normalized = 0.5f;
+            if (!elastic && content) normalized = scroll.verticalNormalizedPosition;
+
+            return PagePagerMath.ShouldScrollTakeVertical(
+                true, contentHeight, viewportHeight, normalized, 0f, elastic);
         }
 
         /// <summary>
@@ -1429,12 +1516,16 @@ namespace ExpeditionAnew.UI
         }
 
         /// <summary>
-        /// 归属规则表。横向永远归 Pager：ScrollRect 是纵向的（m_Horizontal=0），
-        /// 它本来就不消费横向位移，两者不冲突。纵向只在起手于 ScrollRect 时让给它。
+        /// 归属规则表。横向默认归 Pager：ScrollRect 是纵向的（m_Horizontal=0），
+        /// 它本来就不消费横向位移，两者不冲突。
+        /// **例外**是还能横向滚的嵌套滚动区（BtmPanel 的预设卡片条）：
+        /// 那时横向必须让给它，否则外层翻页会吃掉「切预设」的手势。
+        /// 纵向只在起手于 ScrollRect 时让给它。
         /// </summary>
         public static GestureDecision DecideGesture(GestureAxis axis, GestureOwner owner)
         {
-            if (axis == GestureAxis.Horizontal) return GestureDecision.Pager;
+            if (axis == GestureAxis.Horizontal)
+                return owner == GestureOwner.HorizontalScroll ? GestureDecision.Scroll : GestureDecision.Pager;
             if (axis == GestureAxis.Vertical && owner == GestureOwner.Scroll) return GestureDecision.Scroll;
             return GestureDecision.None;
         }
@@ -1511,17 +1602,9 @@ namespace ExpeditionAnew.UI
             if (probeResults.Count == 0) return GestureOwner.None;
 
             var hit = probeResults[0].gameObject;
-            var owner = ResolveOwner(hit);
-            if (owner == GestureOwner.Scroll) scroll = FindScrollOn(hit);
-            return owner;
-        }
-
-        private static ScrollRect FindScrollOn(GameObject hit)
-        {
-            if (!hit) return null;
-            for (var t = hit.transform; t; t = t.parent)
-                if (t.TryGetComponent<ScrollRect>(out var found)) return found;
-            return null;
+            // 归属与「谁接下这次纵向手势」由同一次上溯给出，绝不再单独找一遍：
+            // 两处判定若不一致，就会出现在 A 处判 Scroll、却把 B 的惯性停掉的错位。
+            return ResolveOwner(hit, out scroll);
         }
 
         /// <summary>
@@ -1702,14 +1785,18 @@ namespace ExpeditionAnew.UI
         private float Boundary(int page) => -Mathf.Clamp(page, 0, MaxPages - 1) * PageWidth;
 
         /// <summary>
-        /// 越界橡皮筋：超出首/末页后阻力逐渐增大（越拉越硬），而不是撞上硬墙。
-        /// 页内位移原样返回，保证页内跟手。
+        /// 越界橡皮筋：在首/末页拖拽时保留一点抵抗感，但**绝不露出页外内容**。
+        ///
+        /// 原实现允许最多 30% 页宽的越界位移（<c>EdgeFactor=0.3</c>），会露出相邻页的空白背景。
+        /// 现在用 <see cref="Tuning.MaxEdgeOverpull"/> 封顶（默认 0 = 完全不允许越界），
+        /// 因此首尾页不会滑出去看到别的东西。
         /// </summary>
         private float Rubber(float rawX)
         {
             float width = PageWidth;
             float min = Boundary(MaxPages - 1);
             float max = 0f;
+
             if (rawX > max) return max + Resist(rawX - max, width);
             if (rawX < min) return min - Resist(min - rawX, width);
             return rawX;
@@ -1717,9 +1804,13 @@ namespace ExpeditionAnew.UI
 
         private static float Resist(float overpull, float width)
         {
+            float cap = Tuning.MaxEdgeOverpull * Mathf.Max(1f, width);
+            if (cap <= 0f) return 0f;
+
             float normalized = width > 1f ? Mathf.Clamp01(overpull / width) : 1f;
             float progressive = 1f - Tuning.EdgeSoftening * normalized;
-            return overpull * Tuning.EdgeFactor * Mathf.Max(0f, progressive);
+            float resisted = overpull * Tuning.EdgeFactor * Mathf.Max(0f, progressive);
+            return Mathf.Min(resisted, cap);
         }
 
         /// <summary>停掉与本次手势有关的页的纵向滚动：离开页与落点页各一次。</summary>
@@ -1732,8 +1823,43 @@ namespace ExpeditionAnew.UI
         private void StopVerticalScroll(int page)
         {
             var binding = FindBinding(page);
-            if (binding is not { } target || !target.scroll) return;
-            target.scroll.StopMovement();
+            ScrollRect scroll = binding is { } target ? target.scroll : null;
+
+            // 绑定里没接上的兜底：先看旧版 verticalScrolls（下标即页号），再退到页面根上的 ScrollRect。
+            // 场景侧 `PageBinding.scroll` 空缺时，没有这层兜底就会留下「翻页时内容还在飘」。
+            if (!scroll) scroll = ScrollForPage(page);
+
+            if (!scroll)
+            {
+                if (warnedScrolls.Add(page))
+                    GameLog.WarnAlways(LogCategory.UI,
+                        $"[PagePager] 页 {page} 找不到纵向 ScrollRect（绑定与兜底均为空），翻页时不会停止它的惯性。");
+                return;
+            }
+
+            scroll.StopMovement();
+        }
+
+        /// <summary>
+        /// 页对应的纵向 ScrollRect 兜底：旧版 <see cref="verticalScrolls"/>（下标即页号）优先，
+        /// 其次取该页根节点自身或子级上的第一个纵向 ScrollRect。
+        /// </summary>
+        private ScrollRect ScrollForPage(int page)
+        {
+            if (verticalScrolls != null && page >= 0 && page < verticalScrolls.Length && verticalScrolls[page])
+                return verticalScrolls[page];
+
+            var binding = FindBinding(page);
+            if (binding is not { } target || !target.group) return null;
+
+            var root = target.root ? (Component)target.root : target.group;
+            if (!root) return null;
+
+            if (root.TryGetComponent<ScrollRect>(out var self) && self.vertical) return self;
+            var nested = root.GetComponentsInChildren<ScrollRect>(true);
+            for (int i = 0; i < nested.Length; i++)
+                if (nested[i] && nested[i].vertical) return nested[i];
+            return null;
         }
 
         // ------------------------------------------------------------------ 圆点

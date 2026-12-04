@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7ae7807b552a5046bf9470dd50ff1f7, type: 3}
+  m_Name: gebulinshihuangzhe_idle
+  m_EditorClassIdentifier: Expedition.UI::ExpeditionAnew.UI.SpriteAnimationClip
+  id: idle
+  frames:
+  - {fileID: 1156063038009977448, guid: 8e9636cf039b4214e9402f35158da2e3, type: 3}
+  - {fileID: -303549007039953152, guid: 8e9636cf039b4214e9402f35158da2e3, type: 3}
+  - {fileID: -7826136206260449214, guid: 8e9636cf039b4214e9402f35158da2e3, type: 3}
+  - {fileID: -1011942923270676375, guid: 8e9636cf039b4214e9402f35158da2e3, type: 3}
+  fps: 10
+  loop: 1
+  frameDurations: []

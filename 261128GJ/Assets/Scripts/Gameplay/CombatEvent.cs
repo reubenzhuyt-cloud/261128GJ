@@ -32,7 +32,13 @@ namespace ExpeditionAnew.Gameplay
         AtGate = 7,
 
         /// <summary>一趟远征结束（撤离 / 失败 / 18:00 归途）。</summary>
-        Settled = 8
+        Settled = 8,
+
+        /// <summary>
+        /// 生命泉被饮用（房间之间自动回血时消耗一瓶）。
+        /// <see cref="CombatEvent.Damage"/> 是这次回血的总量；UI 据此播主角喝药动画。
+        /// </summary>
+        PotionUsed = 9
     }
 
     /// <summary>
