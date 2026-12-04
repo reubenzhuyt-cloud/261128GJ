@@ -137,3 +137,7 @@ Logs/
 
 # Unity crash recovery scenes
 261128GJ/Assets/_Recovery*
+
+# IL2CPP / Burst generated build artifacts (Unity Desktop player output folder)
+261128GJ/Data/Plugins/lib_burst_generated.cpp
+261128GJ/Data/Plugins/lib_burst_generated.wasm
