@@ -17,4 +17,5 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 5c8a4f4ab2dd4ab1b0e9c2a5ffc0dd71, type: 2}
   - {fileID: 11400000, guid: 9f0a5b0e38fb46f79fcf4cb1d9e8b532, type: 2}
   - {fileID: 11400000, guid: c7c8fb10c93b42a8a0e6ba8e9f2b1d3e, type: 2}
+  - {fileID: 11400000, guid: 7f1da527504af4a46aab6ba4dfe60454, type: 2}
   defaultClipId: idle

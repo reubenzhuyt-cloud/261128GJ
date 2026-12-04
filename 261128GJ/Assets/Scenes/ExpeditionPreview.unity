@@ -1940,7 +1940,7 @@ MonoBehaviour:
   slots:
   - root: {fileID: 698475791}
     body: {fileID: 698475796}
-    animator: {fileID: 0}
+    animator: {fileID: 698475798}
     bar:
       root: {fileID: 1885680547}
       background: {fileID: 448463787}
@@ -1952,7 +1952,7 @@ MonoBehaviour:
       labelRect: {fileID: 0}
   - root: {fileID: 983211840}
     body: {fileID: 983211843}
-    animator: {fileID: 0}
+    animator: {fileID: 983211845}
     bar:
       root: {fileID: 479123290}
       background: {fileID: 1941962932}
@@ -1964,7 +1964,7 @@ MonoBehaviour:
       labelRect: {fileID: 0}
   - root: {fileID: 1192466449}
     body: {fileID: 1192466452}
-    animator: {fileID: 0}
+    animator: {fileID: 1192466454}
     bar:
       root: {fileID: 2120362104}
       background: {fileID: 745039788}
@@ -1998,7 +1998,7 @@ MonoBehaviour:
   hideTrailWhenFull: 1
   inactiveBarAlpha: 0.6
   deathHoldSeconds: 0.18
-  monsterAppearances: {fileID: 0}
+  monsterAppearances: {fileID: 11400000, guid: 9fe2df12a84c9f44dbb22921e4f17d82, type: 2}
   monsterSeed: 0
   monsterIdleClip: idle
   monsterAttackClip: attack
@@ -5562,6 +5562,10 @@ MonoBehaviour:
     clipId: hit
     loop: 0
     nextWhenFinished: 0
+  - state: 4
+    clipId: drink
+    loop: 0
+    nextWhenFinished: 0
   initialState: 0
   enterInitialOnEnable: 1
 --- !u!1 &554545829
@@ -6478,6 +6482,7 @@ GameObject:
   - component: {fileID: 698475797}
   - component: {fileID: 698475796}
   - component: {fileID: 698475795}
+  - component: {fileID: 698475798}
   m_Layer: 6
   m_Name: Enemy1
   m_TagString: Untagged
@@ -6580,6 +6585,25 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 698475791}
   m_Mesh: {fileID: 10209, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &698475798
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 698475791}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 21ff3f58feb6cf64daeebfbab032fd7f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Expedition.UI::ExpeditionAnew.UI.SpriteFrameAnimator
+  library: {fileID: 0}
+  defaultClipId: 
+  playOnEnable: 1
+  target: {fileID: 698475796}
+  canvasSize: {x: 256, y: 256}
+  pixelsPerUnit: 100
+  playbackSpeed: 1
 --- !u!1 &745039786
 GameObject:
   m_ObjectHideFlags: 0
@@ -8642,6 +8666,7 @@ GameObject:
   - component: {fileID: 983211844}
   - component: {fileID: 983211843}
   - component: {fileID: 983211842}
+  - component: {fileID: 983211845}
   m_Layer: 6
   m_Name: Enemy1 (1)
   m_TagString: Untagged
@@ -8744,6 +8769,25 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 983211840}
   m_Mesh: {fileID: 10209, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &983211845
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 983211840}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 21ff3f58feb6cf64daeebfbab032fd7f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Expedition.UI::ExpeditionAnew.UI.SpriteFrameAnimator
+  library: {fileID: 0}
+  defaultClipId: 
+  playOnEnable: 1
+  target: {fileID: 983211843}
+  canvasSize: {x: 256, y: 256}
+  pixelsPerUnit: 100
+  playbackSpeed: 1
 --- !u!1001 &997252448
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -11064,6 +11108,7 @@ GameObject:
   - component: {fileID: 1192466453}
   - component: {fileID: 1192466452}
   - component: {fileID: 1192466451}
+  - component: {fileID: 1192466454}
   m_Layer: 6
   m_Name: Enemy1 (2)
   m_TagString: Untagged
@@ -11166,6 +11211,25 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1192466449}
   m_Mesh: {fileID: 10209, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1192466454
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1192466449}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 21ff3f58feb6cf64daeebfbab032fd7f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Expedition.UI::ExpeditionAnew.UI.SpriteFrameAnimator
+  library: {fileID: 0}
+  defaultClipId: 
+  playOnEnable: 1
+  target: {fileID: 1192466452}
+  canvasSize: {x: 256, y: 256}
+  pixelsPerUnit: 100
+  playbackSpeed: 1
 --- !u!1 &1192631832
 GameObject:
   m_ObjectHideFlags: 0
@@ -17102,7 +17166,7 @@ MonoBehaviour:
   world: {fileID: 0}
   battleStage: {fileID: 180557073}
   floatingText: {fileID: 1921402454}
-  monsterAppearancePool: {fileID: 0}
+  monsterAppearancePool: {fileID: 11400000, guid: 9fe2df12a84c9f44dbb22921e4f17d82, type: 2}
   worldCamera: {fileID: 378369661}
   audio: {fileID: 1926291009}
   itemSheet: {fileID: 105040112}

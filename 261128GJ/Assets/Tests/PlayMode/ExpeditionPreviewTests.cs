@@ -743,8 +743,6 @@ public sealed class ExpeditionPreviewTests
 
     private void OnLog(string condition, string stackTrace, LogType type)
     {
-        if (IsKnownWiringGap(condition)) return;
-
         if (type == LogType.Warning)
         {
             if (IsWiringProblem(condition)) problems.Add("Warning: " + condition);
@@ -754,20 +752,6 @@ public sealed class ExpeditionPreviewTests
         if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
             problems.Add(type + ": " + condition + "\n" + stackTrace);
     }
-
-    /// <summary>
-    /// 场景尚未接线的已知缺口：这些子系统按 AGENTS.md §9 必须打日志并停用，而不是运行时补建。
-    /// 只按精确前缀放行，其它任何 Error / Warning 仍然判失败。
-    /// </summary>
-    private static bool IsKnownWiringGap(string condition) =>
-        condition != null &&
-        (condition.Contains("[GameBootstrapper] 场景缺少序列化引用「battleStage」") ||
-         condition.Contains("[GameBootstrapper] 场景缺少序列化引用「audio」") ||
-         condition.Contains("[StageStatusBar] progress 引用为空") ||
-         condition.Contains("[BattleStageView] BattleStageView.slots 只有") ||
-         condition.Contains("[BattleStageView] BattleStageView.heroBar 缺少") ||
-         condition.Contains("[FloatingTextSpawner] dropPrefab 引用为空") ||
-         condition.Contains("[FloatingTextSpawner] dropLayer 引用为空"));
 
     private static bool IsWiringProblem(string condition) =>
         condition != null && (condition.Contains("场景缺少序列化引用") ||

@@ -93,7 +93,7 @@ namespace ExpeditionAnew.UI
             gameObject.SetActive(true);
         }
 
-        /// <summary>查表并把图标写进 <see cref="MaterialPropertyBlock"/>；缺失时告警并保留占位图。</summary>
+        /// <summary>查表并把图标写进 <see cref="MaterialPropertyBlock"/>；缺失时清空覆盖并告警（回落材质占位图）。</summary>
         private void ApplyIcon(string itemId)
         {
             if (!planeRenderer)
@@ -107,6 +107,7 @@ namespace ExpeditionAnew.UI
             var icon = ItemIconIndex.Get(itemId);
             if (icon == null)
             {
+                ClearIcon();
                 GameLog.Warn(LogCategory.UI,
                     "[DropDownView] 物品 id 没有图标，保留占位图：" + (itemId ?? "<null>"));
                 return;
@@ -115,6 +116,18 @@ namespace ExpeditionAnew.UI
             block ??= new MaterialPropertyBlock();
             planeRenderer.GetPropertyBlock(block);
             block.SetTexture(MainTexId, icon.texture);
+            planeRenderer.SetPropertyBlock(block);
+        }
+
+        /// <summary>清掉 <see cref="MaterialPropertyBlock"/> 的 <c>_MainTex</c> 覆盖，回落到材质自带的占位图。</summary>
+        private void ClearIcon()
+        {
+            if (!planeRenderer) return;
+
+            block ??= new MaterialPropertyBlock();
+            planeRenderer.GetPropertyBlock(block);
+            // SetTexture(id, null) 会抛 ArgumentNullException；清 block 才是复位覆盖的合法写法。
+            block.Clear();
             planeRenderer.SetPropertyBlock(block);
         }
 
@@ -173,6 +186,8 @@ namespace ExpeditionAnew.UI
             playing = false;
             landed = false;
             spinDegrees = 0f;
+
+            ClearIcon();
 
             if (group) group.alpha = 1f;
 
